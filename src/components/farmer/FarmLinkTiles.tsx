@@ -3,9 +3,9 @@
 import { useLang } from '@/lib/LanguageContext'
 import type { LinkKind, ProfileLink } from '@/lib/farmerLinks'
 
-// The farmer's channels on their public profile, as big tappable tiles in each
-// service's own colour, so buyers notice them and can follow the farm.
-// Two per row on a phone; a lone last tile takes the full row.
+// The farmer's channels on their public profile, as small pill buttons in each
+// service's own colour (icon + name), so buyers notice them without the
+// profile header getting heavy. They wrap onto a second line when needed.
 //
 // Colours are the brands' darker shades where needed so white text stays
 // readable (WhatsApp/Telegram's light greens and blues fail contrast).
@@ -20,9 +20,9 @@ const TILE_STYLES: Record<LinkKind, string> = {
   website: 'bg-green-700',
 }
 
-/** Simple, recognisable brand marks (white, 24px). Decorative: the tile text names the service. */
+/** Simple, recognisable brand marks (white, 16px). Decorative: the tile text names the service. */
 function LinkIcon({ kind }: { kind: LinkKind }) {
-  const common = { width: 26, height: 26, viewBox: '0 0 24 24', 'aria-hidden': true as const }
+  const common = { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true as const }
   switch (kind) {
     case 'facebook':
       return (
@@ -78,33 +78,19 @@ export default function FarmLinkTiles({ links }: { links: ProfileLink[] }) {
   if (links.length === 0) return null
 
   return (
-    <section aria-label={L('Follow this farm', 'ఈ పొలాన్ని ఫాలో అవ్వండి')} className="mt-4">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-2">
-        {L('Follow this farm', 'ఈ పొలాన్ని ఫాలో అవ్వండి')}
-      </p>
-      <div className="grid grid-cols-2 gap-2.5">
-        {links.map((link, i) => (
-          <a
-            key={link.href}
-            href={link.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${TILE_STYLES[link.kind]} ${
-              links.length % 2 === 1 && i === links.length - 1 ? 'col-span-2' : ''
-            } flex items-center gap-3 min-h-[64px] rounded-2xl px-3.5 py-3 text-white shadow-sm active:scale-[0.98] transition-transform`}
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20">
-              <LinkIcon kind={link.kind} />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-extrabold leading-tight line-clamp-2 break-words">{L(link.title.en, link.title.te)}</span>
-              <span className="block text-[11px] font-semibold text-white/90 leading-snug truncate">
-                {L(link.action.en, link.action.te)} →
-              </span>
-            </span>
-          </a>
-        ))}
-      </div>
-    </section>
+    <nav aria-label={L('Follow this farm', 'ఈ పొలాన్ని ఫాలో అవ్వండి')} className="flex flex-wrap gap-2 mt-3">
+      {links.map((link) => (
+        <a
+          key={link.href}
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${TILE_STYLES[link.kind]} inline-flex items-center gap-1.5 h-9 max-w-[11rem] rounded-full pl-2.5 pr-3.5 text-xs font-bold text-white active:opacity-80`}
+        >
+          <LinkIcon kind={link.kind} />
+          <span className="truncate">{L(link.title.en, link.title.te)}</span>
+        </a>
+      ))}
+    </nav>
   )
 }

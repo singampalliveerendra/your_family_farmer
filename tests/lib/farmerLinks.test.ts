@@ -67,9 +67,8 @@ describe('profileLinks', () => {
       ['instagram', 'Instagram', 'https://instagram.com/farm'],
       ['youtube', 'YouTube', 'https://youtube.com/@farm'],
       ['whatsapp', 'Our WhatsApp group', 'https://chat.whatsapp.com/xyz'],
-      ['website', 'Website', 'https://myfarm.in/'],
+      ['website', 'myfarm.in', 'https://myfarm.in/'],
     ])
-    expect(links[3].action.en).toBe('myfarm.in')
   })
 
   it('shows nothing when nothing is filled in', () => {
