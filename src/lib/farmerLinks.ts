@@ -72,23 +72,10 @@ const KIND_NAMES: Record<LinkKind, { en: string; te: string }> = {
   website: { en: 'Website', te: 'వెబ్‌సైట్' },
 }
 
-/** Short call to action under the tile's title (the colour and icon already name the service). */
-const KIND_ACTIONS: Record<LinkKind, { en: string; te: string }> = {
-  facebook: { en: 'Follow', te: 'ఫాలో అవ్వండి' },
-  instagram: { en: 'Follow', te: 'ఫాలో అవ్వండి' },
-  youtube: { en: 'Watch', te: 'చూడండి' },
-  whatsapp: { en: 'Join', te: 'చేరండి' },
-  telegram: { en: 'Join', te: 'చేరండి' },
-  x: { en: 'Follow', te: 'ఫాలో అవ్వండి' },
-  website: { en: 'Visit', te: 'చూడండి' },
-}
-
 export type ProfileLink = {
   kind: LinkKind
-  /** Bold title on the tile: the farmer's label, else the service name. */
+  /** Button text: the farmer's label, else the service name. */
   title: { en: string; te: string }
-  /** Smaller line: a call to action, or the site name for a plain website. */
-  action: { en: string; te: string }
   href: string
 }
 
@@ -115,17 +102,17 @@ export function profileLinks(farmer: ChannelColumns, otherLinks: unknown): Profi
     const href = normalizeUrl(raw)
     if (!href || seen.has(href)) continue
     seen.add(href)
-    out.push({ kind, title: KIND_NAMES[kind], action: KIND_ACTIONS[kind], href })
+    out.push({ kind, title: KIND_NAMES[kind], href })
   }
   for (const link of cleanOtherLinks(otherLinks)) {
     if (seen.has(link.url)) continue
     seen.add(link.url)
     const kind = linkKind(link.url)
-    const host = linkHost(link.url) ?? ''
+    // No label on a plain website: show its address rather than just "Website".
+    const host = kind === 'website' ? linkHost(link.url) : null
     out.push({
       kind,
-      title: link.label ? { en: link.label, te: link.label } : KIND_NAMES[kind],
-      action: kind === 'website' ? { en: host, te: host } : KIND_ACTIONS[kind],
+      title: link.label ? { en: link.label, te: link.label } : host ? { en: host, te: host } : KIND_NAMES[kind],
       href: link.url,
     })
   }
