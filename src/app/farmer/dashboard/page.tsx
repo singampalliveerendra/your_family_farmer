@@ -34,6 +34,7 @@ import HarvestManager from '@/components/HarvestManager'
 import PayoutDetailsForm from '@/components/farmer/PayoutDetailsForm'
 import SourceFarmerPicker, { useSourceFarmers } from '@/components/SourceFarmerPicker'
 import { isLikelyUrl, normalizeUrl, linkHost } from '@/lib/links'
+import { cleanOtherLinks, MAX_LINK_LABEL, MAX_LINK_URL, MAX_OTHER_LINKS, type OtherLink } from '@/lib/farmerLinks'
 import { formatQty, stepUp, stepDown } from '@/lib/saleStep'
 import { isMissingColumnError } from '@/lib/missingColumn'
 import { previewNum, resolveSaleStep, previewAvailability, previewTiers } from '@/lib/previewModel'
@@ -84,6 +85,8 @@ type Farmer = {
   facebook_url?: string | null
   instagram_url?: string | null
   youtube_url?: string | null
+  /** Extra links ("+ Add another link"). Absent on a database without the column. */
+  other_links?: OtherLink[]
   cover_photo_url: string | null
   photo_url: string | null
   pesticide_cert_url: string | null
@@ -1154,6 +1157,13 @@ function ProfileEditModal({
   const [facebookUrl, setFacebookUrl]   = useState(farmer.facebook_url ?? '')
   const [instagramUrl, setInstagramUrl] = useState(farmer.instagram_url ?? '')
   const [youtubeUrl, setYoutubeUrl]     = useState(farmer.youtube_url ?? '')
+  // Any other links (WhatsApp group, Telegram, website…). The key is absent
+  // until scripts/farmer-other-links-migration.sql runs; then the "+ Add another
+  // link" button stays hidden instead of failing on save.
+  const hasOtherLinks = 'other_links' in farmer
+  const [otherLinks, setOtherLinks] = useState<OtherLink[]>(farmer.other_links ?? [])
+  const setOtherLink = (i: number, change: Partial<OtherLink>) =>
+    setOtherLinks((rows) => rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
 
   // Farm & soil details (also editable by moderators) — surfaced here so farmers
   // can fill their own WhatsApp, farm size, soil health and story from the dashboard.
@@ -1442,10 +1452,13 @@ function ProfileEditModal({
       youtube_url:   normalizeUrl(youtubeUrl),
     }
     await saveProfile(socialPatch)
+    // Extra links, best-effort for the same reason (their column has its own migration).
+    const otherLinksPatch = hasOtherLinks ? { other_links: cleanOtherLinks(otherLinks) } : {}
+    if (hasOtherLinks) await saveProfile(otherLinksPatch)
 
     setLoading(false)
     localStorage.setItem('yff_farmer_slug', data.slug)
-    onSaved({ ...(data as Farmer), soil_ph: phValue, ...socialPatch })
+    onSaved({ ...(data as Farmer), soil_ph: phValue, ...socialPatch, ...otherLinksPatch })
   }
 
   const handleChangePassword = async () => {
@@ -1888,6 +1901,54 @@ function ProfileEditModal({
                   )}
                 </div>
               ))}
+
+              {/* Any other link: a WhatsApp group, Telegram channel, website… */}
+              {hasOtherLinks && otherLinks.map((row, i) => (
+                <div key={i} className="rounded-xl border border-gray-200 bg-gray-50 p-2.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 text-center text-lg" aria-hidden>🔗</span>
+                    <input
+                      type="text"
+                      aria-label={L(`Name of link ${i + 1}`, `లింక్ ${i + 1} పేరు`)}
+                      value={row.label}
+                      onChange={(e) => setOtherLink(i, { label: e.target.value.slice(0, MAX_LINK_LABEL) })}
+                      placeholder={L('Name, e.g. Our WhatsApp group', 'పేరు, ఉదా. మా వాట్సాప్ గ్రూప్')}
+                      className="flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setOtherLinks((rows) => rows.filter((_, j) => j !== i))}
+                      aria-label={L(`Remove link ${i + 1}`, `లింక్ ${i + 1} తీసివేయండి`)}
+                      className="w-10 h-10 shrink-0 rounded-xl text-gray-500 active:bg-gray-200 text-lg"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <input
+                    type="url"
+                    inputMode="url"
+                    aria-label={L(`Link ${i + 1}`, `లింక్ ${i + 1}`)}
+                    value={row.url}
+                    onChange={(e) => setOtherLink(i, { url: e.target.value.slice(0, MAX_LINK_URL) })}
+                    placeholder="chat.whatsapp.com/..."
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
+                  />
+                  {row.url.trim() && !isLikelyUrl(row.url) && (
+                    <p className="text-[11px] text-amber-700">
+                      {L('That does not look like a link.', 'ఇది లింక్‌లా లేదు.')}
+                    </p>
+                  )}
+                </div>
+              ))}
+              {hasOtherLinks && otherLinks.length < MAX_OTHER_LINKS && (
+                <button
+                  type="button"
+                  onClick={() => setOtherLinks((rows) => [...rows, { label: '', url: '' }])}
+                  className="w-full min-h-[44px] rounded-xl border-2 border-dashed border-green-600 text-green-700 text-sm font-bold active:bg-green-50"
+                >
+                  ➕ {L('Add another link (WhatsApp group, website…)', 'మరో లింక్ జోడించండి (వాట్సాప్ గ్రూప్, వెబ్‌సైట్…)')}
+                </button>
+              )}
             </div>
           </div>
 

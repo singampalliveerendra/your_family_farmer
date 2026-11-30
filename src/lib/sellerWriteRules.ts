@@ -131,7 +131,7 @@ export const SELLER_PROFILE_COLUMNS = [
   'soil_organic_carbon', 'soil_ph', 'brix_reading', 'water_source', 'delivery_available', 'pickup_available', 'farm_visit_day',
   'pickup_locations', 'pickup_slots', 'pickup_location_phones', 'cover_photo_url', 'photo_url', 'pesticide_cert_url',
   'lat', 'lng', 'location_name', 'cod_enabled', 'farm_address', 'facebook_url', 'instagram_url', 'youtube_url',
-  'contact_person', 'how_we_aggregate', 'business_cert_url', 'organic_certificate_url',
+  'contact_person', 'how_we_aggregate', 'business_cert_url', 'organic_certificate_url', 'other_links',
 ] as const
 
 /** Keep only editable profile columns; report what was refused (for tests / logs). */

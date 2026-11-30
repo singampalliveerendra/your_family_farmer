@@ -53,6 +53,16 @@ GRANT SELECT (
   terms_accepted_at, approval_status
 ) ON public.farmers TO anon, authenticated;
 
+-- other_links only exists after scripts/farmer-other-links-migration.sql;
+-- granted on its own so this file still runs on a database without it.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'farmers' AND column_name = 'other_links') THEN
+    GRANT SELECT (other_links) ON public.farmers TO anon, authenticated;
+  END IF;
+END $$;
+
 -- ---------------------------------------------------------------------------
 -- UPDATE: exactly the fields the farmer dashboard's profile form writes
 -- (src/app/farmer/dashboard/page.tsx). Everything else is server-only.

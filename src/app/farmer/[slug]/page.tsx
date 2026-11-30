@@ -82,6 +82,15 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
   // "transport to you" on each produce (src/lib/farmArea.ts, 2026-11-05).
   const farmArea = (await farmAreas([(farmer as { id: string }).id]))[(farmer as { id: string }).id] ?? null
 
+  // Extra links ("+ Add another link"), read on its own and best-effort: the
+  // column only exists once scripts/farmer-other-links-migration.sql has run,
+  // and a missing column must never take the whole farmer page down.
+  const { data: extraLinks } = await supabase
+    .from('farmers')
+    .select('other_links')
+    .eq('id', farmer.id)
+    .maybeSingle()
+
   const { data: allProduce } = await supabase
     .from('produce_listings')
     .select('*')
@@ -191,7 +200,10 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
   return (
     <main className="min-h-screen bg-gray-50 pb-24">
       <TopNav regionSlug={farmer.region_slug} />
-      <FarmCover farmer={farmer} initialFollowers={followerCount ?? 0} />
+      <FarmCover
+        farmer={{ ...farmer, other_links: (extraLinks as { other_links?: unknown } | null)?.other_links ?? null }}
+        initialFollowers={followerCount ?? 0}
+      />
       {/* Count only live listings — a produce the farmer has suspended (or that
           is still "coming soon") must not inflate the public "Produce now" stat. */}
       <TrustStrip
