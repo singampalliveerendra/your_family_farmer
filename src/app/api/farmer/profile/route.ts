@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireSeller, svc } from '@/lib/sellerAuth'
 import { FARMER_SELF_COLUMNS } from '@/lib/farmerColumns'
 import { sellerProfilePatch } from '@/lib/sellerWriteRules'
+import { cleanOtherLinks } from '@/lib/farmerLinks'
 import { reqLang, tr } from '@/lib/serverLang'
 
 export const runtime = 'nodejs'
@@ -17,6 +18,18 @@ export const dynamic = 'force-dynamic'
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+/**
+ * Adds `other_links` (the farmer's extra links) to the profile, read on its own
+ * and best-effort: the column only exists once
+ * scripts/farmer-other-links-migration.sql has run. Absent key = no column, and
+ * the dashboard then hides "+ Add another link".
+ */
+async function withOtherLinks<T extends object>(supabase: ReturnType<typeof svc>, id: string, farmer: T): Promise<T> {
+  const { data, error } = await supabase.from('farmers').select('other_links').eq('id', id).maybeSingle()
+  if (error || !data) return farmer
+  return { ...farmer, other_links: cleanOtherLinks((data as { other_links?: unknown }).other_links) }
+}
+
 export async function GET(req: NextRequest) {
   const supabase = svc()
   const me = await requireSeller(req, supabase)
@@ -25,9 +38,9 @@ export async function GET(req: NextRequest) {
   if (error) {
     // story_quote_te may not exist before its migration — never lose the profile over it.
     const plain = await supabase.from('farmers').select(FARMER_SELF_COLUMNS).eq('id', me.id).maybeSingle()
-    return NextResponse.json({ farmer: plain.data ?? null })
+    return NextResponse.json({ farmer: plain.data ? await withOtherLinks(supabase, me.id, plain.data) : null })
   }
-  return NextResponse.json({ farmer: data })
+  return NextResponse.json({ farmer: data ? await withOtherLinks(supabase, me.id, data) : null })
 }
 
 export async function PATCH(req: NextRequest) {
@@ -53,6 +66,9 @@ export async function PATCH(req: NextRequest) {
     if (taken) return NextResponse.json({ error: t('That page link is already taken.', 'ఆ పేజీ లింక్ ఇప్పటికే వాడుకలో ఉంది.') }, { status: 409 })
     patch.slug = slug
   }
+  // Extra links: only a clean list is ever stored (safe hrefs, max 5) — the
+  // browser's copy is never trusted as-is.
+  if ('other_links' in patch) patch.other_links = cleanOtherLinks(patch.other_links)
   if ('phone' in patch) {
     const phone = String(patch.phone ?? '').replace(/\D/g, '').slice(-10)
     if (!/^[6-9]\d{9}$/.test(phone)) return NextResponse.json({ error: t('Enter a valid 10-digit mobile number.', 'సరైన 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.') }, { status: 400 })

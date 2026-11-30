@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { useLang } from '@/lib/LanguageContext'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
-import { normalizeUrl } from '@/lib/links'
+import { profileLinks } from '@/lib/farmerLinks'
+import FarmLinkTiles from '@/components/farmer/FarmLinkTiles'
 
 type Farmer = {
   id: string
@@ -19,6 +20,8 @@ type Farmer = {
   facebook_url?: string | null
   instagram_url?: string | null
   youtube_url?: string | null
+  /** Extra links the farmer added (WhatsApp group, website…); see src/lib/farmerLinks.ts. */
+  other_links?: unknown
 }
 
 export default function FarmCover({
@@ -75,14 +78,9 @@ export default function FarmCover({
 
   const toggleFollow = () => requireAuth(() => { void doToggle() })
 
-  // Only the channels the farmer actually filled in, each with a safe href.
-  const socialLinks = ([
-    { label: 'Facebook',  icon: '📘', raw: farmer.facebook_url },
-    { label: 'Instagram', icon: '📸', raw: farmer.instagram_url },
-    { label: 'YouTube',   icon: '▶️', raw: farmer.youtube_url },
-  ] as const)
-    .map((s) => ({ ...s, href: normalizeUrl(s.raw) }))
-    .filter((s): s is typeof s & { href: string } => s.href !== null)
+  // Only the channels the farmer actually filled in — the three fixed ones and
+  // any extra links — each with a safe href (src/lib/farmerLinks.ts).
+  const socialLinks = profileLinks(farmer, farmer.other_links)
 
   const initials = farmer.name
     .split(' ')
@@ -246,29 +244,12 @@ export default function FarmCover({
           </div>
         </div>
 
-        {/* Farmer's own channels. A full-width row below the identity block
-            rather than squeezed beside the name — at 390px the right-hand
-            column is already carrying the Visit/Follow buttons. Renders nothing
-            when the farmer has filled none in. Every href goes through
-            normalizeUrl, so a stored value missing its scheme still leaves the
-            site instead of resolving against our own domain, and a non-http
-            string is dropped rather than linked. */}
-        {socialLinks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 mt-3">
-            {socialLinks.map((s) => (
-              <a
-                key={s.label}
-                href={s.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 active:bg-gray-200"
-              >
-                <span aria-hidden>{s.icon}</span>
-                {s.label}
-              </a>
-            ))}
-          </div>
-        )}
+        {/* Farmer's own channels, as big brand-coloured tiles below the
+            identity block (at 390px the right-hand column is already carrying
+            the Visit/Follow buttons). Renders nothing when none are filled in.
+            Every href is normalised, so a stored value missing its scheme still
+            leaves the site and a non-http string is never linked. */}
+        <FarmLinkTiles links={socialLinks} />
       </div>
 
       {/* Full-size photo lightbox */}
