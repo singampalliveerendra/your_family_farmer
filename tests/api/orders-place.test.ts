@@ -588,6 +588,18 @@ describe('cargo produce at checkout', () => {
     cargo()
     expect((await place(courier({ cargoService: 'Navata Road Transport' }))).status).toBe(400)
   })
+  // 2026-12-04: the farmer's optional minimum for a cargo parcel.
+  it('below the farmer’s cargo minimum → refused, nothing written', async () => {
+    cargo({ cargo_min_order: 500 })
+    const r = await place(courier({ cargoService: 'SRMT' }))
+    expect(r.status).toBe(400)
+    expect((await r.json()).error).toMatch(/only for orders of ₹500 or more\. Add ₹420 more/)
+    expect(db.orders).toHaveLength(0)
+  })
+  it('at or above the minimum → placed', async () => {
+    cargo({ cargo_min_order: 80 })
+    expect((await place(courier({ cargoService: 'SRMT' }))).status).toBe(200)
+  })
   it('an old transportable (non-cargo) produce needs no service and gets none', async () => {
     Object.assign(db.listings[0], { retail_reach: 'transport', retail_transport_rates: { AP: 80 } })
     const r = await place(courier())

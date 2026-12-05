@@ -10,14 +10,14 @@ import {
 // radius are set ONCE on the farmer's profile; each produce only picks
 // Local / Cargo / Both.
 
-const FULL: DeliverySettings = { cargoServices: ['VRL Logistics', 'Sri Durga Parcels'], cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: 40, localRadiusKm: 12 }
+const FULL: DeliverySettings = { cargoServices: ['VRL Logistics', 'Sri Durga Parcels'], cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: 40, localRadiusKm: 12, cargoMinOrder: null }
 const errOf = (r: ReturnType<typeof validateSettings>) => (r.ok ? '' : r.error.en)
 
 describe('validateSettings', () => {
   it('saves a full profile, cleaned', () => {
     const r = validateSettings({ cargo_services: [' VRL  Logistics', 'vrl logistics', 'Sri Durga Parcels'], cargo_paid_by: 'buyer', local_paid_by: 'buyer', local_delivery_charge: '40', local_radius_km: '12' })
     expect(r).toEqual({ ok: true, settings: FULL, columns: {
-      cargo_services: ['VRL Logistics', 'Sri Durga Parcels'], cargo_paid_by: 'buyer', local_paid_by: 'buyer', local_delivery_charge: 40, local_radius_km: 12,
+      cargo_services: ['VRL Logistics', 'Sri Durga Parcels'], cargo_paid_by: 'buyer', local_paid_by: 'buyer', local_delivery_charge: 40, local_radius_km: 12, cargo_min_order: null,
     } })
   })
   it('every part is optional: a farmer who never sends by cargo leaves it empty', () => {
@@ -67,12 +67,12 @@ describe('ready checks', () => {
 describe('form ↔ settings ↔ row', () => {
   it('known services ticked, others in the Other box, and back', () => {
     const f = formFromSettings(FULL)
-    expect(f).toEqual({ cargoServices: ['VRL Logistics'], otherCargo: 'Sri Durga Parcels', cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: '40', localRadius: '12' })
+    expect(f).toEqual({ cargoServices: ['VRL Logistics'], otherCargo: 'Sri Durga Parcels', cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: '40', localRadius: '12', cargoMin: '' })
     expect(validateSettings(bodyFromForm(f))).toMatchObject({ ok: true, settings: FULL })
   })
   it('a farmers row → settings', () => {
     expect(settingsFromRow({ cargo_services: ['SRMT'], cargo_paid_by: 'farmer', local_paid_by: null, local_delivery_charge: null, local_radius_km: null }))
-      .toEqual({ cargoServices: ['SRMT'], cargoPaidBy: 'farmer', localPaidBy: null, localCharge: null, localRadiusKm: null })
+      .toEqual({ cargoServices: ['SRMT'], cargoPaidBy: 'farmer', localPaidBy: null, localCharge: null, localRadiusKm: null, cargoMinOrder: null })
     expect(settingsFromRow(null)).toEqual(EMPTY_SETTINGS)
   })
   it('summary lines for the produce form', () => {
@@ -123,5 +123,39 @@ describe('scripts/delivery-settings-migration.sql', () => {
     expect(schema).toMatch(/CREATE TRIGGER farmers_delivery_settings_sync/)
     expect(schema).toMatch(/courier_type IN \('local', 'cargo', 'both'\)/)
     expect(readFileSync(join(process.cwd(), 'scripts/CHECK-prod-migrations.sql'), 'utf8')).toMatch(/'delivery-settings', 'farmers\.cargo_paid_by'/)
+  })
+})
+
+// Client card 2026-12-04: an OPTIONAL minimum (₹) for a cargo order.
+describe('minimum order for cargo', () => {
+  const base = { cargo_services: ['SRMT'], cargo_paid_by: 'buyer' }
+  it('blank = no minimum', () => {
+    expect(validateSettings({ ...base, cargo_min_order: '' })).toMatchObject({ ok: true, settings: { cargoMinOrder: null }, columns: { cargo_min_order: null } })
+    expect(validateSettings(base)).toMatchObject({ ok: true, settings: { cargoMinOrder: null } })
+  })
+  it('a typed amount is saved', () => {
+    expect(validateSettings({ ...base, cargo_min_order: '500' })).toMatchObject({ ok: true, settings: { cargoMinOrder: 500 }, columns: { cargo_min_order: 500 } })
+  })
+  it('0 or too big → refused', () => {
+    expect(errOf(validateSettings({ ...base, cargo_min_order: '0' }))).toMatch(/Minimum order for cargo/)
+    expect(errOf(validateSettings({ ...base, cargo_min_order: '100000' }))).toMatch(/Minimum order for cargo/)
+  })
+  it('no cargo services → the minimum is cleared', () => {
+    expect(validateSettings({ cargo_min_order: '500' })).toMatchObject({ ok: true, settings: { cargoMinOrder: null } })
+  })
+  it('form round trip and summary', () => {
+    const s: DeliverySettings = { ...FULL, cargoMinOrder: 500 }
+    const f = formFromSettings(s)
+    expect(f.cargoMin).toBe('500')
+    expect(validateSettings(bodyFromForm(f))).toMatchObject({ ok: true, settings: { cargoMinOrder: 500 } })
+    expect(settingsSummary(s, (en) => en).cargo).toContain('min ₹500')
+    expect(settingsFromRow({ cargo_services: ['SRMT'], cargo_paid_by: 'buyer', cargo_min_order: 300 }).cargoMinOrder).toBe(300)
+  })
+  it('the migration copies the minimum onto cargo produce and re-syncs on change', () => {
+    const sql = readFileSync(join(process.cwd(), 'scripts/cargo-min-order-migration.sql'), 'utf8')
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS cargo_min_order integer')
+    expect(sql).toContain('NEW.cargo_min_order := f.cargo_min_order')
+    expect(sql).toMatch(/AFTER UPDATE OF cargo_services, cargo_paid_by, local_paid_by, local_delivery_charge, local_radius_km, cargo_min_order/)
+    expect(readFileSync(join(process.cwd(), 'scripts/staging-schema.sql'), 'utf8')).toContain('farmers_cargo_min_order_check')
   })
 })

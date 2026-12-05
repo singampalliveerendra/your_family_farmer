@@ -7,7 +7,7 @@ import { getConsumerSessionFromRequest } from '@/lib/session'
 import { createGuestOrderToken } from '@/lib/guest-order-token'
 import { getTierPrice } from '@/lib/pricing'
 import { packLinePrice } from '@/lib/packPricing'
-import { CARGO_LOCAL_KM, cargoNeeded, checkCargoChoice, sendsByCargo } from '@/lib/courierOptions'
+import { CARGO_LOCAL_KM, cargoMinMessage, cargoNeeded, cargoShortBy, checkCargoChoice, sendsByCargo } from '@/lib/courierOptions'
 import { farmAreas } from '@/lib/farmArea'
 import { normalizePhone } from '@/lib/phone'
 import { isSelfOrder } from '@/lib/sellerBuyerLink'
@@ -617,14 +617,15 @@ export async function POST(req: NextRequest) {
   if (courierIdx.length) {
     const ids = [...new Set(courierIdx.map((i) => items[i].listingId))]
     // Cargo columns (scripts/courier-options-migration.sql) when they exist.
-    const readReach = (withCargo: boolean) => supabase
-      .from('produce_listings')
-      .select(withCargo ? 'id, name, retail_reach, retail_transport_rates, courier_type, cargo_services, delivery_paid_by' : 'id, name, retail_reach, retail_transport_rates')
-      .in('id', ids)
-    let { data: reachRows, error: reachErr } = await readReach(true)
-    if (reachErr && isMissingColumnError(reachErr.message, 'courier_type')) ({ data: reachRows, error: reachErr } = await readReach(false))
+    // + cargo_min_order (scripts/cargo-min-order-migration.sql) when it exists.
+    const REACH_BASE = 'id, name, retail_reach, retail_transport_rates'
+    const REACH_CARGO = `${REACH_BASE}, courier_type, cargo_services, delivery_paid_by`
+    const readReach = (cols: string) => supabase.from('produce_listings').select(cols).in('id', ids)
+    let { data: reachRows, error: reachErr } = await readReach(`${REACH_CARGO}, cargo_min_order`)
+    if (reachErr && isMissingColumnError(reachErr.message, 'cargo_min_order')) ({ data: reachRows, error: reachErr } = await readReach(REACH_CARGO))
+    if (reachErr && isMissingColumnError(reachErr.message, 'courier_type')) ({ data: reachRows, error: reachErr } = await readReach(REACH_BASE))
     // No columns yet (migration not run): plain courier lines, as before.
-    const transported = reachErr ? [] : ((reachRows ?? []) as unknown as Array<{ id: string; name: string; retail_reach?: string | null; retail_transport_rates?: unknown; courier_type?: string | null; cargo_services?: unknown; delivery_paid_by?: string | null }>)
+    const transported = reachErr ? [] : ((reachRows ?? []) as unknown as Array<{ id: string; name: string; retail_reach?: string | null; retail_transport_rates?: unknown; courier_type?: string | null; cargo_services?: unknown; delivery_paid_by?: string | null; cargo_min_order?: number | null }>)
       .filter((r) => r.retail_reach === 'transport')
     if (transported.length) {
       const state = stateOfPincode(deliveryPincode)
@@ -650,6 +651,18 @@ export async function POST(req: NextRequest) {
       if (cargo && !cargo.ok) return bad(cargo.error)
       if (cargo && cargo.ok) {
         const cargoIds = new Set(transported.filter((r) => sendsByCargo(r.courier_type)).map((r) => r.id))
+        // The farmer's optional minimum for a cargo parcel (2026-12-04), on
+        // the server's own farmer prices (total_price is still the line price here).
+        const minById = new Map(transported.map((r) => [r.id, r.cargo_min_order ?? null]))
+        const parcel = rows
+          .map((r, i) => ({ r, i }))
+          .filter(({ r, i }) => rowDeliveryTypeOf(items[i]) === 'courier' && cargoIds.has(String(r.produce_listing_id)))
+          .map(({ r }) => ({ cargoMinOrder: minById.get(String(r.produce_listing_id)) ?? null, amount: Number(r.total_price) || 0 }))
+        const { min, short } = cargoShortBy(parcel)
+        if (short > 0) {
+          const { data: fRow } = await supabase.from('farmers').select('name').eq('id', farmerId).maybeSingle()
+          return bad(cargoMinMessage((fRow as { name?: string } | null)?.name || 'This farmer', min, short).en)
+        }
         rows.forEach((r, i) => {
           if (rowDeliveryTypeOf(items[i]) === 'courier' && cargoIds.has(String(r.produce_listing_id))) {
             r.cargo_service = cargo.service

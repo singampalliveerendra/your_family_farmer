@@ -10,7 +10,7 @@
  */
 
 import {
-  KNOWN_CARGO_SERVICES, MAX_COURIER_CHARGE, COURIER_COLUMNS, applyCourierColumns, MAX_RADIUS_KM, normalizeCargoServices, cargoReady, localReady,
+  KNOWN_CARGO_SERVICES, MAX_COURIER_CHARGE, cargoMinValue, COURIER_COLUMNS, applyCourierColumns, MAX_RADIUS_KM, normalizeCargoServices, cargoReady, localReady,
   type Msg as CourierMsg, type PaidBy, type ProfileDelivery,
 } from '@/lib/courierOptions'
 export { cargoReady, localReady, missingFor, CARGO_SETTINGS_MISSING, LOCAL_SETTINGS_MISSING } from '@/lib/courierOptions'
@@ -20,10 +20,12 @@ import { isMissingColumnError } from '@/lib/missingColumn'
 type Msg = { en: string; te: string }
 
 export const DELIVERY_SETTINGS_COLUMNS = 'cargo_services, cargo_paid_by, local_paid_by, local_delivery_charge, local_radius_km'
+/** + the optional cargo minimum (scripts/cargo-min-order-migration.sql). */
+export const DELIVERY_SETTINGS_COLUMNS_MIN = `${DELIVERY_SETTINGS_COLUMNS}, cargo_min_order`
 
 export type DeliverySettings = ProfileDelivery
 
-export const EMPTY_SETTINGS: DeliverySettings = { cargoServices: [], cargoPaidBy: null, localPaidBy: null, localCharge: null, localRadiusKm: null }
+export const EMPTY_SETTINGS: DeliverySettings = { cargoServices: [], cargoPaidBy: null, localPaidBy: null, localCharge: null, localRadiusKm: null, cargoMinOrder: null }
 
 const paid = (v: unknown): PaidBy | null => (v === 'farmer' || v === 'buyer' ? v : null)
 const num = (v: unknown): number | null => {
@@ -41,6 +43,7 @@ export function settingsFromRow(row: Record<string, unknown> | null | undefined)
     localPaidBy: paid(row.local_paid_by),
     localCharge: num(row.local_delivery_charge),
     localRadiusKm: num(row.local_radius_km),
+    cargoMinOrder: cargoMinValue(row.cargo_min_order),
   }
 }
 
@@ -50,6 +53,8 @@ export type SettingsForm = {
   cargoServices: string[]
   otherCargo: string
   cargoPaidBy: PaidBy | ''
+  /** Optional ₹ minimum for a cargo order; '' = none. */
+  cargoMin: string
   localPaidBy: PaidBy | ''
   localCharge: string
   localRadius: string
@@ -61,6 +66,7 @@ export function formFromSettings(s: DeliverySettings): SettingsForm {
     cargoServices: s.cargoServices.filter((x) => known.has(x)),
     otherCargo: s.cargoServices.filter((x) => !known.has(x)).join(', '),
     cargoPaidBy: s.cargoPaidBy ?? '',
+    cargoMin: s.cargoMinOrder ? String(s.cargoMinOrder) : '',
     localPaidBy: s.localPaidBy ?? '',
     localCharge: s.localCharge !== null && s.localCharge > 0 ? String(s.localCharge) : '',
     localRadius: s.localRadiusKm !== null ? String(s.localRadiusKm) : '',
@@ -72,6 +78,7 @@ export function bodyFromForm(f: SettingsForm): Record<string, unknown> {
   return {
     cargo_services: [...f.cargoServices, ...normalizeCargoServices(f.otherCargo)],
     cargo_paid_by: f.cargoPaidBy || null,
+    cargo_min_order: f.cargoMin,
     local_paid_by: f.localPaidBy || null,
     local_delivery_charge: f.localCharge,
     local_radius_km: f.localRadius,
@@ -92,6 +99,9 @@ export function validateSettings(
   const services = normalizeCargoServices(raw)
   const cargoPaidBy = paid(body.cargo_paid_by)
   if (services.length && !cargoPaidBy) return fail('Who pays for cargo? Choose Buyer (ToPay) or I pay.', 'కార్గో ఖర్చు ఎవరు భరిస్తారు? కొనుగోలుదారు (ToPay) లేదా నేను ఎంచుకోండి.')
+  // Optional minimum for a cargo order (2026-12-04): blank = none.
+  const minRaw = num(body.cargo_min_order)
+  if (minRaw !== null && cargoMinValue(minRaw) === null) return fail(`Minimum order for cargo must be ₹1 to ₹${MAX_COURIER_CHARGE}, or left blank.`, `కార్గో కనీస ఆర్డర్ ₹1 నుండి ₹${MAX_COURIER_CHARGE} ఉండాలి, లేదా ఖాళీగా వదలండి.`)
   if (!services.length && inUse.cargo) return fail('Some of your produce goes by cargo — keep at least one cargo service.', 'మీ కొన్ని ఉత్పత్తులు కార్గోలో వెళ్తాయి — కనీసం ఒక కార్గో సర్వీస్ ఉంచండి.')
 
   const localPaidBy = paid(body.local_paid_by)
@@ -112,6 +122,7 @@ export function validateSettings(
     localPaidBy,
     localCharge: charge,
     localRadiusKm: radius === null ? null : Math.round(radius),
+    cargoMinOrder: services.length ? cargoMinValue(minRaw) : null,
   }
   return {
     ok: true,
@@ -122,6 +133,7 @@ export function validateSettings(
       local_paid_by: settings.localPaidBy,
       local_delivery_charge: settings.localCharge,
       local_radius_km: settings.localRadiusKm,
+      cargo_min_order: settings.cargoMinOrder,
     },
   }
 }
@@ -133,7 +145,7 @@ function fail(en: string, te: string): { ok: false; error: Msg } {
 /** Short lines for the produce form's summary. */
 export function settingsSummary(s: DeliverySettings, L: (en: string, te: string) => string): { cargo: string | null; local: string | null } {
   const cargo = cargoReady(s)
-    ? `${s.cargoServices.join(', ')} · ${s.cargoPaidBy === 'farmer' ? L('you pay', 'మీరు భరిస్తారు') : L('ToPay (buyer pays)', 'ToPay (కొనుగోలుదారు)')}`
+    ? `${s.cargoServices.join(', ')} · ${s.cargoPaidBy === 'farmer' ? L('you pay', 'మీరు భరిస్తారు') : L('ToPay (buyer pays)', 'ToPay (కొనుగోలుదారు)')}${s.cargoMinOrder ? ` · ${L(`min ₹${s.cargoMinOrder}`, `కనీసం ₹${s.cargoMinOrder}`)}` : ''}`
     : null
   const km = s.localRadiusKm ?? 25
   const local = localReady(s)
@@ -149,15 +161,22 @@ export function settingsSummary(s: DeliverySettings, L: (en: string, te: string)
  * not run (no columns yet) — routes then refuse Cargo / Both with
  * COURIER_NOT_READY and keep the old behaviour for Local.
  */
-export async function loadSettings(db: SupabaseClient, farmerId: string): Promise<{ ready: boolean; settings: DeliverySettings }> {
-  const { data, error } = await db.from('farmers').select(DELIVERY_SETTINGS_COLUMNS).eq('id', farmerId).maybeSingle()
+export async function loadSettings(db: SupabaseClient, farmerId: string): Promise<{ ready: boolean; settings: DeliverySettings; minReady?: boolean }> {
+  const read = (cols: string) => db.from('farmers').select(cols).eq('id', farmerId).maybeSingle()
+  let { data, error } = await read(DELIVERY_SETTINGS_COLUMNS_MIN)
+  let minReady = true
+  // cargo-min-order-migration.sql not run yet: read without the minimum.
+  if (error && isMissingColumnError(error.message, 'cargo_min_order')) {
+    minReady = false
+    ;({ data, error } = await read(DELIVERY_SETTINGS_COLUMNS))
+  }
   if (error) {
     if (isMissingColumnError(error.message, 'cargo_paid_by') || isMissingColumnError(error.message, 'local_paid_by') || isMissingColumnError(error.message, 'cargo_services')) {
       return { ready: false, settings: { ...EMPTY_SETTINGS } }
     }
     return { ready: true, settings: { ...EMPTY_SETTINGS } }
   }
-  return { ready: true, settings: settingsFromRow(data as Record<string, unknown> | null) }
+  return { ready: true, minReady, settings: settingsFromRow(data as Record<string, unknown> | null) }
 }
 
 /** Did a produce save fail because the profile has no cargo services (the DB trigger)? */
@@ -189,7 +208,14 @@ export async function saveSettings(
   const inUse = { cargo: types.has('cargo') || types.has('both'), local: types.has('local') || types.has('both') }
   const v = validateSettings(body, inUse)
   if (!v.ok) return { ok: false, error: v.error, status: 400 }
-  const { error } = await db.from('farmers').update(v.columns).eq('id', farmerId)
+  let { error } = await db.from('farmers').update(v.columns).eq('id', farmerId)
+  // No cargo_min_order column yet: save the rest, but don't pretend a minimum was kept.
+  if (error && isMissingColumnError(error.message, 'cargo_min_order')) {
+    if (v.settings.cargoMinOrder) return { ok: false, status: 503, error: { en: 'Minimum order for cargo is not switched on yet. Leave it blank for now.', te: 'కార్గో కనీస ఆర్డర్ ఇంకా ప్రారంభం కాలేదు. ప్రస్తుతానికి ఖాళీగా వదలండి.' } }
+    const { cargo_min_order: _drop, ...rest } = v.columns
+    void _drop
+    ;({ error } = await db.from('farmers').update(rest).eq('id', farmerId))
+  }
   if (error) {
     if (isMissingColumnError(error.message, 'cargo_paid_by') || isMissingColumnError(error.message, 'local_paid_by')) {
       return { ok: false, status: 503, error: { en: 'Delivery settings are not switched on yet. Please try again later.', te: 'డెలివరీ సెట్టింగ్స్ ఇంకా ప్రారంభం కాలేదు. తర్వాత మళ్ళీ ప్రయత్నించండి.' } }

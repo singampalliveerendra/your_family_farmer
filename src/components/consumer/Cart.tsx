@@ -62,7 +62,7 @@ import { formatPickupSlots, type PickupSchedule, type PickupPhones } from '@/lib
 import { loadCashfreeScript, runCashfreeCheckout } from '@/lib/cashfreeCheckout'
 import { withoutBulkLines } from '@/lib/cartLine'
 import { packLabel, packPerUnit, packsText, type CartPackFields } from '@/lib/packPricing'
-import { cargoNeeded, commonCargoServices, parcelPaidBy, type CartCargoFields } from '@/lib/courierOptions'
+import { cargoMinMessage, cargoNeeded, cargoShortBy, commonCargoServices, parcelPaidBy, type CartCargoFields } from '@/lib/courierOptions'
 import { useSavedBuyer } from '@/lib/savedBuyer'
 
 export type CartItem = {
@@ -977,7 +977,12 @@ export function CartSheet({
     return c.length > 0 && !commonCargoServices(c).includes(cargoByFarmer[g[0].farmerId] ?? '')
   }
   const anyCargoMissing = farmerGroups.some(cargoMissing)
-  const detailsMissing = baseDetailsMissing || deliveryDetailsMissing || anyPickupPhoneInvalid || anyCargoMissing
+  // The farmer's optional minimum for a cargo parcel (2026-12-04): below it
+  // the buyer adds more or switches to pickup. The server checks it too.
+  const cargoShortOf = (g: CartItem[]) =>
+    cargoShortBy(cargoLinesOf(g).map((it) => ({ cargoMinOrder: it.cargoMinOrder, amount: (it.pricePerKg ?? 0) * it.qty })))
+  const anyCargoShort = farmerGroups.some((g) => cargoShortOf(g).short > 0)
+  const detailsMissing = baseDetailsMissing || deliveryDetailsMissing || anyPickupPhoneInvalid || anyCargoMissing || anyCargoShort
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -2389,7 +2394,9 @@ export function CartSheet({
                               const cargo = cargoLinesOf(group)
                               if (cargo.length) {
                                 const toPay = parcelPaidBy(cargo) === 'buyer'
+                                const { min, short } = cargoShortOf(group)
                                 return (
+                                  <>
                                   <div className="flex items-center justify-between text-xs">
                                     <span className="text-gray-500">
                                       🚛 {L('Cargo · pan India', 'కార్గో · దేశవ్యాప్తంగా')}
@@ -2399,6 +2406,12 @@ export function CartSheet({
                                     </span>
                                     <span className="font-semibold text-gray-800">{toPay ? L('ToPay', 'ToPay') : L('Free', 'ఉచితం')}</span>
                                   </div>
+                                  {short > 0 && (
+                                    <p className="text-[11px] font-semibold text-red-700 leading-snug">
+                                      {(() => { const m = cargoMinMessage(f.farmerName, min, short); return L(m.en, m.te) })()}
+                                    </p>
+                                  )}
+                                  </>
                                 )
                               }
                               return (
@@ -2516,11 +2529,18 @@ export function CartSheet({
                   const options = commonCargoServices(lines)
                   const chosen = cargoByFarmer[f.farmerId] ?? ''
                   const toPay = parcelPaidBy(lines) === 'buyer'
+                  const { min, short } = cargoShortOf(group)
+                  const minMsg = short > 0 ? cargoMinMessage(f.farmerName, min, short) : null
                   return (
                     <div key={`cargo-${f.farmerId}`} className="space-y-1.5">
                       <p className="text-[11px] font-extrabold text-sky-800 uppercase tracking-wide">
                         🚛 {L('Cargo', 'కార్గో')}{farmerGroups.length > 1 ? ` — ${f.farmerName}` : ''}
                       </p>
+                      {minMsg && (
+                        <p role="alert" className="text-[12px] font-semibold text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 leading-snug">
+                          {L(minMsg.en, minMsg.te)}
+                        </p>
+                      )}
                       {options.length === 0 ? (
                         <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5">
                           {L('These items go by different cargo services. Please order them separately.', 'ఈ వస్తువులు వేర్వేరు కార్గో సర్వీసుల ద్వారా వెళ్తాయి. దయచేసి వేర్వేరుగా ఆర్డర్ చేయండి.')}

@@ -25,8 +25,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const { id } = await params
   const supabase = await farmerInZone(req, id)
   if (!supabase) return NextResponse.json({ error: 'Farmer not found in your zone.' }, { status: 404 })
-  const { ready, settings } = await loadSettings(supabase, id)
-  return NextResponse.json({ ready, settings }, { headers: { 'Cache-Control': 'no-store' } })
+  const { ready, settings, minReady } = await loadSettings(supabase, id)
+  return NextResponse.json({ ready, settings, minReady: minReady !== false }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
