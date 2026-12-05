@@ -20,6 +20,17 @@ export const TRANSLATED_FIELDS = ['name', 'variety', 'description', 'how_we_grow
 export type TranslatedField = (typeof TRANSLATED_FIELDS)[number]
 
 /**
+ * The same, for what a farmer types on their PROFILE (2026-12-05): the farm
+ * story ("How we grow" on the farm page) and an aggregator's "How we
+ * aggregate". Stored in farmers.translations, same shape.
+ */
+export const FARMER_TRANSLATED_FIELDS = ['story_quote', 'how_we_aggregate'] as const
+export type FarmerTranslatedField = (typeof FARMER_TRANSLATED_FIELDS)[number]
+
+/** Any field we translate, produce or profile. */
+export type AnyTranslatedField = TranslatedField | FarmerTranslatedField
+
+/**
  * Which version of the translator instructions made a copy. Raise it when the
  * instructions improve: older copies keep showing, and the background sweep
  * quietly redoes them (2: Telugu in English letters → real English, 2026-11-20).
@@ -27,7 +38,7 @@ export type TranslatedField = (typeof TRANSLATED_FIELDS)[number]
 export const TRANSLATION_VERSION = 2
 
 export type FieldTranslation = { of: string; en: string; te: string; v?: number }
-export type Translations = Partial<Record<TranslatedField, FieldTranslation>>
+export type Translations = Partial<Record<AnyTranslatedField, FieldTranslation>>
 
 const TELUGU_LETTER = /[ఀ-౿]/g
 const ANY_LETTER = /\p{L}/gu
@@ -57,7 +68,7 @@ const clean = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
  */
 export function translationFor(
   translations: unknown,
-  field: TranslatedField,
+  field: AnyTranslatedField,
   original: string | null | undefined,
 ): FieldTranslation | null {
   const text = clean(original)
@@ -80,14 +91,25 @@ export function localizeText(
   value: string | null | undefined,
   lang: Language,
   translations: unknown,
-  field: TranslatedField,
+  field: AnyTranslatedField,
+): string {
+  return localizeWithCopy(value, lang, translationFor(translations, field, clean(value)))
+}
+
+/**
+ * The same rule when the server has already picked the copy (the Farmers tab
+ * sends `{ en, te }` beside the text, not the whole translations object).
+ */
+export function localizeWithCopy(
+  value: string | null | undefined,
+  lang: Language,
+  copy: { en?: string | null; te?: string | null } | null | undefined,
 ): string {
   const text = clean(value)
   if (!text) return ''
   if (lang === 'te' && looksLikeTelugu(text)) return text
-  const t = translationFor(translations, field, text)
-  const copy = lang === 'te' ? t?.te : t?.en
-  return copy || text
+  const c = clean(lang === 'te' ? copy?.te : copy?.en)
+  return c || text
 }
 
 /**
@@ -97,8 +119,11 @@ export function localizeText(
  * the text makes it due once more, and so does a copy made by older
  * instructions (TRANSLATION_VERSION).
  */
-export function pendingFields(row: Record<string, unknown>): TranslatedField[] {
-  return TRANSLATED_FIELDS.filter((f) => {
+export function pendingFields(
+  row: Record<string, unknown>,
+  fields: readonly AnyTranslatedField[] = TRANSLATED_FIELDS,
+): AnyTranslatedField[] {
+  return fields.filter((f) => {
     if (!clean(row[f])) return false
     const t = translationFor(row.translations, f, clean(row[f]))
     return !t || (t.v ?? 1) < TRANSLATION_VERSION
@@ -109,9 +134,12 @@ export function pendingFields(row: Record<string, unknown>): TranslatedField[] {
  * Keep only the copies that still match the row's text. Used when saving, so
  * a stale copy of an old text does not pile up in the column.
  */
-export function currentTranslations(row: Record<string, unknown>): Translations {
+export function currentTranslations(
+  row: Record<string, unknown>,
+  fields: readonly AnyTranslatedField[] = TRANSLATED_FIELDS,
+): Translations {
   const out: Translations = {}
-  for (const f of TRANSLATED_FIELDS) {
+  for (const f of fields) {
     const t = translationFor(row.translations, f, clean(row[f]))
     if (t) out[f] = t
   }

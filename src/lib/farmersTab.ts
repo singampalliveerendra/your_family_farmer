@@ -18,8 +18,12 @@ export type FarmerCard = {
   follower_count: number
   listing_count: number
   grow_text?: string | null
+  /** English / Telugu copy of grow_text (src/lib/textTranslations.ts), when one exists. */
+  grow_copy?: GrowCopy | null
   grow_source?: GrowSource | null
 }
+
+export type GrowCopy = { en: string; te: string }
 
 export type RankedFarmer = FarmerCard & { distanceKm: number | null }
 
@@ -56,16 +60,22 @@ export type GrowSource = 'produce' | 'story' | 'aggregate'
 
 export function pickGrowText(src: {
   produce?: string | null
+  produceCopy?: GrowCopy | null
   story?: string | null
+  storyCopy?: GrowCopy | null
   aggregate?: string | null
+  aggregateCopy?: GrowCopy | null
   isAggregator: boolean
-}): { grow_text: string | null; grow_source: GrowSource | null } {
+}): { grow_text: string | null; grow_copy: GrowCopy | null; grow_source: GrowSource | null } {
   const clean = (v?: string | null) => v?.replace(/\s+/g, ' ').trim() || null
+  // Only the two sides go to the buyer, tidied the same way as the text.
+  const copyOf = (c?: GrowCopy | null): GrowCopy | null =>
+    c && (c.en || c.te) ? { en: clean(c.en) ?? '', te: clean(c.te) ?? '' } : null
   const produce = clean(src.produce)
-  if (produce) return { grow_text: produce, grow_source: 'produce' }
+  if (produce) return { grow_text: produce, grow_copy: copyOf(src.produceCopy), grow_source: 'produce' }
   const aggregate = src.isAggregator ? clean(src.aggregate) : null
-  if (aggregate) return { grow_text: aggregate, grow_source: 'aggregate' }
+  if (aggregate) return { grow_text: aggregate, grow_copy: copyOf(src.aggregateCopy), grow_source: 'aggregate' }
   const story = clean(src.story)
-  if (story) return { grow_text: story, grow_source: 'story' }
-  return { grow_text: null, grow_source: null }
+  if (story) return { grow_text: story, grow_copy: copyOf(src.storyCopy), grow_source: 'story' }
+  return { grow_text: null, grow_copy: null, grow_source: null }
 }

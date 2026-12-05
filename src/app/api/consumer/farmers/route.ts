@@ -2,6 +2,9 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { CONSUMER_VISIBLE_STATUSES } from '@/lib/produceStatus'
 import { pickGrowText } from '@/lib/farmersTab'
+import { isMissingColumnError } from '@/lib/missingColumn'
+import { translationFor } from '@/lib/textTranslations'
+import { sweepFarmersAfterResponse } from '@/lib/translateAfterSave'
 import { closedSellerIds } from '@/lib/sellerVisibility'
 
 export const runtime = 'nodejs'
@@ -24,20 +27,25 @@ export async function GET() {
 
   // No exact lat / lng in this public answer (security fix, 2026-11-04): the
   // distance falls back to the village, which is all a buyer needs.
-  const { data: farmers, error } = await supabase
-    .from('farmers')
-    .select('id, slug, name, village, district, photo_url, account_type, rating_avg, location_name, story_quote, how_we_aggregate')
-    .eq('active', true)
-    .not('slug', 'is', null)
+  // + English / Telugu copies of the story (farmer-translations-migration.sql);
+  // a database without that column is read without it.
+  const FARMER_COLS = 'id, slug, name, village, district, photo_url, account_type, rating_avg, location_name, story_quote, how_we_aggregate'
+  const readFarmers = (cols: string) => supabase.from('farmers').select(cols).eq('active', true).not('slug', 'is', null)
+  let { data: farmerData, error } = await readFarmers(`${FARMER_COLS}, translations`)
+  if (error && isMissingColumnError(error.message, 'translations')) ({ data: farmerData, error } = await readFarmers(FARMER_COLS))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  const farmers = (farmerData ?? []) as unknown as Array<Record<string, unknown> & { id: string; account_type?: string | null }>
 
-  const ids = (farmers ?? []).map((f) => f.id as string)
+  const ids = farmers.map((f) => f.id)
+  const readListings = (cols: string) =>
+    supabase.from('produce_listings').select(cols).in('farmer_id', ids).in('status', [...CONSUMER_VISIBLE_STATUSES]).order('created_at', { ascending: false })
 
   // Best-effort counts: a missing table or a failed read leaves them at 0.
   const [followsRes, listingsRes] = await Promise.all([
     ids.length ? supabase.from('farmer_follows').select('farmer_id').in('farmer_id', ids) : Promise.resolve({ data: [] }),
     ids.length
-      ? supabase.from('produce_listings').select('farmer_id, how_we_grow, created_at').in('farmer_id', ids).in('status', [...CONSUMER_VISIBLE_STATUSES]).order('created_at', { ascending: false })
+      ? readListings('farmer_id, how_we_grow, translations, created_at').then((res) =>
+          res.error && isMissingColumnError(res.error.message, 'translations') ? readListings('farmer_id, how_we_grow, created_at') : res)
       : Promise.resolve({ data: [] }),
   ])
 
@@ -69,21 +77,29 @@ export async function GET() {
   for (const fid of closed) listings.delete(fid)
 
   // "How we grow" is written per produce; newest wins (rows come newest first).
-  const growByFarmer = new Map<string, string>()
-  for (const r of (listingsRes.data ?? []) as Array<{ farmer_id: string; how_we_grow?: string | null }>) {
+  // Each text travels with its English / Telugu copy (when one matches it).
+  const growByFarmer = new Map<string, { text: string; copy: ReturnType<typeof translationFor> }>()
+  for (const r of (listingsRes.data ?? []) as unknown as Array<{ farmer_id: string; how_we_grow?: string | null; translations?: unknown }>) {
     const text = r.how_we_grow?.trim()
-    if (text && !growByFarmer.has(r.farmer_id)) growByFarmer.set(r.farmer_id, text)
+    if (text && !growByFarmer.has(r.farmer_id)) growByFarmer.set(r.farmer_id, { text, copy: translationFor(r.translations, 'how_we_grow', text) })
   }
 
+  // Farm stories with no copy yet are translated a few at a time after this
+  // answer goes out (the backfill; nothing to run by hand).
+  sweepFarmersAfterResponse(farmers)
+
   return NextResponse.json({
-    farmers: (farmers ?? []).map(({ story_quote, how_we_aggregate, ...f }) => ({
+    farmers: farmers.map(({ story_quote, how_we_aggregate, translations, ...f }) => ({
       ...f,
-      follower_count: followers.get(f.id as string) ?? 0,
-      listing_count: listings.get(f.id as string) ?? 0,
+      follower_count: followers.get(f.id) ?? 0,
+      listing_count: listings.get(f.id) ?? 0,
       ...pickGrowText({
-        produce: growByFarmer.get(f.id as string),
+        produce: growByFarmer.get(f.id)?.text,
+        produceCopy: growByFarmer.get(f.id)?.copy,
         story: story_quote as string | null,
+        storyCopy: translationFor(translations, 'story_quote', story_quote as string | null),
         aggregate: how_we_aggregate as string | null,
+        aggregateCopy: translationFor(translations, 'how_we_aggregate', how_we_aggregate as string | null),
         isAggregator: f.account_type === 'aggregator',
       }),
     })),

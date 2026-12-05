@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isModeratorRequest, getModeratorZone } from '@/lib/moderator-session'
 import { normalizePickupSchedule, normalizePickupPhones } from '@/lib/pickup-slots'
 import { normalizeUrl } from '@/lib/links'
+import { touchesFarmerText, translateFarmerAfterSave } from '@/lib/translateAfterSave'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -217,5 +218,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
+  // Farm story / "How we aggregate" changed: English + Telugu copies in the
+  // background, same as the farmer's own save (Farmer ↔ Moderator parity).
+  if (touchesFarmerText(update)) translateFarmerAfterSave(id)
   return NextResponse.json({ farmer: updated })
 }

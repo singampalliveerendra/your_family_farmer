@@ -4,6 +4,7 @@ import { FARMER_SELF_COLUMNS } from '@/lib/farmerColumns'
 import { sellerProfilePatch } from '@/lib/sellerWriteRules'
 import { cleanOtherLinks } from '@/lib/farmerLinks'
 import { reqLang, tr } from '@/lib/serverLang'
+import { touchesFarmerText, translateFarmerAfterSave } from '@/lib/translateAfterSave'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -34,12 +35,7 @@ export async function GET(req: NextRequest) {
   const supabase = svc()
   const me = await requireSeller(req, supabase)
   if (!me) return NextResponse.json({ error: 'Please log in first.' }, { status: 401 })
-  const { data, error } = await supabase.from('farmers').select(`${FARMER_SELF_COLUMNS}, story_quote_te`).eq('id', me.id).maybeSingle()
-  if (error) {
-    // story_quote_te may not exist before its migration — never lose the profile over it.
-    const plain = await supabase.from('farmers').select(FARMER_SELF_COLUMNS).eq('id', me.id).maybeSingle()
-    return NextResponse.json({ farmer: plain.data ? await withOtherLinks(supabase, me.id, plain.data) : null })
-  }
+  const { data } = await supabase.from('farmers').select(FARMER_SELF_COLUMNS).eq('id', me.id).maybeSingle()
   return NextResponse.json({ farmer: data ? await withOtherLinks(supabase, me.id, data) : null })
 }
 
@@ -81,10 +77,13 @@ export async function PATCH(req: NextRequest) {
 
   const { data, error } = await supabase.from('farmers').update(patch).eq('id', me.id).select(FARMER_SELF_COLUMNS).maybeSingle()
   if (error) {
-    // Optional columns (soil_ph, social links, story_quote_te) may not exist
+    // Optional columns (soil_ph, social links) may not exist
     // on an older database — the dashboard sends those separately, best-effort.
     console.error('[YFF farmer/profile PATCH] failed:', error.message)
     return NextResponse.json({ error: t('Could not save your profile. Please try again.', 'మీ ప్రొఫైల్ సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.'), detail: error.message }, { status: 500 })
   }
+  // The farm story / "How we aggregate" changed: English + Telugu copies in
+  // the background (src/lib/listingTranslate.ts), never holding up the save.
+  if (touchesFarmerText(patch)) translateFarmerAfterSave(me.id)
   return NextResponse.json({ ok: true, farmer: data })
 }

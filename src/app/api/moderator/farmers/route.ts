@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isModeratorRequest, getModeratorZone, getModeratorId } from '@/lib/moderator-session'
 import { normalizePickupSchedule, normalizePickupPhones } from '@/lib/pickup-slots'
 import { normalizeUrl } from '@/lib/links'
+import { translateFarmerAfterSave } from '@/lib/translateAfterSave'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -255,5 +256,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
+  // A new farmer with a story / "How we aggregate": translate it in the background.
+  if (story_quote || how_we_aggregate) translateFarmerAfterSave((inserted as { id?: string } | null)?.id)
   return NextResponse.json({ farmer: inserted })
 }

@@ -129,7 +129,7 @@ export function parseHarvestPatch(body: Record<string, unknown>, now: Date = new
  * in Payout details.
  */
 export const SELLER_PROFILE_COLUMNS = [
-  'name', 'slug', 'phone', 'village', 'district', 'state', 'method', 'farm_size_acres', 'farming_since_year', 'story_quote', 'story_quote_te',
+  'name', 'slug', 'phone', 'village', 'district', 'state', 'method', 'farm_size_acres', 'farming_since_year', 'story_quote',
   'soil_organic_carbon', 'soil_ph', 'brix_reading', 'water_source', 'delivery_available', 'pickup_available', 'farm_visit_day',
   'pickup_locations', 'pickup_slots', 'pickup_location_phones', 'cover_photo_url', 'photo_url', 'pesticide_cert_url',
   'lat', 'lng', 'location_name', 'cod_enabled', 'farm_address', 'facebook_url', 'instagram_url', 'youtube_url',
