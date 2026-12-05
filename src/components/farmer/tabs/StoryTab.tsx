@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { localizeText } from '@/lib/textTranslations'
 
 type Farmer = {
   story_quote?: string
@@ -19,8 +20,10 @@ type Farmer = {
 }
 
 export default function StoryTab({ farmer }: { farmer: Record<string, unknown> }) {
-  const { tx, L } = useLang()
+  const { tx, L, lang } = useLang()
   const f = farmer as Farmer
+  // The farmer's story in the reader's language (English / Telugu copy), or as typed.
+  const story = localizeText(f.story_quote, lang, farmer.translations, 'story_quote')
 
   const whatsappVisitLink = `https://wa.me/${f.phone?.replace(/\D/g, '')}?text=${encodeURIComponent(
     tx.visitWhatsApp.replace('{name}', f.name ?? '')
@@ -62,8 +65,8 @@ export default function StoryTab({ farmer }: { farmer: Record<string, unknown> }
         <h3 className="text-base font-extrabold text-green-800 mb-2 flex items-center gap-2">
           <span aria-hidden>🌱</span> {tx.howWeGrow}
         </h3>
-        {f.story_quote && (
-          <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-line">{f.story_quote}</p>
+        {story && (
+          <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-line">{story}</p>
         )}
       </div>
 

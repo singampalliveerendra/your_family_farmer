@@ -83,14 +83,15 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
   // "transport to you" on each produce (src/lib/farmArea.ts, 2026-11-05).
   const farmArea = (await farmAreas([(farmer as { id: string }).id]))[(farmer as { id: string }).id] ?? null
 
-  // Extra links ("+ Add another link"), read on its own and best-effort: the
-  // column only exists once scripts/farmer-other-links-migration.sql has run,
-  // and a missing column must never take the whole farmer page down.
-  const { data: extraLinks } = await supabase
-    .from('farmers')
-    .select('other_links')
-    .eq('id', farmer.id)
-    .maybeSingle()
+  // Extra links ("+ Add another link") and the English / Telugu copies of the
+  // story (2026-12-05), read on their own and best-effort: these columns only
+  // exist once scripts/farmer-other-links-migration.sql and
+  // scripts/farmer-translations-migration.sql have run, and a missing column
+  // must never take the whole farmer page down.
+  const readExtra = (cols: string) => supabase.from('farmers').select(cols).eq('id', farmer.id).maybeSingle()
+  let { data: extraLinks, error: extraErr } = await readExtra('other_links, translations')
+  if (extraErr) ({ data: extraLinks } = await readExtra('other_links'))
+  const farmerTranslations = (extraLinks as { translations?: unknown } | null)?.translations ?? null
 
   const { data: allProduce } = await supabase
     .from('produce_listings')
@@ -222,7 +223,7 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
       />
       <Suspense fallback={null}>
         <TabSection
-          farmer={{ ...farmer, area: farmArea }}
+          farmer={{ ...farmer, area: farmArea, translations: farmerTranslations }}
           produce={produce ?? []}
           reviews={allReviews}
           produceReviews={produceReviewSummary}

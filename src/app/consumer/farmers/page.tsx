@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import LanguageToggle from '@/components/LanguageToggle'
 import { useLang } from '@/lib/LanguageContext'
+import { localizeWithCopy } from '@/lib/textTranslations'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { formatDistance } from '@/lib/location'
 import { rankFarmers, type FarmerCard, type RankedFarmer } from '@/lib/farmersTab'
@@ -128,7 +129,7 @@ export default function ConsumerFarmersPage() {
 }
 
 function FarmerList({ farmers }: { farmers: RankedFarmer[] }) {
-  const { L } = useLang()
+  const { L, lang } = useLang()
   return (
     <ul className="space-y-2.5">
       {farmers.map((f) => {
@@ -160,7 +161,7 @@ function FarmerList({ farmers }: { farmers: RankedFarmer[] }) {
                           ? `📖 ${L('Our story', 'మా కథ')}`
                           : `🌱 ${L('How we grow', 'మేము ఎలా పండిస్తాము')}`}
                     </span>
-                    <span className="text-xs text-gray-700 leading-snug line-clamp-2">{f.grow_text}</span>
+                    <span className="text-xs text-gray-700 leading-snug line-clamp-2">{localizeWithCopy(f.grow_text, lang, f.grow_copy)}</span>
                   </span>
                 )}
                 <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-[11px] text-gray-500 whitespace-nowrap">

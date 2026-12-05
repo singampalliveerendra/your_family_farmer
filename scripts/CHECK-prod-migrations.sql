@@ -255,6 +255,20 @@ SELECT * FROM (
     CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_name='farmers' AND column_name='cargo_min_order')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- listing-translations-migration.sql. Without it produce text shows only
+  -- as the farmer typed it (no English / Telugu copy).
+  SELECT 39, 'listing-translations', 'produce_listings.translations',
+    CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_name='produce_listings' AND column_name='translations')
+      THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- farmer-translations-migration.sql. Without it the farm story and
+  -- "How we aggregate" show only as typed.
+  SELECT 40, 'farmer-translations', 'farmers.translations',
+    CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_name='farmers' AND column_name='translations')
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 

@@ -34,16 +34,24 @@ describe('rankFarmers', () => {
 describe('pickGrowText', () => {
   it('prefers the produce "How we grow", tidying whitespace', () => {
     expect(pickGrowText({ produce: '  No  chemicals.\n Cow dung only. ', story: 'x', isAggregator: false }))
-      .toEqual({ grow_text: 'No chemicals. Cow dung only.', grow_source: 'produce' })
+      .toEqual({ grow_text: 'No chemicals. Cow dung only.', grow_copy: null, grow_source: 'produce' })
   })
 
   it('falls back to "How we aggregate" for an aggregator, then the story', () => {
     expect(pickGrowText({ produce: ' ', aggregate: 'We collect from 20 farms', story: 'x', isAggregator: true }).grow_source).toBe('aggregate')
     expect(pickGrowText({ aggregate: 'ignored for a farmer', story: 'My farm', isAggregator: false }))
-      .toEqual({ grow_text: 'My farm', grow_source: 'story' })
+      .toEqual({ grow_text: 'My farm', grow_copy: null, grow_source: 'story' })
+  })
+
+  it('carries the English / Telugu copy of whichever text it picked (2026-12-05)', () => {
+    const copy = { en: 'Cow dung only', te: 'ఆవు పేడ మాత్రమే' }
+    expect(pickGrowText({ produce: 'Cow dung only', produceCopy: copy, story: 'x', storyCopy: { en: 'y', te: 'z' }, isAggregator: false }).grow_copy).toEqual(copy)
+    expect(pickGrowText({ story: 'నా పొలం', storyCopy: { en: ' My  farm ', te: 'నా పొలం' }, isAggregator: false }).grow_copy).toEqual({ en: 'My farm', te: 'నా పొలం' })
+    expect(pickGrowText({ aggregate: 'We collect', aggregateCopy: { en: 'We collect', te: 'సేకరిస్తాము' }, isAggregator: true }).grow_copy?.te).toBe('సేకరిస్తాము')
+    expect(pickGrowText({ story: 'x', storyCopy: { en: '', te: '' }, isAggregator: false }).grow_copy).toBeNull()
   })
 
   it('is empty when the farmer wrote nothing', () => {
-    expect(pickGrowText({ isAggregator: false })).toEqual({ grow_text: null, grow_source: null })
+    expect(pickGrowText({ isAggregator: false })).toEqual({ grow_text: null, grow_copy: null, grow_source: null })
   })
 })

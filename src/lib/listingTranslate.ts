@@ -1,12 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
+  FARMER_TRANSLATED_FIELDS,
   TRANSLATED_FIELDS,
   TRANSLATION_VERSION,
   currentTranslations,
   hasNoTelugu,
   looksLikeTelugu,
   pendingFields,
-  type TranslatedField,
+  type AnyTranslatedField,
   type Translations,
 } from './textTranslations'
 
@@ -35,7 +36,7 @@ const MAX_CHARS = 3000
 export const LISTINGS_PER_REQUEST = 10
 
 const INSTRUCTIONS = [
-  'You translate short texts that farmers in Andhra Pradesh wrote about their produce: names, varieties, descriptions and how they grow it.',
+  'You translate short texts that farmers in Andhra Pradesh wrote about their produce and their farm: names, varieties, descriptions, how they grow it, and the story of their farm.',
   'A text may be in Telugu script, in Telugu written with English letters, in English, or a mix.',
   'For EVERY item return "en" and "te".',
   '',
@@ -145,10 +146,10 @@ export function checkSides(original: string, en: unknown, te: unknown): { en: st
 type Row = Record<string, unknown> & { id: string }
 
 /** The work for a set of produce: one item per text that has no current copy. */
-export function itemsFor(rows: Row[]): TranslateItem[] {
+export function itemsFor(rows: Row[], fields: readonly AnyTranslatedField[] = TRANSLATED_FIELDS): TranslateItem[] {
   const items: TranslateItem[] = []
   rows.forEach((row, i) => {
-    for (const f of pendingFields(row)) items.push({ k: `${i}.${f}`, text: String(row[f]).trim() })
+    for (const f of pendingFields(row, fields)) items.push({ k: `${i}.${f}`, text: String(row[f]).trim() })
   })
   return items
 }
@@ -178,21 +179,61 @@ export function supabaseListingStore(db: SupabaseClient): ListingStore {
 
 export type FillResult = { translated: number; pending: number; failed?: TranslateFailure }
 
+// ── Farmer profiles (2026-12-05) ───────────────────────────────────────────
+// The farm story and "How we aggregate" live on farmers.translations, same
+// shape as a produce's. Same Gemini request, same rules.
+
+const FARMER_SELECT = `id, ${FARMER_TRANSLATED_FIELDS.join(', ')}, translations`
+
+export function supabaseFarmerStore(db: SupabaseClient): ListingStore {
+  return {
+    async read(ids) {
+      const { data, error } = await db.from('farmers').select(FARMER_SELECT).in('id', ids)
+      // A missing column (farmer-translations-migration.sql not run): nothing to do.
+      if (error) return null
+      return (data ?? []) as unknown as Row[]
+    },
+    async write(id, translations) {
+      const { error } = await db.from('farmers').update({ translations }).eq('id', id)
+      if (error) console.error('[YFF translate] farmer save failed:', error.message)
+    },
+  }
+}
+
+/** Translate whatever is missing on these farmer profiles, in one request. */
+export function fillFarmerTranslations(
+  store: ListingStore,
+  ids: string[],
+  translate: (items: TranslateItem[]) => ReturnType<typeof translateBatch> = (items) => translateBatch(items),
+): Promise<FillResult> {
+  return fillTranslations(store, ids, FARMER_TRANSLATED_FIELDS, translate)
+}
+
 /**
  * Translate whatever is missing for these produce (up to LISTINGS_PER_REQUEST),
  * in one request. Rows are read fresh, and re-read just before writing so an
  * edit made while Gemini was thinking is never overwritten: only copies whose
  * text still matches are written.
  */
-export async function fillListingTranslations(
+export function fillListingTranslations(
   store: ListingStore,
   ids: string[],
   translate: (items: TranslateItem[]) => ReturnType<typeof translateBatch> = (items) => translateBatch(items),
 ): Promise<FillResult> {
+  return fillTranslations(store, ids, TRANSLATED_FIELDS, translate)
+}
+
+/** The shared work for produce and farmer rows: `fields` says which texts. */
+export async function fillTranslations(
+  store: ListingStore,
+  ids: string[],
+  fields: readonly AnyTranslatedField[],
+  translate: (items: TranslateItem[]) => ReturnType<typeof translateBatch> = (items) => translateBatch(items),
+): Promise<FillResult> {
   const want = [...new Set(ids)].slice(0, LISTINGS_PER_REQUEST)
   if (!want.length) return { translated: 0, pending: 0 }
-  const rows = (await store.read(want))?.filter((r) => pendingFields(r).length) ?? []
-  const items = itemsFor(rows)
+  const rows = (await store.read(want))?.filter((r) => pendingFields(r, fields).length) ?? []
+  const items = itemsFor(rows, fields)
   if (!items.length) return { translated: 0, pending: 0 }
 
   const res = await translate(items)
@@ -201,7 +242,7 @@ export async function fillListingTranslations(
   // Answers keyed by produce id + field, so the fresh read below can be in any order.
   const byIdField = new Map<string, { of: string; en: string; te: string; v: number }>()
   rows.forEach((row, i) => {
-    for (const f of pendingFields(row)) {
+    for (const f of pendingFields(row, fields)) {
       const got = res.out.get(`${i}.${f}`)
       if (got) byIdField.set(`${row.id}.${f}`, { of: String(row[f]).trim(), ...got, v: TRANSLATION_VERSION })
     }
@@ -210,9 +251,9 @@ export async function fillListingTranslations(
   const fresh = (await store.read(rows.map((r) => r.id))) ?? []
   let translated = 0
   for (const row of fresh) {
-    const next = currentTranslations(row)
+    const next = currentTranslations(row, fields)
     let changed = false
-    for (const f of pendingFields(row) as TranslatedField[]) {
+    for (const f of pendingFields(row, fields) as AnyTranslatedField[]) {
       const got = byIdField.get(`${row.id}.${f}`)
       if (got && got.of === String(row[f]).trim()) {
         // Redoing an older copy: a side the new reply could not give keeps
@@ -235,36 +276,55 @@ export async function fillListingTranslations(
 // at the same time is harmless (same copies written twice).
 const SWEEP_EVERY_MS = 3 * 60_000
 const RATE_LIMIT_PAUSE_MS = 60 * 60_000
-let nextSweepAt = 0
-let sweeping = false
+// One clock per kind of row, so the Farmers tab's sweep never starves the feed's.
+const clocks = { listing: { nextAt: 0, busy: false }, farmer: { nextAt: 0, busy: false } }
 
 /** For tests. */
 export function resetSweepClock(): void {
-  nextSweepAt = 0
-  sweeping = false
+  for (const c of Object.values(clocks)) { c.nextAt = 0; c.busy = false }
+}
+
+async function sweep(
+  clock: { nextAt: number; busy: boolean },
+  rows: Array<Record<string, unknown>>,
+  fields: readonly AnyTranslatedField[],
+  now: number,
+  run: (ids: string[]) => Promise<FillResult>,
+): Promise<FillResult | null> {
+  if (clock.busy || now < clock.nextAt) return null
+  if (!('translations' in (rows[0] ?? {}))) return null // migration not run yet
+  const due = rows.filter((r) => typeof r.id === 'string' && pendingFields(r, fields).length).map((r) => r.id as string)
+  if (!due.length) return null
+  clock.busy = true
+  clock.nextAt = now + SWEEP_EVERY_MS
+  try {
+    const res = await run(due)
+    if (res.failed === 'rate-limited' || res.failed === 'no-key') clock.nextAt = now + RATE_LIMIT_PAUSE_MS
+    return res
+  } finally {
+    clock.busy = false
+  }
+}
+
+/** The Farmers tab's rows: translate a few farm stories that still need it. */
+export function sweepFarmers(
+  rows: Array<Record<string, unknown>>,
+  store: ListingStore,
+  now = Date.now(),
+  fill: typeof fillFarmerTranslations = fillFarmerTranslations,
+): Promise<FillResult | null> {
+  return sweep(clocks.farmer, rows, FARMER_TRANSLATED_FIELDS, now, (ids) => fill(store, ids))
 }
 
 /**
  * Given the rows the feed just read, translate the first few that still need
  * it. Cheap when there is nothing to do: no request, no database call.
  */
-export async function sweepListings(
+export function sweepListings(
   rows: Array<Record<string, unknown>>,
   store: ListingStore,
   now = Date.now(),
   fill: typeof fillListingTranslations = fillListingTranslations,
 ): Promise<FillResult | null> {
-  if (sweeping || now < nextSweepAt) return null
-  if (!('translations' in (rows[0] ?? {}))) return null // migration not run yet
-  const due = rows.filter((r) => typeof r.id === 'string' && pendingFields(r).length).map((r) => r.id as string)
-  if (!due.length) return null
-  sweeping = true
-  nextSweepAt = now + SWEEP_EVERY_MS
-  try {
-    const res = await fill(store, due)
-    if (res.failed === 'rate-limited' || res.failed === 'no-key') nextSweepAt = now + RATE_LIMIT_PAUSE_MS
-    return res
-  } finally {
-    sweeping = false
-  }
+  return sweep(clocks.listing, rows, TRANSLATED_FIELDS, now, (ids) => fill(store, ids))
 }
