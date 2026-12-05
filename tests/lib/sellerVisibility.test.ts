@@ -106,7 +106,8 @@ describe('the bulk market follows the same rule', () => {
     expect(onMarket(lot, [], { ...seller, selling_until: day(-1) }, 'viewer')).toBe(false)
   })
   it('with a live plan, or when the column was not read, it stays', () => {
-    expect(onMarket(lot, [], { ...seller, selling_until: day(3) }, 'viewer')).toBe(true)
+    // onMarket reads the real clock (not NOW), so the live plan is 3 days from today.
+    expect(onMarket(lot, [], { ...seller, selling_until: new Date(Date.now() + 3 * DAY).toISOString() }, 'viewer')).toBe(true)
     expect(onMarket(lot, [], seller, 'viewer')).toBe(true)
   })
   it('farmers are unaffected', () => {
