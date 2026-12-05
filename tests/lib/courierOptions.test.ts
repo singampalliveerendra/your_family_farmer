@@ -11,8 +11,7 @@ import {
   checkCargoChoice,
   sendsByCargo,
   EMPTY_COURIER_FORM,
-  type ProfileDelivery,
-} from '@/lib/courierOptions'
+  type ProfileDelivery, cargoMinMessage, cargoMinValue, cargoShortBy } from '@/lib/courierOptions'
 import { parseRetailReachSave, reachFor } from '@/lib/retailReach'
 import { CARGO_LOCAL_KM, cargoNeeded } from '@/lib/courierOptions'
 
@@ -249,5 +248,35 @@ describe('cargoNeeded — cargo only for buyers more than 20 km away (2026-11-27
     expect(cargoNeeded(null, { lat: 16.85, lng: 81.56 })).toBe(true)
     expect(cargoNeeded(farm, { lat: 0, lng: 0 })).toBe(true)
     expect(cargoNeeded(farm, { lat: Number.NaN, lng: 81.5 })).toBe(true)
+  })
+})
+
+// Client card 2026-12-04: the farmer's optional minimum for a cargo parcel.
+describe('cargo minimum', () => {
+  it('cartCargoFields carries the minimum only when set', () => {
+    const l = { courier_type: 'cargo', cargo_services: ['SRMT'], delivery_paid_by: 'buyer' }
+    expect(cartCargoFields(l)).not.toHaveProperty('cargoMinOrder')
+    expect(cartCargoFields({ ...l, cargo_min_order: 500 })).toMatchObject({ cargoMinOrder: 500 })
+    expect(cartCargoFields({ ...l, cargo_min_order: 0 })).not.toHaveProperty('cargoMinOrder')
+  })
+  it('cargoMinValue', () => {
+    expect(cargoMinValue(null)).toBeNull()
+    expect(cargoMinValue('')).toBeNull()
+    expect(cargoMinValue('abc')).toBeNull()
+    expect(cargoMinValue(0)).toBeNull()
+    expect(cargoMinValue('499.6')).toBe(500)
+  })
+  it('1 bunch for ₹80 with a ₹500 minimum is ₹420 short', () => {
+    expect(cargoShortBy([{ cargoMinOrder: 500, amount: 80 }])).toEqual({ min: 500, short: 420 })
+  })
+  it('lines add up; at or above the minimum is fine', () => {
+    expect(cargoShortBy([{ cargoMinOrder: 500, amount: 300 }, { cargoMinOrder: 500, amount: 200 }])).toEqual({ min: 500, short: 0 })
+  })
+  it('no minimum → never short', () => {
+    expect(cargoShortBy([{ amount: 80 }])).toEqual({ min: 0, short: 0 })
+    expect(cargoShortBy([])).toEqual({ min: 0, short: 0 })
+  })
+  it('message names the farmer, the minimum and what is left', () => {
+    expect(cargoMinMessage('Ravi', 500, 420).en).toBe('Ravi sends by cargo only for orders of ₹500 or more. Add ₹420 more, or choose Pickup.')
   })
 })

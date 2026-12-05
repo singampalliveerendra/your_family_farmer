@@ -77,6 +77,8 @@ export type ProfileDelivery = {
   localCharge: number | null
   /** null = the default 25 km. */
   localRadiusKm: number | null
+  /** Optional ₹ minimum for a cargo parcel (2026-12-04); null = no minimum. */
+  cargoMinOrder?: number | null
 }
 
 /** Is cargo ready to be chosen on a produce? */
@@ -236,15 +238,51 @@ export type CartCargoFields = {
   courierType?: CourierType
   cargoServices?: string[]
   deliveryPaidBy?: PaidBy
+  /** The farmer's optional ₹ minimum for a cargo parcel (2026-12-04). */
+  cargoMinOrder?: number
+}
+
+/** A ₹ minimum as stored (1–99999), or null for none / junk. */
+export function cargoMinValue(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const n = Math.round(Number(v))
+  return Number.isFinite(n) && n >= 1 && n <= MAX_COURIER_CHARGE ? n : null
 }
 
 /** The cargo fields for a cart line (nothing for local / pickup produce). */
-export function cartCargoFields(l: { courier_type?: unknown; cargo_services?: unknown; delivery_paid_by?: unknown } | null | undefined): CartCargoFields {
+export function cartCargoFields(l: { courier_type?: unknown; cargo_services?: unknown; delivery_paid_by?: unknown; cargo_min_order?: unknown } | null | undefined): CartCargoFields {
   // 'both' (2026-11-27) goes by cargo to far buyers too.
   if (!l || !sendsByCargo(l.courier_type)) return {}
   const services = normalizeCargoServices(l.cargo_services)
   if (!services.length) return {}
-  return { courierType: 'cargo', cargoServices: services, deliveryPaidBy: l.delivery_paid_by === 'farmer' ? 'farmer' : 'buyer' }
+  const min = cargoMinValue(l.cargo_min_order)
+  return {
+    courierType: 'cargo', cargoServices: services, deliveryPaidBy: l.delivery_paid_by === 'farmer' ? 'farmer' : 'buyer',
+    ...(min !== null ? { cargoMinOrder: min } : {}),
+  }
+}
+
+// ── Minimum order for cargo (client card 2026-12-04) ───────────────
+
+/**
+ * How much more (₹) a farmer's cargo parcel needs to reach the farmer's
+ * optional minimum; 0 = fine (or no minimum). `lines` are the parcel's cargo
+ * lines with their farmer price; the minimum is the highest any line carries
+ * (all lines are one farmer's, so normally the same value).
+ */
+export function cargoShortBy(lines: ReadonlyArray<{ cargoMinOrder?: number | null; amount: number }>): { min: number; short: number } {
+  const min = lines.reduce((m, l) => Math.max(m, cargoMinValue(l.cargoMinOrder) ?? 0), 0)
+  if (!min) return { min: 0, short: 0 }
+  const subtotal = lines.reduce((s, l) => s + (Number.isFinite(l.amount) ? l.amount : 0), 0)
+  return { min, short: Math.max(0, Math.ceil(min - subtotal)) }
+}
+
+/** The buyer-facing message when a cargo parcel is below the minimum. */
+export function cargoMinMessage(farmerName: string, min: number, short: number): Msg {
+  return {
+    en: `${farmerName} sends by cargo only for orders of ₹${min} or more. Add ₹${short} more, or choose Pickup.`,
+    te: `${farmerName} ₹${min} లేదా అంతకంటే ఎక్కువ ఆర్డర్లకే కార్గోలో పంపుతారు. ఇంకా ₹${short} జోడించండి, లేదా పికప్ ఎంచుకోండి.`,
+  }
 }
 
 /**

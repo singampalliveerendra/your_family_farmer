@@ -14,8 +14,8 @@ export async function GET(req: NextRequest) {
   const supabase = svc()
   const me = await requireSeller(req, supabase)
   if (!me) return NextResponse.json({ error: 'Please log in first.' }, { status: 401 })
-  const { ready, settings } = await loadSettings(supabase, me.id)
-  return NextResponse.json({ ready, settings }, { headers: { 'Cache-Control': 'no-store' } })
+  const { ready, settings, minReady } = await loadSettings(supabase, me.id)
+  return NextResponse.json({ ready, settings, minReady: minReady !== false }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function PATCH(req: NextRequest) {

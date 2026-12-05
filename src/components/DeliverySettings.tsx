@@ -26,6 +26,8 @@ const plainFetch: Fetcher = (input, init) => fetch(input, { ...init, credentials
 export function useDeliverySettings(endpoint: string, fetcher: Fetcher = plainFetch) {
   const [settings, setSettings] = useState<DeliverySettings | null>(null)
   const [ready, setReady] = useState(true)
+  // false = cargo-min-order-migration.sql not run: hide the minimum field.
+  const [minReady, setMinReady] = useState(true)
   useEffect(() => {
     let cancelled = false
     fetcher(endpoint)
@@ -33,18 +35,18 @@ export function useDeliverySettings(endpoint: string, fetcher: Fetcher = plainFe
       .then((j) => {
         if (cancelled) return
         setSettings(j ? settingsFromRow(snake(j.settings)) : { ...EMPTY_SETTINGS })
-        if (j) setReady(j.ready !== false)
+        if (j) { setReady(j.ready !== false); setMinReady(j.minReady !== false) }
       })
       .catch(() => { if (!cancelled) setSettings({ ...EMPTY_SETTINGS }) })
     return () => { cancelled = true }
   }, [endpoint, fetcher])
-  return { settings, ready, setSettings }
+  return { settings, ready, minReady, setSettings }
 }
 
 /** The API answers camelCase settings; settingsFromRow reads columns. */
 function snake(s: Partial<DeliverySettings> | null | undefined): Record<string, unknown> {
   if (!s) return {}
-  return { cargo_services: s.cargoServices, cargo_paid_by: s.cargoPaidBy, local_paid_by: s.localPaidBy, local_delivery_charge: s.localCharge, local_radius_km: s.localRadiusKm }
+  return { cargo_services: s.cargoServices, cargo_paid_by: s.cargoPaidBy, local_paid_by: s.localPaidBy, local_delivery_charge: s.localCharge, local_radius_km: s.localRadiusKm, cargo_min_order: s.cargoMinOrder }
 }
 
 const labelCls = 'text-xs font-semibold text-gray-600 uppercase tracking-wide block mb-1'
@@ -76,8 +78,10 @@ function PaidByChoice({ value, onChange, options, label, L }: {
 }
 
 /** The editor itself: cargo services + who pays, local who pays / charge / distance. */
-export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch, L, onSaved }: {
+export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch, L, onSaved, minReady = true }: {
   initial: DeliverySettings
+  /** false = no cargo_min_order column yet: the field is hidden. */
+  minReady?: boolean
   endpoint: string
   fetcher?: Fetcher
   L: Translate
@@ -136,6 +140,16 @@ export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch
             { key: 'farmer', en: 'I pay', te: 'నేను భరిస్తా', sub: ['You book it prepaid — free for the buyer', 'ముందే చెల్లిస్తారు — కొనుగోలుదారుకు ఉచితం'] },
           ]}
         />
+        {minReady && (
+          <div>
+            <label htmlFor={`${id}-cargomin`} className={labelCls}>{L('Minimum order for cargo (optional)', 'కార్గోకు కనీస ఆర్డర్ (ఐచ్ఛికం)')}</label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">₹</span>
+              <input id={`${id}-cargomin`} type="text" inputMode="numeric" placeholder={L('e.g. 500', 'ఉదా. 500')} value={f.cargoMin} onChange={(e) => set({ cargoMin: e.target.value.replace(/\D/g, '').slice(0, 5) })} className={`${inputCls} pl-7`} />
+            </div>
+            <p className="text-[11px] text-gray-600 mt-1 leading-snug">{L('Recommended, so small orders (like 1 bunch) don’t go by cargo. Buyers far away must order at least this much, or choose pickup. Leave blank for no minimum.', 'సిఫార్సు: చిన్న ఆర్డర్లు (ఉదా. 1 కట్ట) కార్గోలో వెళ్లకుండా. దూరంలో ఉన్నవారు కనీసం ఇంత ఆర్డర్ చేయాలి, లేదా పికప్ ఎంచుకోవాలి. కనీసం వద్దనుకుంటే ఖాళీగా వదలండి.')}</p>
+          </div>
+        )}
       </div>
 
       {/* Local */}
@@ -181,14 +195,14 @@ export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch
 
 /** The profile section: heading + editor. */
 export function DeliverySettingsCard({ endpoint, fetcher, L }: { endpoint: string; fetcher?: Fetcher; L: Translate }) {
-  const { settings, ready, setSettings } = useDeliverySettings(endpoint, fetcher)
+  const { settings, ready, minReady, setSettings } = useDeliverySettings(endpoint, fetcher)
   if (!ready) return null
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-extrabold text-gray-900">🚚 {L('Delivery settings', 'డెలివరీ సెట్టింగ్స్')}</h3>
       <p className="text-[12px] text-gray-600 leading-snug">{L('Set once — every produce you send by Local, Cargo or Both uses these.', 'ఒక్కసారి సెట్ చేయండి — లోకల్, కార్గో లేదా రెండూ ద్వారా పంపే ప్రతి ఉత్పత్తికి ఇవే వర్తిస్తాయి.')}</p>
       {settings
-        ? <DeliverySettingsEditor key={JSON.stringify(settings)} initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} onSaved={setSettings} />
+        ? <DeliverySettingsEditor key={JSON.stringify(settings)} initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} onSaved={setSettings} minReady={minReady} />
         : <p className="text-sm text-gray-500">{L('Loading…', 'లోడ్ అవుతోంది…')}</p>}
     </section>
   )
@@ -206,7 +220,7 @@ export function DeliverySettingsSummary({ endpoint, fetcher, courierType, L, onS
   L: Translate
   onSettings?: (s: DeliverySettings | null) => void
 }) {
-  const { settings, ready, setSettings } = useDeliverySettings(endpoint, fetcher)
+  const { settings, ready, minReady, setSettings } = useDeliverySettings(endpoint, fetcher)
   const [open, setOpen] = useState(false)
   // Only once loaded: null to the form means "not switched on" (no migration).
   useEffect(() => {
@@ -243,7 +257,7 @@ export function DeliverySettingsSummary({ endpoint, fetcher, courierType, L, onS
               <button type="button" onClick={() => setOpen(false)} className="min-h-[44px] min-w-[44px] text-xl text-gray-500" aria-label={L('Close', 'మూసివేయండి')}>✕</button>
             </div>
             <p className="mb-3 text-[12px] text-gray-600 leading-snug">{L('These apply to all your produce, not just this one.', 'ఇవి ఈ ఒక్కదానికే కాదు, మీ అన్ని ఉత్పత్తులకు వర్తిస్తాయి.')}</p>
-            <DeliverySettingsEditor initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} onSaved={(s) => { setSettings(s); setOpen(false) }} />
+            <DeliverySettingsEditor initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} minReady={minReady} onSaved={(s) => { setSettings(s); setOpen(false) }} />
           </div>
         </div>
       )}

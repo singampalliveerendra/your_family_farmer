@@ -247,6 +247,14 @@ SELECT * FROM (
     CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_name='farmers' AND column_name='cargo_paid_by')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- cargo-min-order-migration.sql (needs #37). Without it the farmer's
+  -- optional "Minimum order for cargo" can't be saved; cargo works with no
+  -- minimum, as before.
+  SELECT 38, 'cargo-min-order', 'farmers.cargo_min_order',
+    CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_name='farmers' AND column_name='cargo_min_order')
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 
