@@ -1585,3 +1585,16 @@ NOTIFY pgrst, 'reload schema';
 ALTER TABLE public.farmers ADD COLUMN IF NOT EXISTS import_mapping jsonb;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ================================================================
+-- "Upload GoDhan sheet" button: which account gets it (scripts/sheet-preset-migration.sql, 2026-12-10)
+-- ================================================================
+-- Set by hand for the one GoDhan aggregator. No grant to anon / authenticated.
+
+ALTER TABLE public.farmers ADD COLUMN IF NOT EXISTS sheet_preset text;
+
+DO $$ BEGIN
+  ALTER TABLE public.farmers ADD CONSTRAINT farmers_sheet_preset_check CHECK (sheet_preset IN ('godhan'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+NOTIFY pgrst, 'reload schema';

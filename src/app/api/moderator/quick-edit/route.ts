@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { farmerInModeratorZone, svc, UUID_RE } from '@/lib/sellerAuth'
 import { isModeratorRequest } from '@/lib/moderator-session'
-import { applyQuickEdit, loadImportMapping, loadQuickEditRows, parseQuickEditChanges, parseQuickEditOptions, saveImportMapping } from '@/lib/quickEditServer'
+import { applyQuickEdit, loadImportMapping, loadQuickEditRows, loadSheetPreset, parseQuickEditChanges, parseQuickEditOptions, saveImportMapping } from '@/lib/quickEditServer'
 import { reqLang, tr } from '@/lib/serverLang'
 
 export const runtime = 'nodejs'
@@ -25,8 +25,8 @@ export async function GET(req: NextRequest) {
   const f = await farmerOf(req)
   if ('error' in f) return f.error
   try {
-    const [rows, importMapping] = await Promise.all([loadQuickEditRows(f.supabase, f.farmerId), loadImportMapping(f.supabase, f.farmerId)])
-    return NextResponse.json({ rows, importMapping })
+    const [rows, importMapping, sheetPreset] = await Promise.all([loadQuickEditRows(f.supabase, f.farmerId), loadImportMapping(f.supabase, f.farmerId), loadSheetPreset(f.supabase, f.farmerId)])
+    return NextResponse.json({ rows, importMapping, sheetPreset })
   } catch (e) {
     console.error('[YFF moderator/quick-edit GET] failed:', (e as Error).message)
     return NextResponse.json({ error: tr(reqLang(req), 'Could not load the produce.', 'ఉత్పత్తులు లోడ్ కాలేదు.') }, { status: 500 })

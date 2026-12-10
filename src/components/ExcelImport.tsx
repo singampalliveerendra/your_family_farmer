@@ -1,12 +1,12 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
 import { formatQty } from '@/lib/saleStep'
 import type { QuickEditRow } from '@/lib/quickEdit'
 import {
-  findTemplate, formatKey, guessColumns, guessHeaderRow, matchRows, normName, readRows, toChanges,
-  type ColumnMap, type Matched, type SheetGrid,
+  findTemplate, formatKey, guessColumns, guessHeaderRow, matchRows, normName, readGodhanWorkbook, readRows, toChanges,
+  type ColumnMap, type ImportRow, type Matched, type SheetGrid,
 } from '@/lib/excelImport'
 import { colLetters } from '@/lib/xlsxLetters'
 
@@ -49,17 +49,34 @@ export default function ExcelImport({
   const [picks, setPicks] = useState<Record<string, string>>({}) // normName → listing id | 'skip'
   const [results, setResults] = useState<Result[]>([])
   const [doneText, setDoneText] = useState('')
+  // GoDhan (sheet_preset 'godhan'): a third button that reads their workbook as it is.
+  const [preset, setPreset] = useState<'godhan' | null>(null)
+  const [presetRows, setPresetRows] = useState<ImportRow[] | null>(null)
+  const godhanRef = useRef<HTMLInputElement>(null)
+  const fetchRef = useRef(fetcher)
+  fetchRef.current = fetcher
+
+  useEffect(() => {
+    let live = true
+    fetchRef.current(endpoint)
+      .then((r) => r.json())
+      .then((j) => { if (live) setPreset(j?.sheetPreset === 'godhan' ? 'godhan' : null) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [endpoint])
 
   const sheet = useMemo(() => sheets.find((s) => s.name === map?.sheet) ?? null, [sheets, map?.sheet])
   const matched: Matched[] = useMemo(() => {
-    if (!sheet || !map) return []
     const aliases = { ...(mapping.aliases ?? {}), ...picks }
+    if (presetRows) return matchRows(presetRows, produce, aliases)
+    if (!sheet || !map) return []
     return matchRows(readRows(sheet, map), produce, isTemplate ? {} : aliases)
-  }, [sheet, map, produce, mapping.aliases, picks, isTemplate])
+  }, [sheet, map, produce, mapping.aliases, picks, isTemplate, presetRows])
 
   function reset() {
-    setStep('idle'); setError(''); setSheets([]); setMap(null); setPicks({}); setResults([]); setIsTemplate(false)
+    setStep('idle'); setError(''); setSheets([]); setMap(null); setPicks({}); setResults([]); setIsTemplate(false); setPresetRows(null)
     if (fileRef.current) fileRef.current.value = ''
+    if (godhanRef.current) godhanRef.current.value = ''
   }
 
   /** Default columns for a sheet: what was saved for this layout, else a guess. */
@@ -72,7 +89,7 @@ export default function ExcelImport({
     return { sheet: s.name, headerRow, ...guessColumns(s.rows[headerRow] ?? []), priceBasis: 'unit' }
   }
 
-  async function onFile(file: File | undefined) {
+  async function onFile(file: File | undefined, mode: 'any' | 'godhan' = 'any') {
     if (!file) return
     setBusy(true); setError('')
     try {
@@ -85,7 +102,13 @@ export default function ExcelImport({
       if (!cur.ok) throw new Error(curJson?.error || L('Could not load your produce.', 'మీ ఉత్పత్తులు లోడ్ కాలేదు.'))
       const list = (upJson.sheets ?? []) as SheetGrid[]
       const saved = (curJson.importMapping ?? {}) as Mapping
-      setSheets(list); setProduce((curJson.rows ?? []) as QuickEditRow[]); setMapping(saved); setPicks({})
+      setSheets(list); setProduce((curJson.rows ?? []) as QuickEditRow[]); setMapping(saved); setPicks({}); setPresetRows(null)
+      if (mode === 'godhan') {
+        const g = readGodhanWorkbook(list)
+        if (!g.ok) throw new Error(L(g.error.en, g.error.te))
+        setIsTemplate(false); setMap(null); setPresetRows(g.rows); setStep('match')
+        return
+      }
       const tpl = findTemplate(list)
       if (tpl) { setIsTemplate(true); setMap(tpl); setStep('match'); return }
       setIsTemplate(false)
@@ -102,15 +125,18 @@ export default function ExcelImport({
   }
 
   async function send(dryRun: boolean) {
-    if (!map) return
-    const { changes, duplicates } = toChanges(matched, map.priceBasis)
+    if (!map && !presetRows) return
+    // GoDhan's prices are per kg / unit (their sheet's Unit column).
+    const { changes, duplicates } = toChanges(matched, presetRows ? 'unit' : (map as ColumnMap).priceBasis)
     if (!changes.length) { setError(L('Nothing to update in this file.', 'ఈ ఫైల్‌లో అప్‌డేట్ చేయడానికి ఏమీ లేదు.')); return }
     setBusy(true); setError('')
     try {
-      const importMapping = isTemplate || !sheet ? undefined : {
-        formats: { ...(mapping.formats ?? {}), [formatKey(sheet, map.headerRow)]: { name: map.name, price: map.price, wholesale: map.wholesale, stock: map.stock, priceBasis: map.priceBasis } },
-        aliases: { ...(mapping.aliases ?? {}), ...picks },
-      }
+      const importMapping = isTemplate ? undefined : presetRows || !sheet || !map
+        ? { formats: mapping.formats ?? {}, aliases: { ...(mapping.aliases ?? {}), ...picks } }
+        : {
+            formats: { ...(mapping.formats ?? {}), [formatKey(sheet, map.headerRow)]: { name: map.name, price: map.price, wholesale: map.wholesale, stock: map.stock, priceBasis: map.priceBasis } },
+            aliases: { ...(mapping.aliases ?? {}), ...picks },
+          }
       const res = await fetcher(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -163,6 +189,18 @@ export default function ExcelImport({
             </button>
           </div>
           <input ref={fileRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
+          {preset === 'godhan' && (
+            <>
+              <button type="button" disabled={busy} onClick={() => godhanRef.current?.click()} className={`${btn} w-full mt-2 bg-amber-500 text-white`}>
+                ⬆ {L('Upload GoDhan sheet', 'GoDhan షీట్ అప్‌లోడ్')}
+              </button>
+              <p className="text-[11px] text-gray-500 mt-1">
+                {L('Google Sheets → File → Download → Microsoft Excel (.xlsx), then upload it here. We read Approved Selling Price and Closing Stock.',
+                  'Google Sheets → File → Download → Microsoft Excel (.xlsx), తర్వాత ఇక్కడ అప్‌లోడ్ చేయండి. Approved Selling Price, Closing Stock చదువుతాం.')}
+              </p>
+              <input ref={godhanRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => void onFile(e.target.files?.[0], 'godhan')} />
+            </>
+          )}
         </>
       )}
 
@@ -204,11 +242,11 @@ export default function ExcelImport({
         </div>
       )}
 
-      {step === 'match' && map && (
+      {step === 'match' && (map || presetRows) && (
         <div className="space-y-3">
           <p className="text-xs text-gray-600">
             {L(`${matched.filter((r) => r.listingId).length} rows matched to your produce.`, `${matched.filter((r) => r.listingId).length} వరుసలు మీ ఉత్పత్తులతో సరిపోలాయి.`)}
-            {!isTemplate && <button type="button" onClick={() => setStep('columns')} className="ml-2 underline text-green-700">{L('Change columns', 'కాలమ్స్ మార్చండి')}</button>}
+            {!isTemplate && !presetRows && <button type="button" onClick={() => setStep('columns')} className="ml-2 underline text-green-700">{L('Change columns', 'కాలమ్స్ మార్చండి')}</button>}
           </p>
           {unmatched.length > 0 && (
             <div className="space-y-2">
@@ -217,6 +255,12 @@ export default function ExcelImport({
                   ? L('These rows have an Item ID we do not know (changed or deleted produce). They will be skipped.', 'ఈ వరుసల Item ID మాకు తెలియదు (మార్చిన లేదా తొలగించిన ఉత్పత్తి). వీటిని వదిలేస్తాం.')
                   : L('Which produce is each of these? We remember your choice.', 'ఇవి ఒక్కొక్కటి ఏ ఉత్పత్తి? మీ ఎంపికను గుర్తుంచుకుంటాం.')}
               </p>
+              {!isTemplate && (
+                <button type="button" className="text-xs font-bold text-green-700 underline"
+                  onClick={() => setPicks({ ...picks, ...Object.fromEntries(unmatched.filter((r) => !picks[normName(r.name)]).map((r) => [normName(r.name), 'skip'])) })}>
+                  {L('Not in the app — skip all the rest', 'యాప్‌లో లేవు — మిగిలినవన్నీ వదిలేయి')}
+                </button>
+              )}
               {unmatched.map((r) => (
                 <div key={r.rowNo} className="flex items-center gap-2 text-xs">
                   <span className="flex-1 truncate">{L('Row', 'వరుస')} {r.rowNo}: <b>{r.name}</b></span>
