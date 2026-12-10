@@ -926,6 +926,16 @@ export default function FarmerDashboard() {
           </div>
         )}
 
+        {/* Quick edit (2026-12-10): price + stock of every produce at once. */}
+        {profileComplete && !showForm && (
+          <Link
+            href="/farmer/dashboard/quick-edit"
+            className="w-full bg-white border border-gray-200 text-green-800 font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 active:bg-gray-50"
+          >
+            ✏️ {L('Quick edit price & stock', 'ధర & స్టాక్ త్వరిత సవరణ')}
+          </Link>
+        )}
+
         {/* Listing form */}
         {showForm && profileComplete && (
           <div id="yff-produce-form" className="scroll-mt-20">
