@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  QUICK_EDIT_LISTING_COLUMNS, MAX_QUICK_EDIT_ROWS, latestHarvests, planQuickEdit, quickEditRow,
+  QUICK_EDIT_LISTING_COLUMNS, MAX_QUICK_EDIT_ROWS, latestHarvests, planQuickEdit, previewRow, quickEditRow,
   type QuickEditChange, type QuickEditHarvest, type QuickEditListing, type QuickEditRow, type Msg,
 } from '@/lib/quickEdit'
 import { SELLING_PLAN_REQUIRED, isSellingPlanError } from '@/lib/sellingLock'
@@ -50,7 +50,7 @@ export function parseQuickEditChanges(body: unknown): QuickEditChange[] | null {
     if (!c || typeof c !== 'object') return null
     const o = c as Record<string, unknown>
     if (typeof o.id !== 'string' || !UUID_RE.test(o.id)) return null
-    out.push({ id: o.id, price: o.price, wholesalePrice: o.wholesalePrice, stock: o.stock })
+    out.push({ id: o.id, price: o.price, wholesalePrice: o.wholesalePrice, stock: o.stock, priceBasis: o.priceBasis === 'unit' ? 'unit' : 'pack' })
   }
   return out
 }
@@ -59,7 +59,7 @@ export function parseQuickEditChanges(body: unknown): QuickEditChange[] | null {
  * Apply the changes row by row. One bad row never blocks the others: each
  * comes back with ok / its own error, so the screen can mark just that row.
  */
-export async function applyQuickEdit(supabase: SupabaseClient, farmerId: string, changes: QuickEditChange[]): Promise<QuickEditResult[]> {
+export async function applyQuickEdit(supabase: SupabaseClient, farmerId: string, changes: QuickEditChange[], dryRun = false): Promise<QuickEditResult[]> {
   const { rows, latest } = await load(supabase, farmerId, Array.from(new Set(changes.map((c) => c.id))))
   const byId = new Map(rows.map((l) => [l.id, l]))
   const results: QuickEditResult[] = []
@@ -75,6 +75,8 @@ export async function applyQuickEdit(supabase: SupabaseClient, farmerId: string,
     const plan = planQuickEdit(saved, harvest, change)
     if (!plan.ok) { results.push({ id: saved.id, name, ok: false, changed: false, error: plan.error }); continue }
     if (plan.unchanged) { results.push({ id: saved.id, name, ok: true, changed: false, row: quickEditRow(saved, harvest) }); continue }
+    // Excel preview: the same checks, nothing written.
+    if (dryRun) { results.push({ id: saved.id, name, ok: true, changed: true, row: previewRow(saved, harvest, plan) }); continue }
 
     let next: QuickEditListing = saved
     if (Object.keys(plan.listing).length) {
@@ -122,4 +124,52 @@ export async function applyQuickEdit(supabase: SupabaseClient, farmerId: string,
     results.push({ id: saved.id, name, ok: true, changed: true, row: quickEditRow(next, nextHarvest) })
   }
   return results
+}
+
+// ── The Excel upload's remembered matching (farmers.import_mapping) ──
+
+/** Saved column choices per sheet layout + "this name in my sheet = that produce". */
+export type ImportMapping = {
+  formats?: Record<string, Record<string, unknown>>
+  aliases?: Record<string, string>
+}
+
+const MAX_MAPPING_BYTES = 64 * 1024
+
+/** The farmer's saved matching, or null (none yet / column not migrated). */
+export async function loadImportMapping(supabase: SupabaseClient, farmerId: string): Promise<ImportMapping | null> {
+  const { data, error } = await supabase.from('farmers').select('import_mapping').eq('id', farmerId).maybeSingle()
+  if (error) return null // scripts/import-mapping-migration.sql not run: matching is just not remembered
+  const m = (data as { import_mapping?: unknown } | null)?.import_mapping
+  return m && typeof m === 'object' && !Array.isArray(m) ? (m as ImportMapping) : null
+}
+
+/** Clean a mapping from a request: only the known shape, size-capped. */
+export function cleanImportMapping(raw: unknown): ImportMapping | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Record<string, unknown>
+  const out: ImportMapping = { formats: {}, aliases: {} }
+  if (r.formats && typeof r.formats === 'object' && !Array.isArray(r.formats)) {
+    for (const [k, v] of Object.entries(r.formats as Record<string, unknown>).slice(-20)) {
+      if (v && typeof v === 'object' && !Array.isArray(v) && k.length <= 2000) out.formats![k] = v as Record<string, unknown>
+    }
+  }
+  if (r.aliases && typeof r.aliases === 'object' && !Array.isArray(r.aliases)) {
+    for (const [k, v] of Object.entries(r.aliases as Record<string, unknown>).slice(-3000)) {
+      if (typeof v === 'string' && (UUID_RE.test(v) || v === 'skip') && k.length <= 200) out.aliases![k] = v
+    }
+  }
+  return JSON.stringify(out).length <= MAX_MAPPING_BYTES ? out : null
+}
+
+/** Save it; best-effort (a failure only means it is asked again next time). */
+export async function saveImportMapping(supabase: SupabaseClient, farmerId: string, mapping: ImportMapping): Promise<void> {
+  const { error } = await supabase.from('farmers').update({ import_mapping: mapping }).eq('id', farmerId)
+  if (error) console.warn('[YFF quick-edit] import mapping not saved:', error.message)
+}
+
+/** The body's flags next to `changes`. */
+export function parseQuickEditOptions(body: unknown): { dryRun: boolean; importMapping: ImportMapping | null } {
+  const b = (body ?? {}) as Record<string, unknown>
+  return { dryRun: b.dryRun === true, importMapping: cleanImportMapping(b.importMapping) }
 }
