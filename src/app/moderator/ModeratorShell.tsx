@@ -13,6 +13,7 @@ const NAV: NavItem[] = [
   { label: 'Farmer onboarding', href: '/moderator/farmers', ready: true },
   { label: 'Escalations', href: '/moderator/escalations', ready: true },
   { label: 'Listings', href: '/moderator/listings', ready: true },
+  { label: 'Quick edit price & stock', href: '/moderator/quick-edit', ready: true },
   { label: 'Consumers', href: '/moderator/consumers', ready: true },
   { label: 'Delivery riders', href: '/moderator/riders', ready: true },
   { label: 'Delivery agents', href: '/moderator/agents', ready: true },

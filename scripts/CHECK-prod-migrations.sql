@@ -269,6 +269,13 @@ SELECT * FROM (
     CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_name='farmers' AND column_name='translations')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- harvest-audit-migration.sql (needs audit-log-migration.sql). Without it
+  -- quick-edit / Excel stock changes are saved but leave no history.
+  SELECT 41, 'harvest-audit', 'trigger trg_audit_harvests',
+    CASE WHEN EXISTS (SELECT 1 FROM information_schema.triggers
+      WHERE event_object_table='harvests' AND trigger_name='trg_audit_harvests')
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 
