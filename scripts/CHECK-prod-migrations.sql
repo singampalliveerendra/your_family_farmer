@@ -276,6 +276,13 @@ SELECT * FROM (
     CASE WHEN EXISTS (SELECT 1 FROM information_schema.triggers
       WHERE event_object_table='harvests' AND trigger_name='trg_audit_harvests')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- import-mapping-migration.sql. Without it the Excel upload works but asks
+  -- for the column / name matching every time.
+  SELECT 42, 'import-mapping', 'farmers.import_mapping',
+    CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_name='farmers' AND column_name='import_mapping')
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 

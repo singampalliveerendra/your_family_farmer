@@ -1575,3 +1575,13 @@ ALTER TABLE public.farmers
 GRANT SELECT (translations) ON public.farmers TO anon, authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ================================================================
+-- Excel upload: remembered column / name matching (scripts/import-mapping-migration.sql, 2026-12-10)
+-- ================================================================
+-- Written only by the server (service role). NO grant to anon /
+-- authenticated: farmers uses column grants, so it stays private.
+
+ALTER TABLE public.farmers ADD COLUMN IF NOT EXISTS import_mapping jsonb;
+
+NOTIFY pgrst, 'reload schema';

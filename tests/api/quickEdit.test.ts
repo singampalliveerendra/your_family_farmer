@@ -71,6 +71,9 @@ vi.mock('@/lib/moderator-session', () => ({
 
 const farmerRoute = await import('@/app/api/farmer/quick-edit/route')
 const modRoute = await import('@/app/api/moderator/quick-edit/route')
+const farmerExcel = await import('@/app/api/farmer/quick-edit/excel/route')
+const modExcel = await import('@/app/api/moderator/quick-edit/excel/route')
+const { readXlsx, writeXlsx } = await import('@/lib/xlsx')
 
 const req = (method: string, body?: unknown, qs = '') =>
   new NextRequest(`http://localhost/x${qs}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -153,5 +156,61 @@ describe('moderator quick edit', () => {
 
   it('needs a moderator login', async () => {
     expect((await modRoute.GET(req('GET', undefined, `?farmerId=${ME}`))).status).toBe(401)
+  })
+})
+
+describe('Excel (part 2)', () => {
+  // USE: the preview must check without writing anything.
+  it('dryRun checks but saves nothing', async () => {
+    const r = await farmerRoute.POST(req('POST', { dryRun: true, changes: [{ id: L_LOOSE, price: '45' }, { id: L_HARVEST, stock: '9' }] }))
+    const results = (await r.json()).results as Array<{ ok: boolean; changed: boolean; row: { price: number; stock: number } }>
+    expect(results[0]).toMatchObject({ ok: true, changed: true, row: { price: 45 } })
+    expect(results[1]).toMatchObject({ ok: true, changed: true, row: { stock: 9 } })
+    expect(listing(L_LOOSE).price_tier_1_price).toBe(40)
+    expect(harvest(H_NEW).stock_qty).toBe(20)
+  })
+
+  // USE: the matching is remembered only when the save really happens.
+  it('saves the import mapping on a real save only', async () => {
+    const importMapping = { formats: { k: { name: 0, price: 5 } }, aliases: { tamato: L_LOOSE, junk: 'not-an-id' } }
+    await farmerRoute.POST(req('POST', { dryRun: true, importMapping, changes: [{ id: L_LOOSE, price: '45' }] }))
+    expect(db.farmers.find((f) => f.id === ME)!.import_mapping).toBeUndefined()
+    await farmerRoute.POST(req('POST', { importMapping, changes: [{ id: L_LOOSE, price: '45' }] }))
+    expect(db.farmers.find((f) => f.id === ME)!.import_mapping).toEqual({ formats: { k: { name: 0, price: 5 } }, aliases: { tamato: L_LOOSE } })
+    const got = await (await farmerRoute.GET(req('GET'))).json()
+    expect(got.importMapping.aliases).toEqual({ tamato: L_LOOSE })
+  })
+
+  // USE: the download is a real .xlsx with my produce and their Item IDs.
+  it('downloads my produce as xlsx', async () => {
+    const r = await farmerExcel.GET(req('GET'))
+    expect(r.headers.get('content-type')).toContain('spreadsheetml')
+    const [sheet] = readXlsx(Buffer.from(await r.arrayBuffer()))
+    expect(sheet.name).toBe('Go Grameen')
+    const ids = sheet.rows.slice(1).map((row) => row[0])
+    expect(ids.sort()).toEqual([L_LOOSE, L_HARVEST].sort())
+  })
+
+  // USE: an upload comes back as plain sheets; a non-Excel file gets a clear 400.
+  it('reads an uploaded file', async () => {
+    const file = writeXlsx([{ name: 'Mine', rows: [['Item', 'Price'], ['Tomato', 50]] }])
+    const form = new FormData()
+    form.append('file', new Blob([new Uint8Array(file)]), 'mine.xlsx')
+    const ok = await farmerExcel.POST(new NextRequest('http://localhost/x', { method: 'POST', body: form }))
+    expect((await ok.json()).sheets).toEqual([{ name: 'Mine', rows: [['Item', 'Price'], ['Tomato', 50]] }])
+    const bad = new FormData()
+    bad.append('file', new Blob(['not excel']), 'x.xlsx')
+    expect((await farmerExcel.POST(new NextRequest('http://localhost/x', { method: 'POST', body: bad }))).status).toBe(400)
+  })
+
+  // USE: a moderator downloads only a farmer of their zone.
+  it('moderator download is zone-checked', async () => {
+    moderator = { zone: 'tpg' }
+    seller = null
+    expect((await modExcel.GET(req('GET', undefined, `?farmerId=${ME}`))).status).toBe(200)
+    expect((await modExcel.GET(req('GET', undefined, `?farmerId=${OTHER}`))).status).toBe(403)
+    moderator = null
+    expect((await modExcel.GET(req('GET', undefined, `?farmerId=${ME}`))).status).toBe(401)
+    expect((await farmerExcel.GET(req('GET'))).status).toBe(401)
   })
 })

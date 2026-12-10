@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import ModeratorShell, { useModeratorAuth } from '../ModeratorShell'
 import QuickEditTable from '@/components/QuickEditTable'
+import ExcelImport from '@/components/ExcelImport'
 
 // Quick edit for a moderator (parity with /farmer/dashboard/quick-edit):
 // pick a farmer of the zone, then change price + stock of all their produce.
@@ -12,6 +13,7 @@ export default function ModeratorQuickEditPage() {
   const { zone, checked } = useModeratorAuth()
   const [farmers, setFarmers] = useState<Farmer[]>([])
   const [farmerId, setFarmerId] = useState('')
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     if (!checked) return
@@ -34,7 +36,17 @@ export default function ModeratorQuickEditPage() {
           <option key={f.id} value={f.id}>{f.name ?? 'Unnamed'}{f.village ? ` · ${f.village}` : ''}</option>
         ))}
       </select>
-      {farmerId && <QuickEditTable key={farmerId} endpoint={`/api/moderator/quick-edit?farmerId=${farmerId}`} />}
+      {farmerId && (
+        <>
+          <ExcelImport
+            key={`x-${farmerId}`}
+            endpoint={`/api/moderator/quick-edit?farmerId=${farmerId}`}
+            excelEndpoint={`/api/moderator/quick-edit/excel?farmerId=${farmerId}`}
+            onSaved={() => setVersion((v) => v + 1)}
+          />
+          <QuickEditTable key={`${farmerId}-${version}`} endpoint={`/api/moderator/quick-edit?farmerId=${farmerId}`} />
+        </>
+      )}
     </ModeratorShell>
   )
 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { farmerInModeratorZone, svc, UUID_RE } from '@/lib/sellerAuth'
 import { isModeratorRequest } from '@/lib/moderator-session'
-import { applyQuickEdit, loadQuickEditRows, parseQuickEditChanges } from '@/lib/quickEditServer'
+import { applyQuickEdit, loadImportMapping, loadQuickEditRows, parseQuickEditChanges, parseQuickEditOptions, saveImportMapping } from '@/lib/quickEditServer'
 import { reqLang, tr } from '@/lib/serverLang'
 
 export const runtime = 'nodejs'
@@ -25,7 +25,8 @@ export async function GET(req: NextRequest) {
   const f = await farmerOf(req)
   if ('error' in f) return f.error
   try {
-    return NextResponse.json({ rows: await loadQuickEditRows(f.supabase, f.farmerId) })
+    const [rows, importMapping] = await Promise.all([loadQuickEditRows(f.supabase, f.farmerId), loadImportMapping(f.supabase, f.farmerId)])
+    return NextResponse.json({ rows, importMapping })
   } catch (e) {
     console.error('[YFF moderator/quick-edit GET] failed:', (e as Error).message)
     return NextResponse.json({ error: tr(reqLang(req), 'Could not load the produce.', 'ఉత్పత్తులు లోడ్ కాలేదు.') }, { status: 500 })
@@ -35,10 +36,15 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const f = await farmerOf(req)
   if ('error' in f) return f.error
-  const changes = parseQuickEditChanges(await req.json().catch(() => null))
+  const body = await req.json().catch(() => null)
+  const changes = parseQuickEditChanges(body)
+  const { dryRun, importMapping } = parseQuickEditOptions(body)
   if (!changes) return NextResponse.json({ error: tr(reqLang(req), 'Nothing to save.', 'సేవ్ చేయడానికి ఏమీ లేదు.') }, { status: 400 })
   try {
-    return NextResponse.json({ results: await applyQuickEdit(f.supabase, f.farmerId, changes) })
+    const results = await applyQuickEdit(f.supabase, f.farmerId, changes, dryRun)
+    // The Excel upload's matching is remembered once the save is done.
+    if (!dryRun && importMapping) await saveImportMapping(f.supabase, f.farmerId, importMapping)
+    return NextResponse.json({ results })
   } catch (e) {
     console.error('[YFF moderator/quick-edit POST] failed:', (e as Error).message)
     return NextResponse.json({ error: tr(reqLang(req), 'Could not save. Please try again.', 'సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.') }, { status: 500 })

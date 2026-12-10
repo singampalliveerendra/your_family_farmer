@@ -101,3 +101,14 @@ describe('isBigPriceChange', () => {
     expect(isBigPriceChange(null, '55')).toBe(false)
   })
 })
+
+describe('priceBasis', () => {
+  // USE: an own sheet's ₹/kg must become the pack price for a pack produce (₹440/kg → ₹220 per 500 g).
+  it('converts a per-kg price to the pack price', () => {
+    const pack: QuickEditListing = { ...loose, retail_pack_size: 0.5, retail_pack_price: 200, retail_pack_tiers: [] }
+    expect(planQuickEdit(pack, null, { id: 'l1', price: '440', priceBasis: 'unit' })).toMatchObject({ ok: true, listing: { retail_pack_price: 220 } })
+    expect(planQuickEdit(pack, null, { id: 'l1', price: '440', priceBasis: 'pack' })).toMatchObject({ ok: true, listing: { retail_pack_price: 440 } })
+    // A loose produce is per kg either way.
+    expect(planQuickEdit(loose, null, { id: 'l1', price: '44', priceBasis: 'unit' })).toMatchObject({ ok: true, listing: { price_tier_1_price: 44 } })
+  })
+})

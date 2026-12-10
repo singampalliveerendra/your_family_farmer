@@ -90,8 +90,13 @@ export function quickEditRow(l: QuickEditListing, harvest: QuickEditHarvest | nu
   }
 }
 
-/** What the seller changed on one row. Absent / null / '' = no change. */
-export type QuickEditChange = { id: string; price?: unknown; wholesalePrice?: unknown; stock?: unknown }
+/**
+ * What the seller changed on one row. Absent / null / '' = no change.
+ * `priceBasis: 'unit'` = the prices are per unit (₹/kg — a seller's own
+ * sheet); for a produce sold in packs they become the pack price
+ * (₹/kg × pack size). Default 'pack' = as the screen shows them.
+ */
+export type QuickEditChange = { id: string; price?: unknown; wholesalePrice?: unknown; stock?: unknown; priceBasis?: 'unit' | 'pack' }
 
 export type QuickEditPlan =
   | { ok: true; unchanged: true }
@@ -132,10 +137,11 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
   // ── Retail price ──
   if (!isBlank(change.price)) {
     if (mode === 'wholesale') return fail('This produce sells wholesale only. Change the wholesale price.', 'ఈ ఉత్పత్తి హోల్‌సేల్ మాత్రమే. హోల్‌సేల్ ధర మార్చండి.')
-    const p = parsePrice(change.price, MAX_PACK_PRICE, { en: 'Price', te: 'ధర' })
-    if (typeof p !== 'number') return { ok: false, error: p }
+    const pack = retailPackOf(saved)
+    const typed = parsePrice(change.price, MAX_PACK_PRICE, { en: 'Price', te: 'ధర' })
+    if (typeof typed !== 'number') return { ok: false, error: typed }
+    const p = pack && change.priceBasis === 'unit' ? round2(typed * pack.size) : typed
     if (p !== current.price) {
-      const pack = retailPackOf(saved)
       if (pack) {
         // Same check as the form: the buy-more pack prices must stay lower.
         const payload: Record<string, unknown> = {
@@ -164,12 +170,14 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
   // ── Wholesale price ──
   if (!isBlank(change.wholesalePrice)) {
     if (mode === 'retail') return fail('This produce has no wholesale price. Turn on wholesale in Edit produce first.', 'ఈ ఉత్పత్తికి హోల్‌సేల్ ధర లేదు. ముందుగా ఉత్పత్తిని సవరించు లో హోల్‌సేల్ ఆన్ చేయండి.')
-    const p = parsePrice(change.wholesalePrice, MAX_WHOLESALE_PRICE, { en: 'Wholesale price', te: 'హోల్‌సేల్ ధర' })
-    if (typeof p !== 'number') return { ok: false, error: p }
+    const typed = parsePrice(change.wholesalePrice, MAX_WHOLESALE_PRICE, { en: 'Wholesale price', te: 'హోల్‌సేల్ ధర' })
+    if (typeof typed !== 'number') return { ok: false, error: typed }
+    const wPack = n(saved.wholesale_pack_size)
+    const hasPack = wPack !== null
+    const p = hasPack && change.priceBasis === 'unit' ? round2(typed * (wPack as number)) : typed
     if (p !== current.wholesalePrice) {
       // Re-send the saved wholesale set with the new price, so it passes the
       // same normaliser as the form (min = pack, ₹/unit derived from a pack).
-      const hasPack = n(saved.wholesale_pack_size) !== null
       const payload: Record<string, unknown> = {
         sale_mode: mode,
         wholesale_min_qty: saved.wholesale_min_qty ?? null,
@@ -211,6 +219,13 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
 
   if (!Object.keys(listing).length && !harvestWrite) return { ok: true, unchanged: true }
   return { ok: true, listing, harvest: harvestWrite }
+}
+
+/** The row as it will look once a plan is saved (for the Excel preview). */
+export function previewRow(saved: QuickEditListing, harvest: QuickEditHarvest | null | undefined, plan: QuickEditPlan): QuickEditRow {
+  if (!plan.ok || plan.unchanged) return quickEditRow(saved, harvest)
+  const h = harvest && plan.harvest ? { ...harvest, stock_qty: plan.harvest.stock_qty } : harvest
+  return quickEditRow({ ...saved, ...plan.listing }, h)
 }
 
 /** A price change bigger than this share (up or down) asks "are you sure?". */
