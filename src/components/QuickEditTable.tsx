@@ -208,20 +208,20 @@ export default function QuickEditTable({
 
       <div
         className="fixed inset-x-0 bg-white border-t border-gray-200 p-3 z-50 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
-        style={{ bottom: aboveNav ? 'calc(72px + env(safe-area-inset-bottom, 0px))' : 0 }}
+        style={{ bottom: aboveNav ? 'calc(65px + env(safe-area-inset-bottom, 0px))' : 0 }}
       >
         <div className="max-w-2xl mx-auto">
           {notice && <p className="text-xs text-center text-gray-700 mb-2">{notice}</p>}
           <button
             onClick={() => void saveAll()}
             disabled={!changes.length || saving}
-            className="w-full bg-green-700 disabled:bg-gray-300 text-white font-bold rounded-xl py-3 text-sm"
+            className="w-full bg-green-700 text-white font-bold rounded-xl py-3 text-sm disabled:bg-white disabled:text-green-800 disabled:border-2 disabled:border-dashed disabled:border-green-600"
           >
             {saving
               ? L('Saving…', 'సేవ్ అవుతోంది…')
               : changes.length
                 ? L(`Save all (${changes.length})`, `అన్నీ సేవ్ చేయి (${changes.length})`)
-                : L('Save all', 'అన్నీ సేవ్ చేయి')}
+                : L('Save all — change a price or stock first', 'అన్నీ సేవ్ చేయి — ముందు ధర లేదా స్టాక్ మార్చండి')}
           </button>
         </div>
       </div>
