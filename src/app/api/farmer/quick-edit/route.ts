@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSeller, svc } from '@/lib/sellerAuth'
-import { applyQuickEdit, loadImportMapping, loadQuickEditRows, loadSheetPreset, parseQuickEditChanges, parseQuickEditOptions, saveImportMapping } from '@/lib/quickEditServer'
+import { applyQuickEdit, loadImportMapping, loadQuickEditRows, loadSheetPreset, parseQuickEditChanges, parseQuickEditOptions, saveImportMapping, TOO_MANY_ROWS, tooManyChanges } from '@/lib/quickEditServer'
 import { reqLang, tr } from '@/lib/serverLang'
 
 export const runtime = 'nodejs'
@@ -29,7 +29,10 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
   const changes = parseQuickEditChanges(body)
   const { dryRun, importMapping } = parseQuickEditOptions(body)
-  if (!changes) return NextResponse.json({ error: tr(reqLang(req), 'Nothing to save.', 'సేవ్ చేయడానికి ఏమీ లేదు.') }, { status: 400 })
+  if (!changes) {
+    const msg = tooManyChanges(body) ? TOO_MANY_ROWS : { en: 'Nothing to save.', te: 'సేవ్ చేయడానికి ఏమీ లేదు.' }
+    return NextResponse.json({ error: tr(reqLang(req), msg.en, msg.te) }, { status: 400 })
+  }
   try {
     const results = await applyQuickEdit(supabase, me.id, changes, dryRun)
     // The Excel upload's matching is remembered once the save is done.

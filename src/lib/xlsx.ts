@@ -216,15 +216,20 @@ export function readXlsx(buf: Buffer): Sheet[] {
 
 // ── writer ──────────────────────────────────────────────────────────
 
-export type SheetOut = { name: string; rows: Cell[][]; widths?: number[] }
+export type SheetOut = { name: string; rows: Cell[][]; widths?: number[]; hidden?: number[] }
 
 /** A plain .xlsx: row 1 of each sheet bold and frozen. */
 export function writeXlsx(sheets: SheetOut[]): Buffer {
   const enc = (s: string) => Buffer.from(s, 'utf8')
   const sheetXml = (s: SheetOut) => {
-    const cols = s.widths?.length
-      ? `<cols>${s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
-      : ''
+    const hidden = new Set(s.hidden ?? [])
+    const nCols = Math.max(s.widths?.length ?? 0, ...(s.hidden ?? []).map((i) => i + 1))
+    const colXml = Array.from({ length: nCols }, (_, i) => {
+      const w = s.widths?.[i]
+      if (w === undefined && !hidden.has(i)) return ''
+      return `<col min="${i + 1}" max="${i + 1}" width="${w ?? 10}"${w !== undefined ? ' customWidth="1"' : ''}${hidden.has(i) ? ' hidden="1"' : ''}/>`
+    }).join('')
+    const cols = colXml ? `<cols>${colXml}</cols>` : ''
     const rows = s.rows.map((row, ri) => {
       const cells = row.map((v, ci) => {
         if (v === null || v === undefined || v === '') return ''

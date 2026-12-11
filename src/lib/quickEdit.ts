@@ -46,14 +46,23 @@ export type QuickEditRow = {
   stock: number | null
   /** Where the stock lives: the newest active harvest, or the produce itself. */
   harvestId: string | null
+  /** Stock still on OLDER active harvests — buyers can buy it too (audit 2026-12-11). */
+  olderStock: number
+  /** How many older active harvests still hold stock. */
+  olderCount: number
 }
 
+/** A number from a number or a numeric string only — never from a list, object or boolean. */
 const n = (v: unknown): number | null => {
-  if (v === null || v === undefined || v === '') return null
-  const x = typeof v === 'number' ? v : Number(String(v).trim())
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v !== 'string' || v.trim() === '') return null
+  const x = Number(v.trim())
   return Number.isFinite(x) ? x : null
 }
 const round2 = (x: number) => Math.round(x * 100) / 100
+/** Same value (both empty, or equal to the paisa / gram). */
+export const sameNum = (a: number | null | undefined, b: number | null | undefined) =>
+  (a == null && b == null) || (a != null && b != null && Math.abs(a - b) < 1e-6)
 
 /** The newest unpaused harvest of each produce. */
 export function latestHarvests(harvests: readonly QuickEditHarvest[]): Map<string, QuickEditHarvest> {
@@ -66,8 +75,19 @@ export function latestHarvests(harvests: readonly QuickEditHarvest[]): Map<strin
   return out
 }
 
-/** A saved produce (+ its newest harvest) as the screen shows it. */
-export function quickEditRow(l: QuickEditListing, harvest: QuickEditHarvest | null | undefined): QuickEditRow {
+/** The other unpaused harvests of each produce that still hold stock (not the newest). */
+export function olderHarvests(harvests: readonly QuickEditHarvest[], latest: Map<string, QuickEditHarvest>): Map<string, QuickEditHarvest[]> {
+  const out = new Map<string, QuickEditHarvest[]>()
+  for (const h of harvests) {
+    if (h.paused || latest.get(h.produce_listing_id)?.id === h.id) continue
+    if (!((n(h.stock_qty) ?? 0) > 0)) continue
+    out.set(h.produce_listing_id, [...(out.get(h.produce_listing_id) ?? []), h])
+  }
+  return out
+}
+
+/** A saved produce (+ its newest harvest, + older ones with stock) as the screen shows it. */
+export function quickEditRow(l: QuickEditListing, harvest: QuickEditHarvest | null | undefined, older: readonly QuickEditHarvest[] = []): QuickEditRow {
   const unit = (l.unit as string | null) || 'kg'
   const saleMode = parseSaleMode(l.sale_mode)
   const pack = retailPackOf(l)
@@ -87,6 +107,8 @@ export function quickEditRow(l: QuickEditListing, harvest: QuickEditHarvest | nu
       : wPack ? (wPackPrice ?? (n(l.wholesale_price) != null ? round2((n(l.wholesale_price) as number) * wPack) : null)) : n(l.wholesale_price),
     stock: harvest ? n(harvest.stock_qty) : n(l.stock_qty),
     harvestId: harvest ? harvest.id : null,
+    olderStock: harvest ? roundQty(older.reduce((t, h) => t + Math.max(0, n(h.stock_qty) ?? 0), 0)) : 0,
+    olderCount: harvest ? older.filter((h) => (n(h.stock_qty) ?? 0) > 0).length : 0,
   }
 }
 
@@ -96,7 +118,22 @@ export function quickEditRow(l: QuickEditListing, harvest: QuickEditHarvest | nu
  * sheet); for a produce sold in packs they become the pack price
  * (₹/kg × pack size). Default 'pack' = as the screen shows them.
  */
-export type QuickEditChange = { id: string; price?: unknown; wholesalePrice?: unknown; stock?: unknown; priceBasis?: 'unit' | 'pack' }
+export type QuickEditChange = {
+  id: string
+  price?: unknown
+  wholesalePrice?: unknown
+  stock?: unknown
+  priceBasis?: 'unit' | 'pack'
+  /**
+   * The values the seller SAW (screen / our Excel download). A field whose
+   * saved value has moved since — an order sold stock, someone else changed
+   * the price — is refused instead of overwritten (audit 2026-12-11, #1).
+   * Absent = the sent value is the truth (a seller's own sheet).
+   */
+  expected?: { price?: unknown; wholesalePrice?: unknown; stock?: unknown }
+  /** Also set the older harvests' stock to 0, so the new stock is all buyers can buy (#2). */
+  clearOlder?: boolean
+}
 
 export type QuickEditPlan =
   | { ok: true; unchanged: true }
@@ -107,6 +144,16 @@ export type QuickEditPlan =
       listing: Record<string, unknown>
       /** The harvest stock to set, or null when the stock lives on the produce. */
       harvest: { id: string; stock_qty: number } | null
+      /**
+       * Listing columns → the value read at load. The write only lands if they
+       * still hold it (compare-and-set), so an order or another editor between
+       * load and write is caught, not overwritten.
+       */
+      guard: Record<string, number | null>
+      /** The newest harvest's stock at load (its compare-and-set value). */
+      harvestGuard: number | null
+      /** Older harvests to set to 0, each with its stock at load. */
+      clearOlder: Array<{ id: string; stock_qty: number }>
     }
   | { ok: false; error: Msg }
 
@@ -116,10 +163,34 @@ const fail = (en: string, te: string): QuickEditPlan => ({ ok: false, error: { e
 export const isBlank = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '')
 
 function parsePrice(v: unknown, max: number, what: Msg): number | Msg {
-  const x = n(v)
+  const raw = n(v)
+  // Rounded FIRST: 0.001 must not pass the "above 0" check and save as ₹0.
+  const x = raw === null ? null : round2(raw)
   if (x === null || x <= 0) return { en: `${what.en} must be a number above 0.`, te: `${what.te} 0 కంటే ఎక్కువ సంఖ్య ఉండాలి.` }
   if (x > max) return { en: `${what.en} is too high.`, te: `${what.te} చాలా ఎక్కువగా ఉంది.` }
-  return round2(x)
+  return x
+}
+
+const money = (x: number | null) => (x == null ? '—' : `₹${x}`)
+
+/** "Changed since you opened this page" for one field. */
+function movedError(what: Msg, now: string): Msg {
+  return {
+    en: `${what.en} changed since you opened this page (now ${now}). Check it and save again.`,
+    te: `మీరు ఈ పేజీ తెరిచిన తర్వాత ${what.te} మారింది (ఇప్పుడు ${now}). సరిచూసి మళ్లీ సేవ్ చేయండి.`,
+  }
+}
+
+/**
+ * Was the field changed by someone else since the seller saw it? Only when the
+ * caller sent what they saw, and only if their new value differs from the
+ * saved one (two people typing the same price is not a conflict).
+ */
+function moved(change: QuickEditChange, key: 'price' | 'wholesalePrice' | 'stock', current: number | null, next: number): boolean {
+  const exp = change.expected
+  if (!exp || !(key in exp)) return false
+  const seen = isBlank(exp[key]) ? null : n(exp[key])
+  return !sameNum(current, seen) && !sameNum(current, next)
 }
 
 /**
@@ -127,11 +198,17 @@ function parsePrice(v: unknown, max: number, what: Msg): number | Msg {
  * is the produce as stored (QUICK_EDIT_LISTING_COLUMNS), `harvest` its newest
  * active harvest.
  */
-export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest | null | undefined, change: QuickEditChange): QuickEditPlan {
+export function planQuickEdit(
+  saved: QuickEditListing,
+  harvest: QuickEditHarvest | null | undefined,
+  change: QuickEditChange,
+  older: readonly QuickEditHarvest[] = [],
+): QuickEditPlan {
   const unit = (saved.unit as string | null) || 'kg'
   const mode = parseSaleMode(saved.sale_mode)
-  const current = quickEditRow(saved, harvest)
+  const current = quickEditRow(saved, harvest, older)
   const listing: Record<string, unknown> = {}
+  const guard: Record<string, number | null> = {}
   let harvestWrite: { id: string; stock_qty: number } | null = null
 
   // ── Retail price ──
@@ -141,8 +218,10 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
     const typed = parsePrice(change.price, MAX_PACK_PRICE, { en: 'Price', te: 'ధర' })
     if (typeof typed !== 'number') return { ok: false, error: typed }
     const p = pack && change.priceBasis === 'unit' ? round2(typed * pack.size) : typed
-    if (p !== current.price) {
+    if (moved(change, 'price', current.price, p)) return { ok: false, error: movedError({ en: 'The price', te: 'ధర' }, money(current.price)) }
+    if (!sameNum(p, current.price)) {
       if (pack) {
+        guard.retail_pack_price = n(saved.retail_pack_price)
         // Same check as the form: the buy-more pack prices must stay lower.
         const payload: Record<string, unknown> = {
           retail_pack_size: pack.size,
@@ -163,6 +242,7 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
           }
         }
         listing.price_tier_1_price = p
+        guard.price_tier_1_price = n(saved.price_tier_1_price)
       }
     }
   }
@@ -175,7 +255,10 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
     const wPack = n(saved.wholesale_pack_size)
     const hasPack = wPack !== null
     const p = hasPack && change.priceBasis === 'unit' ? round2(typed * (wPack as number)) : typed
-    if (p !== current.wholesalePrice) {
+    if (moved(change, 'wholesalePrice', current.wholesalePrice, p)) return { ok: false, error: movedError({ en: 'The wholesale price', te: 'హోల్‌సేల్ ధర' }, money(current.wholesalePrice)) }
+    if (!sameNum(p, current.wholesalePrice)) {
+      if (hasPack) guard.wholesale_pack_price = n(saved.wholesale_pack_price)
+      else guard.wholesale_price = n(saved.wholesale_price)
       // Re-send the saved wholesale set with the new price, so it passes the
       // same normaliser as the form (min = pack, ₹/unit derived from a pack).
       const payload: Record<string, unknown> = {
@@ -205,11 +288,15 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
     if (q === null || q < 0 || q > MAX_HARVEST_QTY) return fail('Stock must be a number, 0 or more.', 'స్టాక్ 0 లేదా అంతకంటే ఎక్కువ సంఖ్య ఉండాలి.')
     if (!unitAllowsFractions(unit) && !Number.isInteger(q)) return fail(`Stock must be a whole number of ${unit}.`, `స్టాక్ పూర్తి సంఖ్యలో (${unit}) ఉండాలి.`)
     const stock = roundQty(q)
-    if (stock !== current.stock) {
+    if (moved(change, 'stock', current.stock, stock)) {
+      return { ok: false, error: movedError({ en: 'The stock', te: 'స్టాక్' }, current.stock == null ? '—' : `${current.stock} ${unit}`) }
+    }
+    if (!sameNum(stock, current.stock)) {
       if (harvest) {
         harvestWrite = { id: harvest.id, stock_qty: stock }
       } else {
         listing.stock_qty = stock
+        guard.stock_qty = n(saved.stock_qty)
         // Same sold-out sync as Edit produce: only between these two states.
         if (stock > 0 && saved.status === 'sold_out') listing.status = 'available'
         else if (stock <= 0 && saved.status === 'available') listing.status = 'sold_out'
@@ -217,15 +304,21 @@ export function planQuickEdit(saved: QuickEditListing, harvest: QuickEditHarvest
     }
   }
 
-  if (!Object.keys(listing).length && !harvestWrite) return { ok: true, unchanged: true }
-  return { ok: true, listing, harvest: harvestWrite }
+  // ── Older harvests → 0 ──
+  const clearOlder = change.clearOlder && harvest
+    ? older.filter((h) => (n(h.stock_qty) ?? 0) > 0).map((h) => ({ id: h.id, stock_qty: n(h.stock_qty) as number }))
+    : []
+
+  if (!Object.keys(listing).length && !harvestWrite && !clearOlder.length) return { ok: true, unchanged: true }
+  return { ok: true, listing, harvest: harvestWrite, guard, harvestGuard: harvest ? n(harvest.stock_qty) : null, clearOlder }
 }
 
 /** The row as it will look once a plan is saved (for the Excel preview). */
-export function previewRow(saved: QuickEditListing, harvest: QuickEditHarvest | null | undefined, plan: QuickEditPlan): QuickEditRow {
-  if (!plan.ok || plan.unchanged) return quickEditRow(saved, harvest)
+export function previewRow(saved: QuickEditListing, harvest: QuickEditHarvest | null | undefined, plan: QuickEditPlan, older: readonly QuickEditHarvest[] = []): QuickEditRow {
+  if (!plan.ok || plan.unchanged) return quickEditRow(saved, harvest, older)
   const h = harvest && plan.harvest ? { ...harvest, stock_qty: plan.harvest.stock_qty } : harvest
-  return quickEditRow({ ...saved, ...plan.listing }, h)
+  const cleared = new Set(plan.clearOlder.map((c) => c.id))
+  return quickEditRow({ ...saved, ...plan.listing }, h, older.filter((o) => !cleared.has(o.id)))
 }
 
 /** A price change bigger than this share (up or down) asks "are you sure?". */

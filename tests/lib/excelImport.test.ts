@@ -5,8 +5,8 @@ import type { QuickEditRow } from '@/lib/quickEdit'
 // Excel upload (2026-12-10, part 2): reading our download and a seller's own sheet.
 
 const produce: QuickEditRow[] = [
-  { id: 'p-tomato', name: 'Tomato', unit: 'kg', status: 'available', saleMode: 'retail', packLabel: null, price: 40, wholesalePackLabel: null, wholesalePrice: null, stock: 10, harvestId: null },
-  { id: 'p-bellam', name: 'Thati Bellam', unit: 'kg', status: 'available', saleMode: 'retail', packLabel: '500 g', price: 220, wholesalePackLabel: null, wholesalePrice: null, stock: 4, harvestId: 'h1' },
+  { id: 'p-tomato', name: 'Tomato', unit: 'kg', status: 'available', saleMode: 'retail', packLabel: null, price: 40, wholesalePackLabel: null, wholesalePrice: null, stock: 10, harvestId: null, olderStock: 0, olderCount: 0 },
+  { id: 'p-bellam', name: 'Thati Bellam', unit: 'kg', status: 'available', saleMode: 'retail', packLabel: '500 g', price: 220, wholesalePackLabel: null, wholesalePrice: null, stock: 4, harvestId: 'h1', olderStock: 0, olderCount: 0 },
 ]
 
 describe('our template', () => {
@@ -22,8 +22,9 @@ describe('our template', () => {
     const m = matchRows(readRows(sheet, map), produce)
     expect(m.map((r) => [r.listingId, r.how])).toEqual([['p-tomato', 'id'], ['p-bellam', 'id']])
     const { changes } = toChanges(m, map.priceBasis)
-    expect(changes[0]).toMatchObject({ id: 'p-tomato', price: 45, stock: 10, priceBasis: 'pack' })
-    expect(changes[1]).toMatchObject({ id: 'p-bellam', stock: 3.5 })
+    // Untouched cells (Tomato's stock 10) are no change; changed ones carry the original.
+    expect(changes[0]).toEqual({ id: 'p-tomato', price: 45, priceBasis: 'pack', expected: { price: 40 } })
+    expect(changes[1]).toEqual({ id: 'p-bellam', stock: 3.5, priceBasis: 'pack', expected: { stock: 4 } })
   })
 
   // USE: a deleted produce's Item ID is skipped, never guessed by name.
@@ -136,5 +137,33 @@ describe('GoDhan workbook (part 3)', () => {
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.error.en).toContain('Closing Stock')
     expect(readGodhanWorkbook(workbook().slice(0, 2)).ok).toBe(false)
+  })
+})
+
+// Audit fixes (2026-12-11): our download carries hidden originals.
+describe('template originals', () => {
+  // USE: an older download (no hidden columns) still sends every value, as before.
+  it('a file without the original columns sends values without expected', () => {
+    const rows = templateRows(produce).map((r) => r.slice(0, 8))
+    rows[1][4] = 45
+    const sheet = { name: 'Go Grameen', rows }
+    const { changes } = toChanges(matchRows(readRows(sheet, findTemplate([sheet])!), produce), 'pack')
+    expect(changes[0]).toEqual({ id: 'p-tomato', price: 45, stock: 10, priceBasis: 'pack' })
+  })
+
+  // USE: a file with nothing typed sends nothing.
+  it('an untouched download has no changes', () => {
+    const sheet = { name: 'Go Grameen', rows: templateRows(produce) }
+    expect(toChanges(matchRows(readRows(sheet, findTemplate([sheet])!), produce), 'pack').changes).toEqual([])
+  })
+
+  // USE: the clearOlder option is passed per produce.
+  it('clearOlder is set only where asked and stock is sent', () => {
+    const rows = templateRows(produce)
+    rows[1][7] = 8
+    rows[2][7] = 2
+    const sheet = { name: 'Go Grameen', rows }
+    const { changes } = toChanges(matchRows(readRows(sheet, findTemplate([sheet])!), produce), 'pack', { clearOlder: (id) => id === 'p-bellam' })
+    expect(changes.map((c) => [c.id, !!c.clearOlder])).toEqual([['p-tomato', false], ['p-bellam', true]])
   })
 })

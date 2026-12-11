@@ -53,6 +53,9 @@ export default function ExcelImport({
   const [preset, setPreset] = useState<'godhan' | null>(null)
   const [presetRows, setPresetRows] = useState<ImportRow[] | null>(null)
   const godhanRef = useRef<HTMLInputElement>(null)
+  // Stock on older harvests: buyers can buy it too. GoDhan's sheet is their
+  // whole stock, so it is cleared by default there (audit 2026-12-11, #2).
+  const [clearOlder, setClearOlder] = useState(false)
   const fetchRef = useRef(fetcher)
   fetchRef.current = fetcher
 
@@ -102,11 +105,11 @@ export default function ExcelImport({
       if (!cur.ok) throw new Error(curJson?.error || L('Could not load your produce.', 'మీ ఉత్పత్తులు లోడ్ కాలేదు.'))
       const list = (upJson.sheets ?? []) as SheetGrid[]
       const saved = (curJson.importMapping ?? {}) as Mapping
-      setSheets(list); setProduce((curJson.rows ?? []) as QuickEditRow[]); setMapping(saved); setPicks({}); setPresetRows(null)
+      setSheets(list); setProduce((curJson.rows ?? []) as QuickEditRow[]); setMapping(saved); setPicks({}); setPresetRows(null); setClearOlder(false)
       if (mode === 'godhan') {
         const g = readGodhanWorkbook(list)
         if (!g.ok) throw new Error(L(g.error.en, g.error.te))
-        setIsTemplate(false); setMap(null); setPresetRows(g.rows); setStep('match')
+        setIsTemplate(false); setMap(null); setPresetRows(g.rows); setClearOlder(true); setStep('match')
         return
       }
       const tpl = findTemplate(list)
@@ -127,7 +130,9 @@ export default function ExcelImport({
   async function send(dryRun: boolean) {
     if (!map && !presetRows) return
     // GoDhan's prices are per kg / unit (their sheet's Unit column).
-    const { changes, duplicates } = toChanges(matched, presetRows ? 'unit' : (map as ColumnMap).priceBasis)
+    const { changes, duplicates } = toChanges(matched, presetRows ? 'unit' : (map as ColumnMap).priceBasis, {
+      clearOlder: (id) => clearOlder && (produce.find((p) => p.id === id)?.olderStock ?? 0) > 0,
+    })
     if (!changes.length) { setError(L('Nothing to update in this file.', 'ఈ ఫైల్‌లో అప్‌డేట్ చేయడానికి ఏమీ లేదు.')); return }
     setBusy(true); setError('')
     try {
@@ -170,6 +175,7 @@ export default function ExcelImport({
   const anyPack = produce.some((p) => p.packLabel || p.wholesalePackLabel)
   const unmatched = matched.filter((r) => r.how === 'none' && r.name)
   const badRows = matched.filter((r) => r.bad.length)
+  const withOlder = produce.filter((p) => p.olderStock > 0 && matched.some((m) => m.listingId === p.id && m.stock !== null))
   const btn = 'rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-50'
 
   return (
@@ -285,6 +291,17 @@ export default function ExcelImport({
             <button type="button" onClick={reset} className={`${btn} border border-gray-300 text-gray-700`}>{L('Cancel', 'రద్దు')}</button>
             <button type="button" disabled={busy} onClick={() => void send(true)} className={`${btn} flex-1 bg-green-700 text-white`}>{busy ? L('Checking…', 'తనిఖీ…') : L('Check changes', 'మార్పులు చూడండి')}</button>
           </div>
+          {withOlder.length > 0 && (
+            <label className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">
+              <input type="checkbox" className="mt-0.5" checked={clearOlder} onChange={(e) => setClearOlder(e.target.checked)} />
+              <span>
+                {L(
+                  `${withOlder.length} item(s) also have stock in older harvests (${withOlder.slice(0, 3).map((p) => p.name).join(', ')}${withOlder.length > 3 ? '…' : ''}). Set those to 0, so the sheet's stock is all buyers can buy.`,
+                  `${withOlder.length} అంశాలకు పాత కోతల్లో కూడా స్టాక్ ఉంది (${withOlder.slice(0, 3).map((p) => p.name).join(', ')}${withOlder.length > 3 ? '…' : ''}). వాటిని 0 చేయండి, అప్పుడు షీట్ స్టాక్ మాత్రమే అమ్ముడవుతుంది.`,
+                )}
+              </span>
+            </label>
+          )}
         </div>
       )}
 

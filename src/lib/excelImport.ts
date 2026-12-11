@@ -25,13 +25,22 @@ export const TEMPLATE_HEADERS = {
   wholesaleFor: 'Wholesale price for',
   wholesale: 'Wholesale price (₹)',
   stock: 'Stock',
+  // Hidden columns: the values at download time. Untouched cells then count
+  // as "no change", and a value that moved since (an order sold stock) is
+  // caught instead of overwritten (audit 2026-12-11).
+  basePrice: 'Original price (do not change)',
+  baseWholesale: 'Original wholesale price (do not change)',
+  baseStock: 'Original stock (do not change)',
 } as const
+
+/** 0-based columns of the hidden "original" values in our download. */
+export const TEMPLATE_HIDDEN_COLS = [8, 9, 10]
 
 /** The rows of our download: one per produce, header first. */
 export function templateRows(rows: readonly QuickEditRow[]): Cell[][] {
   const H = TEMPLATE_HEADERS
   return [
-    [H.id, H.name, H.unit, H.priceFor, H.price, H.wholesaleFor, H.wholesale, H.stock],
+    [H.id, H.name, H.unit, H.priceFor, H.price, H.wholesaleFor, H.wholesale, H.stock, H.basePrice, H.baseWholesale, H.baseStock],
     ...rows.map((r) => [
       r.id,
       r.name,
@@ -39,6 +48,9 @@ export function templateRows(rows: readonly QuickEditRow[]): Cell[][] {
       r.saleMode === 'wholesale' ? 'not sold retail' : r.packLabel ? `1 pack of ${r.packLabel}` : `1 ${r.unit}`,
       r.price,
       r.saleMode === 'retail' ? 'not sold wholesale' : r.wholesalePackLabel ? `1 pack of ${r.wholesalePackLabel}` : `1 ${r.unit}`,
+      r.wholesalePrice,
+      r.stock,
+      r.price,
       r.wholesalePrice,
       r.stock,
     ]),
@@ -51,6 +63,7 @@ export const TEMPLATE_HELP: Cell[][] = [
   ['2. Do not change or delete the Item ID column. It tells the app which row is which produce.'],
   ['3. Leave a box empty to keep the old value. An empty box never becomes 0.'],
   ['4. Stock is in the Unit shown (for example kg). Price is for what "Price for" says (1 kg, or 1 pack).'],
+  ['   If an order sells stock after you download, that row will ask you to check it instead of overwriting the sale. Download a fresh file each time.'],
   ['5. Save the file, then upload it in Go Grameen → Quick edit → Upload Excel, check the preview and tap Confirm.'],
 ]
 
@@ -84,6 +97,8 @@ export type ColumnMap = {
   stock: number | null
   /** 'unit' = the sheet's prices are per kg / unit (own sheets); 'pack' = as the app shows them. */
   priceBasis: 'unit' | 'pack'
+  /** Our download only: the hidden "original value" columns. */
+  base?: { price: number | null; wholesale: number | null; stock: number | null }
 }
 
 /** Our download, if this file is one (any sheet with the Item ID column). */
@@ -101,6 +116,7 @@ export function findTemplate(sheets: readonly SheetGrid[]): (ColumnMap & { id: n
         wholesale: at(TEMPLATE_HEADERS.wholesale),
         stock: at(TEMPLATE_HEADERS.stock),
         priceBasis: 'pack',
+        base: { price: at(TEMPLATE_HEADERS.basePrice), wholesale: at(TEMPLATE_HEADERS.baseWholesale), stock: at(TEMPLATE_HEADERS.baseStock) },
       }
     }
   }
@@ -161,6 +177,8 @@ export type ImportRow = {
   bad: string[]
   /** Other names of the same item (GoDhan sheet: the Telugu name). */
   alt?: string[]
+  /** Our download: the values at download time (absent = no hidden columns, an older file). */
+  base?: { price?: number | null; wholesale?: number | null; stock?: number | null }
 }
 
 /** The data rows under the titles; rows with no name or no value are left out. */
@@ -181,6 +199,14 @@ export function readRows(sheet: SheetGrid, map: ColumnMap & { id?: number }): Im
       return x
     }
     const item: ImportRow = { rowNo: r + 1, name, id, price: num(map.price, 'Price'), wholesale: num(map.wholesale, 'Wholesale'), stock: num(map.stock, 'Stock'), bad }
+    if (map.base) {
+      const b: NonNullable<ImportRow['base']> = {}
+      for (const k of ['price', 'wholesale', 'stock'] as const) {
+        const col = map.base[k]
+        if (col !== null) b[k] = cellNumber(row[col] ?? null)
+      }
+      item.base = b
+    }
     if (item.price === null && item.wholesale === null && item.stock === null && !bad.length) continue
     out.push(item)
   }
@@ -213,8 +239,15 @@ export function matchRows(rows: readonly ImportRow[], produce: readonly QuickEdi
   })
 }
 
-/** The changes to send; a produce named twice in the sheet is an error, not a guess. */
-export function toChanges(rows: readonly Matched[], basis: 'unit' | 'pack'): { changes: QuickEditChange[]; duplicates: string[] } {
+const same = (a: number | null | undefined, b: number | null | undefined) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) < 1e-6)
+
+/**
+ * The changes to send; a produce named twice in the sheet is an error, not a
+ * guess. With our download's hidden originals: a value equal to its original
+ * is no change (not sent), and a changed one carries the original as
+ * `expected`, so a sale since the download is caught, not overwritten.
+ */
+export function toChanges(rows: readonly Matched[], basis: 'unit' | 'pack', opts: { clearOlder?: (listingId: string) => boolean } = {}): { changes: QuickEditChange[]; duplicates: string[] } {
   const seen = new Map<string, Matched>()
   const duplicates: string[] = []
   for (const r of rows) {
@@ -223,13 +256,27 @@ export function toChanges(rows: readonly Matched[], basis: 'unit' | 'pack'): { c
     seen.set(r.listingId, r)
   }
   const dup = new Set(duplicates)
-  const changes = [...seen.values()].filter((r) => !dup.has(r.listingId as string)).map((r) => ({
-    id: r.listingId as string,
-    ...(r.price !== null ? { price: r.price } : {}),
-    ...(r.wholesale !== null ? { wholesalePrice: r.wholesale } : {}),
-    ...(r.stock !== null ? { stock: r.stock } : {}),
-    priceBasis: basis,
-  }))
+  const changes: QuickEditChange[] = []
+  for (const r of seen.values()) {
+    if (dup.has(r.listingId as string)) continue
+    const c: QuickEditChange = { id: r.listingId as string, priceBasis: basis }
+    const expected: NonNullable<QuickEditChange['expected']> = {}
+    const field = (value: number | null, key: 'price' | 'wholesalePrice' | 'stock', baseKey: 'price' | 'wholesale' | 'stock') => {
+      if (value === null) return
+      if (r.base && baseKey in r.base) {
+        if (same(value, r.base[baseKey])) return // untouched since download
+        expected[key] = r.base[baseKey] ?? null
+      }
+      c[key] = value
+    }
+    field(r.price, 'price', 'price')
+    field(r.wholesale, 'wholesalePrice', 'wholesale')
+    field(r.stock, 'stock', 'stock')
+    if (Object.keys(expected).length) c.expected = expected
+    if (c.stock !== undefined && opts.clearOlder?.(c.id)) c.clearOlder = true
+    if (c.price === undefined && c.wholesalePrice === undefined && c.stock === undefined) continue
+    changes.push(c)
+  }
   return { changes, duplicates: [...dup] }
 }
 
