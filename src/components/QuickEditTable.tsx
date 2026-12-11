@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { useLang } from '@/lib/LanguageContext'
+import { navKindFor } from '@/lib/bottomNav'
 import { formatQty } from '@/lib/saleStep'
 import { isBigPriceChange, isBlank, type QuickEditRow } from '@/lib/quickEdit'
 
@@ -39,6 +41,9 @@ export default function QuickEditTable({
   fetcher?: (url: string, init?: RequestInit) => Promise<Response>
 }) {
   const { L } = useLang()
+  // The app's bottom menu bar (BottomNav, fixed, 72px) covers anything fixed
+  // at bottom: 0, so the Save bar sits just above it on pages that have it.
+  const aboveNav = navKindFor(usePathname()) !== null
   const [rows, setRows] = useState<QuickEditRow[]>([])
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -201,7 +206,10 @@ export default function QuickEditTable({
         })}
       </ul>
 
-      <div className="fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 p-3 z-40">
+      <div
+        className="fixed inset-x-0 bg-white border-t border-gray-200 p-3 z-50 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
+        style={{ bottom: aboveNav ? 'calc(72px + env(safe-area-inset-bottom, 0px))' : 0 }}
+      >
         <div className="max-w-2xl mx-auto">
           {notice && <p className="text-xs text-center text-gray-700 mb-2">{notice}</p>}
           <button
