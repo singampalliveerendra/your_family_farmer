@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSeller, svc } from '@/lib/sellerAuth'
-import { applyQuickEdit, loadImportMapping, loadQuickEditRows, loadSheetPreset, parseQuickEditChanges, parseQuickEditOptions, saveImportMapping, TOO_MANY_ROWS, tooManyChanges } from '@/lib/quickEditServer'
+import { applyQuickEdit, loadImportMapping, loadQuickEditRows, parseQuickEditChanges, parseQuickEditOptions, saveImportMapping, TOO_MANY_ROWS, tooManyChanges } from '@/lib/quickEditServer'
 import { reqLang, tr } from '@/lib/serverLang'
 
 export const runtime = 'nodejs'
@@ -14,8 +14,8 @@ export async function GET(req: NextRequest) {
   const me = await requireSeller(req, supabase)
   if (!me) return NextResponse.json({ error: 'Please log in first.' }, { status: 401 })
   try {
-    const [rows, importMapping, sheetPreset] = await Promise.all([loadQuickEditRows(supabase, me.id), loadImportMapping(supabase, me.id), loadSheetPreset(supabase, me.id)])
-    return NextResponse.json({ rows, importMapping, sheetPreset })
+    const [rows, importMapping] = await Promise.all([loadQuickEditRows(supabase, me.id), loadImportMapping(supabase, me.id)])
+    return NextResponse.json({ rows, importMapping })
   } catch (e) {
     console.error('[YFF farmer/quick-edit GET] failed:', (e as Error).message)
     return NextResponse.json({ error: tr(reqLang(req), 'Could not load your produce.', 'మీ ఉత్పత్తులు లోడ్ కాలేదు.') }, { status: 500 })

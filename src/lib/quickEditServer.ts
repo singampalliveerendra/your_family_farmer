@@ -216,13 +216,6 @@ export async function loadImportMapping(supabase: SupabaseClient, farmerId: stri
   return m && typeof m === 'object' && !Array.isArray(m) ? (m as ImportMapping) : null
 }
 
-/** The account's sheet preset ('godhan' = the "Upload GoDhan sheet" button), or null. */
-export async function loadSheetPreset(supabase: SupabaseClient, farmerId: string): Promise<'godhan' | null> {
-  const { data, error } = await supabase.from('farmers').select('sheet_preset').eq('id', farmerId).maybeSingle()
-  if (error) return null // scripts/sheet-preset-migration.sql not run: no button
-  return (data as { sheet_preset?: unknown } | null)?.sheet_preset === 'godhan' ? 'godhan' : null
-}
-
 /** Clean a mapping from a request: only the known shape, size-capped. */
 export function cleanImportMapping(raw: unknown): ImportMapping | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null

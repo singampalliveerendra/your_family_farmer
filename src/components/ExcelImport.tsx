@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
 import { formatQty } from '@/lib/saleStep'
 import type { QuickEditRow } from '@/lib/quickEdit'
 import {
-  findTemplate, formatKey, guessColumns, guessHeaderRow, matchRows, normName, readGodhanWorkbook, readRows, toChanges,
-  type ColumnMap, type ImportRow, type Matched, type SheetGrid,
+  findTemplate, formatKey, guessColumns, guessHeaderRow, matchRows, normName, readRows, toChanges,
+  type ColumnMap, type Matched, type SheetGrid,
 } from '@/lib/excelImport'
 import { colLetters } from '@/lib/xlsxLetters'
 
@@ -49,37 +49,21 @@ export default function ExcelImport({
   const [picks, setPicks] = useState<Record<string, string>>({}) // normName → listing id | 'skip'
   const [results, setResults] = useState<Result[]>([])
   const [doneText, setDoneText] = useState('')
-  // GoDhan (sheet_preset 'godhan'): a third button that reads their workbook as it is.
-  const [preset, setPreset] = useState<'godhan' | null>(null)
-  const [presetRows, setPresetRows] = useState<ImportRow[] | null>(null)
-  const godhanRef = useRef<HTMLInputElement>(null)
-  // Stock on older harvests: buyers can buy it too. GoDhan's sheet is their
-  // whole stock, so it is cleared by default there (audit 2026-12-11, #2).
+  // Stock on older harvests: buyers can buy it too (audit 2026-12-11, #2).
   const [clearOlder, setClearOlder] = useState(false)
   const fetchRef = useRef(fetcher)
   fetchRef.current = fetcher
 
-  useEffect(() => {
-    let live = true
-    fetchRef.current(endpoint)
-      .then((r) => r.json())
-      .then((j) => { if (live) setPreset(j?.sheetPreset === 'godhan' ? 'godhan' : null) })
-      .catch(() => {})
-    return () => { live = false }
-  }, [endpoint])
-
   const sheet = useMemo(() => sheets.find((s) => s.name === map?.sheet) ?? null, [sheets, map?.sheet])
   const matched: Matched[] = useMemo(() => {
     const aliases = { ...(mapping.aliases ?? {}), ...picks }
-    if (presetRows) return matchRows(presetRows, produce, aliases)
     if (!sheet || !map) return []
     return matchRows(readRows(sheet, map), produce, isTemplate ? {} : aliases)
-  }, [sheet, map, produce, mapping.aliases, picks, isTemplate, presetRows])
+  }, [sheet, map, produce, mapping.aliases, picks, isTemplate])
 
   function reset() {
-    setStep('idle'); setError(''); setSheets([]); setMap(null); setPicks({}); setResults([]); setIsTemplate(false); setPresetRows(null)
+    setStep('idle'); setError(''); setSheets([]); setMap(null); setPicks({}); setResults([]); setIsTemplate(false)
     if (fileRef.current) fileRef.current.value = ''
-    if (godhanRef.current) godhanRef.current.value = ''
   }
 
   /** Default columns for a sheet: what was saved for this layout, else a guess. */
@@ -92,7 +76,7 @@ export default function ExcelImport({
     return { sheet: s.name, headerRow, ...guessColumns(s.rows[headerRow] ?? []), priceBasis: 'unit' }
   }
 
-  async function onFile(file: File | undefined, mode: 'any' | 'godhan' = 'any') {
+  async function onFile(file: File | undefined) {
     if (!file) return
     setBusy(true); setError('')
     try {
@@ -105,13 +89,7 @@ export default function ExcelImport({
       if (!cur.ok) throw new Error(curJson?.error || L('Could not load your produce.', 'మీ ఉత్పత్తులు లోడ్ కాలేదు.'))
       const list = (upJson.sheets ?? []) as SheetGrid[]
       const saved = (curJson.importMapping ?? {}) as Mapping
-      setSheets(list); setProduce((curJson.rows ?? []) as QuickEditRow[]); setMapping(saved); setPicks({}); setPresetRows(null); setClearOlder(false)
-      if (mode === 'godhan') {
-        const g = readGodhanWorkbook(list)
-        if (!g.ok) throw new Error(L(g.error.en, g.error.te))
-        setIsTemplate(false); setMap(null); setPresetRows(g.rows); setClearOlder(true); setStep('match')
-        return
-      }
+      setSheets(list); setProduce((curJson.rows ?? []) as QuickEditRow[]); setMapping(saved); setPicks({}); setClearOlder(false)
       const tpl = findTemplate(list)
       if (tpl) { setIsTemplate(true); setMap(tpl); setStep('match'); return }
       setIsTemplate(false)
@@ -128,15 +106,14 @@ export default function ExcelImport({
   }
 
   async function send(dryRun: boolean) {
-    if (!map && !presetRows) return
-    // GoDhan's prices are per kg / unit (their sheet's Unit column).
-    const { changes, duplicates } = toChanges(matched, presetRows ? 'unit' : (map as ColumnMap).priceBasis, {
+    if (!map) return
+    const { changes, duplicates } = toChanges(matched, map.priceBasis, {
       clearOlder: (id) => clearOlder && (produce.find((p) => p.id === id)?.olderStock ?? 0) > 0,
     })
     if (!changes.length) { setError(L('Nothing to update in this file.', 'ఈ ఫైల్‌లో అప్‌డేట్ చేయడానికి ఏమీ లేదు.')); return }
     setBusy(true); setError('')
     try {
-      const importMapping = isTemplate ? undefined : presetRows || !sheet || !map
+      const importMapping = isTemplate ? undefined : !sheet
         ? { formats: mapping.formats ?? {}, aliases: { ...(mapping.aliases ?? {}), ...picks } }
         : {
             formats: { ...(mapping.formats ?? {}), [formatKey(sheet, map.headerRow)]: { name: map.name, price: map.price, wholesale: map.wholesale, stock: map.stock, priceBasis: map.priceBasis } },
@@ -195,18 +172,6 @@ export default function ExcelImport({
             </button>
           </div>
           <input ref={fileRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
-          {preset === 'godhan' && (
-            <>
-              <button type="button" disabled={busy} onClick={() => godhanRef.current?.click()} className={`${btn} w-full mt-2 bg-amber-500 text-white`}>
-                ⬆ {L('Upload GoDhan sheet', 'GoDhan షీట్ అప్‌లోడ్')}
-              </button>
-              <p className="text-[11px] text-gray-500 mt-1">
-                {L('Google Sheets → File → Download → Microsoft Excel (.xlsx), then upload it here. We read Approved Selling Price and Closing Stock.',
-                  'Google Sheets → File → Download → Microsoft Excel (.xlsx), తర్వాత ఇక్కడ అప్‌లోడ్ చేయండి. Approved Selling Price, Closing Stock చదువుతాం.')}
-              </p>
-              <input ref={godhanRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => void onFile(e.target.files?.[0], 'godhan')} />
-            </>
-          )}
         </>
       )}
 
@@ -248,11 +213,11 @@ export default function ExcelImport({
         </div>
       )}
 
-      {step === 'match' && (map || presetRows) && (
+      {step === 'match' && map && (
         <div className="space-y-3">
           <p className="text-xs text-gray-600">
             {L(`${matched.filter((r) => r.listingId).length} rows matched to your produce.`, `${matched.filter((r) => r.listingId).length} వరుసలు మీ ఉత్పత్తులతో సరిపోలాయి.`)}
-            {!isTemplate && !presetRows && <button type="button" onClick={() => setStep('columns')} className="ml-2 underline text-green-700">{L('Change columns', 'కాలమ్స్ మార్చండి')}</button>}
+            {!isTemplate && <button type="button" onClick={() => setStep('columns')} className="ml-2 underline text-green-700">{L('Change columns', 'కాలమ్స్ మార్చండి')}</button>}
           </p>
           {unmatched.length > 0 && (
             <div className="space-y-2">
