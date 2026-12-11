@@ -21,7 +21,7 @@ let beforeUpdate: (() => void) | null = null
 function seed() {
   db = {
     farmers: [
-      { id: ME, account_type: 'aggregator', region_slug: 'tpg', sheet_preset: 'godhan' },
+      { id: ME, account_type: 'aggregator', region_slug: 'tpg' },
       { id: OTHER, account_type: 'farmer', region_slug: 'far' },
     ],
     produce_listings: [
@@ -216,15 +216,6 @@ describe('Excel (part 2)', () => {
     moderator = null
     expect((await modExcel.GET(req('GET', undefined, `?farmerId=${ME}`))).status).toBe(401)
     expect((await farmerExcel.GET(req('GET'))).status).toBe(401)
-  })
-})
-
-describe('GoDhan button (part 3)', () => {
-  // USE: only the account marked sheet_preset='godhan' gets the button.
-  it('GET says which account has the GoDhan sheet', async () => {
-    expect((await (await farmerRoute.GET(req('GET'))).json()).sheetPreset).toBe('godhan')
-    seller = OTHER
-    expect((await (await farmerRoute.GET(req('GET'))).json()).sheetPreset).toBe(null)
   })
 })
 

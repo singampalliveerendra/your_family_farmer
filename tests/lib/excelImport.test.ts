@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cellNumber, findTemplate, formatKey, guessColumns, guessHeaderRow, matchRows, readGodhanWorkbook, readRows, templateRows, toChanges, type SheetGrid } from '@/lib/excelImport'
+import { cellNumber, findTemplate, formatKey, guessColumns, guessHeaderRow, matchRows, readRows, templateRows, toChanges, type SheetGrid } from '@/lib/excelImport'
 import type { QuickEditRow } from '@/lib/quickEdit'
 
 // Excel upload (2026-12-10, part 2): reading our download and a seller's own sheet.
@@ -93,50 +93,6 @@ describe('cellNumber', () => {
     expect(cellNumber('+19.00')).toBe(null)
     expect(cellNumber('OK')).toBe(null)
     expect(cellNumber(null)).toBe(null)
-  })
-})
-
-describe('GoDhan workbook (part 3)', () => {
-  // A cut-down copy of the layout: banner rows, then titles, like the real sheet.
-  const workbook = (): SheetGrid[] => [
-    { name: 'Item Master', rows: [['ITEM MASTER'], ['notes'], [], ['Item', 'Category', 'Base Unit', 'Active?', 'Telugu Item Name'],
-      ['Thati Bellam', 'Sweeteners', 'kg', 'Yes', 'తాటి బెల్లం'],
-      ['Old Item', 'Grains', 'kg', 'No', null],
-      ['tomato', 'Veg', 'kg', 'Yes', 'టమాటా']] },
-    { name: 'Selling Price Update', rows: [['GODHAN | SELLING PRICE UPDATE'], [], [], [],
-      ['Item Name', 'Unit', 'Suggested Selling Price (₹)', 'Approved Selling Price (₹) - MANUAL'],
-      ['Thati Bellam', 'kg', 421, 440], ['Old Item', 'kg', 10, 12], ['tomato', 'kg', 30, null]] },
-    { name: 'Stock Summary', rows: [['LIVE STOCK SUMMARY'], [], [],
-      ['Item', 'Category', 'Unit', 'Opening Stock', 'Closing Stock', 'Minimum Stock'],
-      ['Thati Bellam', 'Sweeteners', 'kg', 0, 6.5, 0], ['tomato', 'Veg', 'kg', 0, 12, 0], ['#ERROR!', null, null, null, '#ERROR!', null], ['Old Item', 'Grains', 'kg', 0, 3, 0]] },
-  ]
-
-  // USE: one upload = price from one tab + stock from another, inactive items left out.
-  it('joins Approved Selling Price and Closing Stock by item', () => {
-    const r = readGodhanWorkbook(workbook())
-    if (!r.ok) throw new Error(r.error.en)
-    expect(r.rows.map((x) => [x.name, x.price, x.stock, x.alt])).toEqual([
-      ['Thati Bellam', 440, 6.5, ['తాటి బెల్లం']],
-      ['tomato', null, 12, ['టమాటా']],
-    ])
-  })
-
-  // USE: an app produce named in Telugu still matches through Item Master.
-  it('matches a Telugu-named produce', () => {
-    const r = readGodhanWorkbook(workbook())
-    if (!r.ok) throw new Error(r.error.en)
-    const telugu: QuickEditRow[] = [{ ...produce[1], id: 'p-te', name: 'తాటి బెల్లం' }]
-    expect(matchRows(r.rows, telugu)[0]).toMatchObject({ listingId: 'p-te', how: 'name' })
-  })
-
-  // USE: a renamed tab / column gives a clear message, not a silent empty upload.
-  it('says what is missing', () => {
-    const wb = workbook()
-    wb[2].rows[3][4] = 'Stock Left'
-    const r = readGodhanWorkbook(wb)
-    expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.error.en).toContain('Closing Stock')
-    expect(readGodhanWorkbook(workbook().slice(0, 2)).ok).toBe(false)
   })
 })
 

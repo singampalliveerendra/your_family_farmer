@@ -175,8 +175,6 @@ export type ImportRow = {
   stock: number | null
   /** A cell that has something but is not a number. */
   bad: string[]
-  /** Other names of the same item (GoDhan sheet: the Telugu name). */
-  alt?: string[]
   /** Our download: the values at download time (absent = no hidden columns, an older file). */
   base?: { price?: number | null; wholesale?: number | null; stock?: number | null }
 }
@@ -231,10 +229,8 @@ export function matchRows(rows: readonly ImportRow[], produce: readonly QuickEdi
     const saved = aliases[k]
     if (saved === 'skip') return { ...r, listingId: null, how: 'skipped' }
     if (saved && ids.has(saved)) return { ...r, listingId: saved, how: 'remembered' }
-    for (const n of [r.name, ...(r.alt ?? [])]) {
-      const same = byName.get(normName(n))
-      if (same?.length === 1) return { ...r, listingId: same[0], how: 'name' }
-    }
+    const same = byName.get(normName(r.name))
+    if (same?.length === 1) return { ...r, listingId: same[0], how: 'name' }
     return { ...r, listingId: null, how: 'none' }
   })
 }
@@ -278,102 +274,4 @@ export function toChanges(rows: readonly Matched[], basis: 'unit' | 'pack', opts
     changes.push(c)
   }
   return { changes, duplicates: [...dup] }
-}
-
-// ── GoDhan's inventory workbook (client card part 3, 2026-12-10) ─────
-//
-// One aggregator keeps a Google Sheet ("GODHAN | INVENTORY MANAGEMENT
-// SYSTEM"). Price = "Selling Price Update" → "Approved Selling Price";
-// stock = "Stock Summary" → "Closing Stock"; names from both, Telugu names
-// from "Item Master". Columns are found by their titles (the client keeps
-// tab and column names the same), so moving a column does not break it.
-
-export const GODHAN = {
-  priceSheet: 'Selling Price Update',
-  stockSheet: 'Stock Summary',
-  masterSheet: 'Item Master',
-  priceName: 'Item Name',
-  price: 'Approved Selling Price',
-  stockName: 'Item',
-  stock: 'Closing Stock',
-  teluguName: 'Telugu Item Name',
-  active: 'Active?',
-} as const
-
-/** The header row (top 15) holding all these titles, and each title's column. */
-function findHeader(rows: readonly Cell[][], titles: readonly string[]): { row: number; cols: number[] } | null {
-  // Exact titles first, so a banner like "ITEM MASTER" is never taken for "Item";
-  // then titles that start with the name ("Approved Selling Price (₹) - MANUAL").
-  for (const loose of [false, true]) {
-    for (let r = 0; r < Math.min(rows.length, 15); r++) {
-      const head = rows[r].map((c) => cellText(c).toLowerCase())
-      const cols = titles.map((t) => {
-        const want = t.toLowerCase()
-        const exact = head.findIndex((h) => h === want)
-        return exact >= 0 || !loose ? exact : head.findIndex((h) => h.startsWith(want))
-      })
-      if (cols.every((c) => c >= 0)) return { row: r, cols }
-    }
-  }
-  return null
-}
-
-/** A formula error shown as text (#N/A, #REF!, #ERROR! …), not a name. */
-const isSheetError = (s: string) => /^#[A-Z/0!?]+[!?]?$/i.test(s.trim())
-
-export type GodhanRead = { ok: true; rows: ImportRow[] } | { ok: false; error: { en: string; te: string } }
-
-/** GoDhan's workbook → one row per item with Approved Selling Price + Closing Stock. */
-export function readGodhanWorkbook(sheets: readonly SheetGrid[]): GodhanRead {
-  const sheetOf = (name: string) => sheets.find((s) => normName(s.name) === normName(name))
-  const missing = (what: string) => ({ ok: false as const, error: {
-    en: `This is not the GoDhan sheet: ${what} not found. Keep the tab and column names the same, or use Upload Excel.`,
-    te: `ఇది GoDhan షీట్ కాదు: ${what} కనబడలేదు. ట్యాబ్, కాలమ్ పేర్లు మార్చకండి, లేదా ఎక్సెల్ అప్‌లోడ్ వాడండి.`,
-  } })
-  const ps = sheetOf(GODHAN.priceSheet)
-  const ss = sheetOf(GODHAN.stockSheet)
-  if (!ps) return missing(`the "${GODHAN.priceSheet}" tab`)
-  if (!ss) return missing(`the "${GODHAN.stockSheet}" tab`)
-  const ph = findHeader(ps.rows, [GODHAN.priceName, GODHAN.price])
-  if (!ph) return missing(`"${GODHAN.priceName}" / "${GODHAN.price}" in ${GODHAN.priceSheet}`)
-  const sh = findHeader(ss.rows, [GODHAN.stockName, GODHAN.stock])
-  if (!sh) return missing(`"${GODHAN.stockName}" / "${GODHAN.stock}" in ${GODHAN.stockSheet}`)
-
-  // Telugu names and inactive items from Item Master (optional).
-  const telugu = new Map<string, string>()
-  const inactive = new Set<string>()
-  const ms = sheetOf(GODHAN.masterSheet)
-  const mh = ms ? findHeader(ms.rows, [GODHAN.stockName]) : null
-  if (ms && mh) {
-    const head = ms.rows[mh.row].map((c) => cellText(c).toLowerCase())
-    const te = head.indexOf(GODHAN.teluguName.toLowerCase())
-    const act = head.indexOf(GODHAN.active.toLowerCase())
-    for (const row of ms.rows.slice(mh.row + 1)) {
-      const name = cellText(row[mh.cols[0]] ?? null)
-      if (!name) continue
-      if (te >= 0 && cellText(row[te] ?? null)) telugu.set(normName(name), cellText(row[te] ?? null))
-      if (act >= 0 && cellText(row[act] ?? null).toLowerCase() === 'no') inactive.add(normName(name))
-    }
-  }
-
-  const items = new Map<string, ImportRow>()
-  const take = (sheet: SheetGrid, header: { row: number; cols: number[] }, field: 'price' | 'stock', label: string) => {
-    for (let r = header.row + 1; r < sheet.rows.length; r++) {
-      const row = sheet.rows[r] ?? []
-      const name = cellText(row[header.cols[0]] ?? null)
-      if (!name || isSheetError(name) || inactive.has(normName(name))) continue
-      const k = normName(name)
-      const item = items.get(k) ?? { rowNo: r + 1, name, id: null, price: null, wholesale: null, stock: null, bad: [], alt: telugu.has(k) ? [telugu.get(k) as string] : [] }
-      const c = row[header.cols[1]] ?? null
-      if (c !== null && cellText(c) !== '' && cellText(c) !== '-') {
-        const x = cellNumber(c)
-        if (x === null) item.bad.push(`${label} "${cellText(c)}"`)
-        else item[field] = x
-      }
-      items.set(k, item)
-    }
-  }
-  take(ps, ph, 'price', 'Approved Selling Price')
-  take(ss, sh, 'stock', 'Closing Stock')
-  return { ok: true, rows: [...items.values()].filter((r) => r.price !== null || r.stock !== null || r.bad.length) }
 }

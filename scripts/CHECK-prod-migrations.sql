@@ -283,13 +283,6 @@ SELECT * FROM (
     CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_name='farmers' AND column_name='import_mapping')
       THEN 'PRESENT' ELSE 'MISSING' END
-  UNION ALL
-  -- sheet-preset-migration.sql. Without it the "Upload GoDhan sheet" button
-  -- never shows. After running it, set sheet_preset='godhan' on GoDhan's row.
-  SELECT 43, 'sheet-preset', 'farmers.sheet_preset',
-    CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
-      WHERE table_name='farmers' AND column_name='sheet_preset')
-      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 
