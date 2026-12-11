@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { readXlsx, writeXlsx, XlsxError, XLSX_LIMITS } from '@/lib/xlsx'
-import { TEMPLATE_HELP, TEMPLATE_SHEET, templateRows } from '@/lib/excelImport'
+import { TEMPLATE_HELP, TEMPLATE_HIDDEN_COLS, TEMPLATE_SHEET, templateRows } from '@/lib/excelImport'
 import type { QuickEditRow } from '@/lib/quickEdit'
 import { reqLang, tr } from '@/lib/serverLang'
 
@@ -10,7 +10,7 @@ import { reqLang, tr } from '@/lib/serverLang'
 /** Our download: the seller's produce with price + stock, and a help sheet. */
 export function templateResponse(rows: QuickEditRow[]): NextResponse {
   const file = writeXlsx([
-    { name: TEMPLATE_SHEET, rows: templateRows(rows), widths: [38, 26, 8, 18, 11, 22, 18, 10] },
+    { name: TEMPLATE_SHEET, rows: templateRows(rows), widths: [38, 26, 8, 18, 11, 22, 18, 10], hidden: TEMPLATE_HIDDEN_COLS },
     { name: 'How to use', rows: TEMPLATE_HELP, widths: [110] },
   ])
   const day = new Date().toISOString().slice(0, 10)

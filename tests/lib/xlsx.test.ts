@@ -57,3 +57,13 @@ describe('xlsx', () => {
     expect(crc32(Buffer.from('123456789'))).toBe(0xcbf43926)
   })
 })
+
+// USE: hidden columns are written hidden and still read back (2026-12-11).
+describe('hidden columns', () => {
+  it('writes hidden="1" and keeps the values', () => {
+    const buf = writeXlsx([{ name: 'S', rows: [['a', 'b', 'c'], [1, 2, 3]], widths: [10], hidden: [2] }])
+    const xml = readZip(buf).get('xl/worksheets/sheet1.xml')!.toString('utf8')
+    expect(xml).toContain('<col min="3" max="3" width="10" hidden="1"/>')
+    expect(readXlsx(buf)[0].rows[1]).toEqual([1, 2, 3])
+  })
+})

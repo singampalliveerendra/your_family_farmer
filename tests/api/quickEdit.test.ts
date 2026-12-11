@@ -15,6 +15,8 @@ const H_NEW = '77777777-7777-4777-8777-777777777777'
 
 type Row = Record<string, unknown>
 let db: Record<string, Row[]>
+/** Runs once just before the next update lands: an order (or another editor) in between. */
+let beforeUpdate: (() => void) | null = null
 
 function seed() {
   db = {
@@ -40,6 +42,7 @@ function query(table: string) {
   let set: Row | null = null
   let single = false
   const run = () => {
+    if (op === 'update' && beforeUpdate) { const f = beforeUpdate; beforeUpdate = null; f() }
     const hit = (db[table] ?? []).filter((r) => filters.every((f) => f(r)))
     if (op === 'update') hit.forEach((r) => Object.assign(r, set))
     if (single) return { data: hit[0] ?? null, error: null }
@@ -49,6 +52,7 @@ function query(table: string) {
     select: () => b,
     eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return b },
     neq: (c: string, v: unknown) => { filters.push((r) => r[c] !== v); return b },
+    is: (c: string) => { filters.push((r) => r[c] == null); return b },
     in: (c: string, v: unknown[]) => { filters.push((r) => v.includes(r[c])); return b },
     order: () => b,
     update: (s: Row) => { op = 'update'; set = s; return b },
@@ -80,7 +84,7 @@ const req = (method: string, body?: unknown, qs = '') =>
 const listing = (id: string) => db.produce_listings.find((l) => l.id === id)!
 const harvest = (id: string) => db.harvests.find((h) => h.id === id)!
 
-beforeEach(() => { seed(); seller = ME; moderator = null })
+beforeEach(() => { seed(); seller = ME; moderator = null; beforeUpdate = null })
 
 describe('seller quick edit', () => {
   // USE: the screen lists only my produce, with harvest stock where there is one.
@@ -221,5 +225,88 @@ describe('GoDhan button (part 3)', () => {
     expect((await (await farmerRoute.GET(req('GET'))).json()).sheetPreset).toBe('godhan')
     seller = OTHER
     expect((await (await farmerRoute.GET(req('GET'))).json()).sheetPreset).toBe(null)
+  })
+})
+
+// Audit fixes (2026-12-11): a stale screen / Excel file never overwrites a sale,
+// and stock on older harvests can be cleared.
+describe('quick edit — changes since the page was opened', () => {
+  type R = { id: string; ok: boolean; changed: boolean; error?: { en: string }; warning?: { en: string }; row?: { stock: number; price: number; olderStock: number } }
+  const post = async (changes: unknown[]) => (await (await farmerRoute.POST(req('POST', { changes }))).json()).results as R[]
+
+  // USE: an order sold 2 kg after the seller opened the page → their old stock is refused, the sale stays.
+  it('refuses stock when it moved since the seller saw it', async () => {
+    harvest(H_NEW).stock_qty = 18
+    const [r] = await post([{ id: L_HARVEST, stock: '25', expected: { stock: 20 } }])
+    expect(r).toMatchObject({ ok: false, changed: false })
+    expect(r.error?.en).toContain('changed since you opened')
+    expect(r.row?.stock).toBe(18) // the screen gets the true value
+    expect(harvest(H_NEW).stock_qty).toBe(18)
+  })
+
+  // USE: the order lands between our read and our write → compare-and-set misses, nothing overwritten.
+  it('catches an order landing between load and write (stock)', async () => {
+    beforeUpdate = () => { harvest(H_NEW).stock_qty = 17 }
+    const [r] = await post([{ id: L_HARVEST, stock: '25', expected: { stock: 20 } }])
+    expect(r.ok).toBe(false)
+    expect(r.error?.en).toContain('changed just now')
+    expect(harvest(H_NEW).stock_qty).toBe(17)
+    expect(r.row?.stock).toBe(17)
+  })
+
+  // USE: another person changed the price in between → their price stays.
+  it('catches a price change landing between load and write', async () => {
+    beforeUpdate = () => { listing(L_LOOSE).price_tier_1_price = 42 }
+    const [r] = await post([{ id: L_LOOSE, price: '45', expected: { price: 40 } }])
+    expect(r.ok).toBe(false)
+    expect(listing(L_LOOSE).price_tier_1_price).toBe(42)
+    expect(r.row?.price).toBe(42)
+  })
+
+  // USE: two people typing the same new value is not a conflict.
+  it('same new value as already saved is fine', async () => {
+    listing(L_LOOSE).price_tier_1_price = 45
+    const [r] = await post([{ id: L_LOOSE, price: '45', expected: { price: 40 } }])
+    expect(r).toMatchObject({ ok: true, changed: false })
+  })
+
+  // USE: a seller's own sheet (no expected) is the truth, as before.
+  it('without expected values the sheet still wins', async () => {
+    harvest(H_NEW).stock_qty = 18
+    const [r] = await post([{ id: L_HARVEST, stock: '25' }])
+    expect(r.ok).toBe(true)
+    expect(harvest(H_NEW).stock_qty).toBe(25)
+  })
+
+  // USE: the screen shows stock left on older harvests.
+  it('GET reports stock on older harvests', async () => {
+    const rows = (await (await farmerRoute.GET(req('GET'))).json()).rows as Array<{ id: string; stock: number; olderStock: number; olderCount: number }>
+    expect(rows.find((x) => x.id === L_HARVEST)).toMatchObject({ stock: 20, olderStock: 3, olderCount: 1 })
+    expect(rows.find((x) => x.id === L_LOOSE)).toMatchObject({ olderStock: 0, olderCount: 0 })
+  })
+
+  // USE: "Set older harvests to 0" → the new stock is all buyers can buy.
+  it('clearOlder sets older harvests to 0', async () => {
+    const [r] = await post([{ id: L_HARVEST, stock: '15', clearOlder: true }])
+    expect(r).toMatchObject({ ok: true, changed: true })
+    expect(harvest(H_NEW).stock_qty).toBe(15)
+    expect(harvest(H_OLD).stock_qty).toBe(0)
+    expect(r.row?.olderStock).toBe(0)
+  })
+
+  // USE: the preview never clears anything.
+  it('dry run with clearOlder writes nothing', async () => {
+    const r = await farmerRoute.POST(req('POST', { dryRun: true, changes: [{ id: L_HARVEST, stock: '15', clearOlder: true }] }))
+    expect(((await r.json()).results as R[])[0].row?.olderStock).toBe(0)
+    expect(harvest(H_OLD).stock_qty).toBe(3)
+    expect(harvest(H_NEW).stock_qty).toBe(20)
+  })
+
+  // USE: more than 500 rows says so, not "Nothing to save".
+  it('too many rows gets a clear message', async () => {
+    const changes = Array.from({ length: 501 }, () => ({ id: L_LOOSE, price: '41' }))
+    const r = await farmerRoute.POST(req('POST', { changes }))
+    expect(r.status).toBe(400)
+    expect((await r.json()).error).toMatch(/Too many rows|చాలా వరుసలు/)
   })
 })

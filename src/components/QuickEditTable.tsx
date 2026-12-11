@@ -14,7 +14,7 @@ import { isBigPriceChange, isBlank, type QuickEditRow } from '@/lib/quickEdit'
 
 type Draft = { price: string; wholesalePrice: string; stock: string }
 type Msg = { en: string; te: string }
-type Result = { id: string; name: string; ok: boolean; changed: boolean; error?: Msg; row?: QuickEditRow }
+type Result = { id: string; name: string; ok: boolean; changed: boolean; error?: Msg; warning?: Msg; row?: QuickEditRow }
 
 const str = (n: number | null) => (n == null ? '' : formatQty(n))
 const draftOf = (r: QuickEditRow): Draft => ({ price: str(r.price), wholesalePrice: str(r.wholesalePrice), stock: str(r.stock) })
@@ -80,9 +80,13 @@ export default function QuickEditTable({
 
   useEffect(() => { void load() }, [load])
 
+  // "Set older harvests to 0" ticks, per produce.
+  const [clearOlder, setClearOlder] = useState<Record<string, boolean>>({})
   const changes = useMemo(
-    () => rows.map((r) => ({ row: r, fields: changedFields(r, drafts[r.id]) })).filter((c) => Object.keys(c.fields).length > 0),
-    [rows, drafts],
+    () => rows
+      .map((r) => ({ row: r, fields: changedFields(r, drafts[r.id]), clear: !!clearOlder[r.id] && r.olderStock > 0 }))
+      .filter((c) => Object.keys(c.fields).length > 0 || c.clear),
+    [rows, drafts, clearOlder],
   )
 
   const visible = useMemo(() => {
@@ -111,7 +115,16 @@ export default function QuickEditTable({
       const res = await fetcher(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ changes: changes.map(({ row, fields }) => ({ id: row.id, ...fields })) }),
+        // `expected` = what this screen showed, so a sale (or another editor)
+        // since the page loaded is reported instead of overwritten.
+        body: JSON.stringify({
+          changes: changes.map(({ row, fields, clear }) => ({
+            id: row.id,
+            ...fields,
+            expected: Object.fromEntries(Object.keys(fields).map((k) => [k, row[k as keyof Draft]])),
+            ...(clear ? { clearOlder: true } : {}),
+          })),
+        }),
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) { setNotice(json?.error || L('Could not save. Please try again.', 'సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.')); return }
@@ -119,7 +132,15 @@ export default function QuickEditTable({
       const updated = new Map(results.filter((r) => r.row).map((r) => [r.id, r.row as QuickEditRow]))
       setRows((rs) => rs.map((r) => updated.get(r.id) ?? r))
       const failed = results.filter((r) => !r.ok)
-      setErrors(Object.fromEntries(failed.map((r) => [r.id, r.error ? L(r.error.en, r.error.te) : L('Not saved.', 'సేవ్ కాలేదు.')])))
+      setErrors(Object.fromEntries([
+        ...results.filter((r) => r.ok && r.warning).map((r) => [r.id, L((r.warning as Msg).en, (r.warning as Msg).te)]),
+        ...failed.map((r) => [r.id, r.error ? L(r.error.en, r.error.te) : L('Not saved.', 'సేవ్ కాలేదు.')]),
+      ]))
+      setClearOlder((c) => {
+        const n = { ...c }
+        for (const r of results) if (r.ok) delete n[r.id]
+        return n
+      })
       // Saved rows show their new values; failed rows keep what was typed.
       setDrafts((d) => {
         const n = { ...d }
@@ -200,6 +221,24 @@ export default function QuickEditTable({
                   <input inputMode="decimal" value={d.stock} onChange={(e) => setField(r.id, 'stock', e.target.value)} className={cls('stock')} />
                 </label>
               </div>
+              {r.olderStock > 0 && (
+                <div className="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
+                  <p>
+                    {L(
+                      `+${formatQty(r.olderStock)} ${r.unit} more in ${r.olderCount} older harvest${r.olderCount > 1 ? 's' : ''}. Buyers can buy this too.`,
+                      `పాత ${r.olderCount} కోత(ల)లో ఇంకా ${formatQty(r.olderStock)} ${r.unit} ఉంది. కొనుగోలుదారులు దీన్ని కూడా కొనగలరు.`,
+                    )}
+                  </p>
+                  <label className="flex items-center gap-1.5 mt-1 font-bold">
+                    <input
+                      type="checkbox"
+                      checked={!!clearOlder[r.id]}
+                      onChange={(e) => { setClearOlder((c) => ({ ...c, [r.id]: e.target.checked })); setNotice('') }}
+                    />
+                    {L('Set older harvests to 0 (stock above is all I have)', 'పాత కోతలను 0 చేయి (పైన స్టాక్ మాత్రమే నా దగ్గర ఉంది)')}
+                  </label>
+                </div>
+              )}
               {err && <p className="text-xs text-red-600 mt-2">{err}</p>}
             </li>
           )
