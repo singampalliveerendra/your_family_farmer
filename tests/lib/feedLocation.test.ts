@@ -40,8 +40,26 @@ describe('feed location filter', () => {
     expect(keep(pickupOnly, TADEPALLIGUDEM_BUYER, 'far')).toBe(false)
   })
 
-  it('All hides nothing, even produce that cannot reach the buyer', () => {
-    expect(keep(pickupOnly, TADEPALLIGUDEM_BUYER, 'all')).toBe(true)
+  it('All (Both) = Local + Far Away: hides produce that cannot reach the buyer', () => {
+    // Far, local-only produce: the Vizag case — not shown under Both.
+    expect(keep(pickupOnly, TADEPALLIGUDEM_BUYER, 'all')).toBe(false)
+    // Far but sent by cargo: shown.
+    expect(keep(cargo, TADEPALLIGUDEM_BUYER, 'all')).toBe(true)
+    // Nearby: shown, cargo or not.
+    expect(keep(pickupOnly, BHIMAVARAM_BUYER, 'all')).toBe(true)
+    expect(keep(cargo, BHIMAVARAM_BUYER, 'all')).toBe(true)
+  })
+
+  it('a Vizag buyer sees only cargo produce from Tadepalligudem under Both', () => {
+    const vizag = { lat: 17.6868, lng: 83.2185, state: 'AP' as const }
+    expect(keep(pickupOnly, vizag, 'all')).toBe(false)
+    expect(keep(wideLocal, vizag, 'all')).toBe(false)
+    expect(keep(cargo, vizag, 'all')).toBe(true)
+  })
+
+  it('All keeps produce whose farm point is unknown (cannot tell, so do not hide)', () => {
+    const reach = reachFor(pickupOnly, null, TADEPALLIGUDEM_BUYER)
+    expect(passesLocationFilter(reach, 'all')).toBe(true)
   })
 
   it('no buyer location: nothing is hidden under any filter', () => {

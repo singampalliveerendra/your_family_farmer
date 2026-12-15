@@ -9,7 +9,10 @@ import type { Reachability } from '@/lib/retailReach'
  *           the produce, 25 km when not set): pick up or get it delivered nearby
  *   far   — beyond that radius, but the farmer still sends it (cargo anywhere
  *           in India, or the older AP / TG transport)
- *   all   — no location filter, nothing hidden
+ *   all   — Local + Far Away together: everything that can reach the buyer.
+ *           Since 2026-12-15 it hides produce that cannot reach them (a
+ *           Vizag buyer no longer sees Tadepalligudem pickup-only harvest).
+ *           A farm with no known point stays — we can't tell, so don't hide.
  *
  * Without a buyer location neither Local nor Far Away can be decided, so the
  * feed shows everything (reach kind 'unknown') and the page asks for a location.
@@ -26,8 +29,9 @@ export const FEED_LOCATION_LABELS: Record<FeedLocationFilter, { en: string; te: 
 }
 
 /** Does a card with this reach stay in the feed under this filter? */
-export function passesLocationFilter(reach: Pick<Reachability, 'kind'>, filter: FeedLocationFilter): boolean {
-  if (filter === 'all' || reach.kind === 'unknown') return true
+export function passesLocationFilter(reach: Pick<Reachability, 'kind' | 'distKm'>, filter: FeedLocationFilter): boolean {
+  if (reach.kind === 'unknown') return true
+  if (filter === 'all') return reach.kind !== 'out_of_range' || reach.distKm === null
   if (filter === 'local') return reach.kind === 'local'
   return reach.kind === 'transport'
 }
