@@ -20,6 +20,9 @@ import { useLang } from '@/lib/LanguageContext'
 import { compressImage } from '@/lib/compressImage'
 import { photosFromSaved, resolvePhotoUrls, type PhotoItem } from '@/lib/photoList'
 import PhotoPicker from '@/components/PhotoPicker'
+import { ExtraCard, ProducePicker, ReviewRow, WizardNav, WizardProgress } from '@/components/ProduceWizard'
+import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardSteps, PHOTO_REQUIRED, type WizardStep } from '@/lib/produceWizard'
+import type { CatalogItem } from '@/lib/produceCatalog'
 import SellHowFields, { perUnitPriceRow, type RetailSellForm } from '@/components/SellHowFields'
 import { PACKS_NOT_READY, isPackColumnMissing, legacyColumnsForPack, resolveRetailPack, retailPackFormFromRow, unitAllowsRetailPacks, type PackTierForm } from '@/lib/packPricing'
 import LocationSearch from '@/components/LocationSearch'
@@ -54,7 +57,7 @@ import type { DeliverySettings } from '@/lib/deliverySettings'
 import { COURIER_NOT_READY, courierFormFromRow, isCourierColumnMissing, resolveCourier, type CourierForm } from '@/lib/courierOptions'
 import { clearDraft, draftHasContent, draftKey, draftPhotos, readDraft, writeDraft } from '@/lib/formDraft'
 import {
-  wholesaleFormFromRow, resolveWholesaleForm, needsRetailPrice, offersRetail, bothPricesError,
+  wholesaleFormFromRow, resolveWholesaleForm, needsRetailPrice, offersRetail, bothPricesError, SALE_MODE_LABELS,
   isWholesaleColumnMissing, missingColumnAction, withoutWholesale, wholesaleColumnsToSend, WHOLESALE_NOT_READY,
   type WholesaleForm, type SaleMode,
 } from '@/lib/wholesale'
@@ -2306,7 +2309,26 @@ function Field({
 }
 
 /* ─── Produce listing form ──────────────────────────────────── */
-function ProduceListingForm({
+/* The Add/Edit produce form. A wrapper only for "Copy from my produce":
+ * copying re-opens the screens pre-filled from that produce (a fresh mount,
+ * so every initial value comes from the copy). */
+function ProduceListingForm(props: Omit<Parameters<typeof ProduceListingFormInner>[0], 'templateData' | 'onCopy'>) {
+  const [template, setTemplate] = useState<ListingRow | null>(null)
+  return (
+    <ProduceListingFormInner
+      key={template?.id ?? 'new'}
+      {...props}
+      templateData={template}
+      onCopy={props.editData ? undefined : (row) => {
+        // Whatever was typed before the copy is replaced, so its draft goes too.
+        clearDraft(draftKey('produce', props.farmerId, null))
+        setTemplate(row)
+      }}
+    />
+  )
+}
+
+function ProduceListingFormInner({
   farmerId,
   farmerSlug = '',
   farmerRegion = '',
@@ -2321,6 +2343,8 @@ function ProduceListingForm({
   onPublished,
   pinnedHeader = false,
   initialSaleMode = null,
+  templateData = null,
+  onCopy,
 }: {
   /** A NEW form starts on this way of selling ('wholesale' from Sell bulk). Ignored when editing. */
   initialSaleMode?: SaleMode | null
@@ -2339,14 +2363,21 @@ function ProduceListingForm({
   // the dashboard the form scrolls with the page, whose sticky GlobalNav owns
   // top-0 and would swallow it.
   pinnedHeader?: boolean
+  /** A NEW form pre-filled from one of the farmer's produce ("Copy from my produce"). */
+  templateData?: ListingRow | null
+  /** New forms only: the farmer picked a produce to copy. */
+  onCopy?: (row: ListingRow) => void
 }) {
   const { tx, L } = useLang()
   // Phone Back closes this sheet, not the dashboard (2026-11-05).
   useBackToClose(true, () => close())
   const isEdit = !!editData
-  const [name, setName] = useState(editData?.name ?? '')
-  const [variety, setVariety] = useState(editData?.variety ?? '')
-  const [emoji, setEmoji] = useState(editData?.emoji ?? '🌿')
+  // Initial values: the produce being edited, else the one being copied.
+  // Stock and dates are never copied — they belong to the old harvest.
+  const seed = editData ?? templateData ?? null
+  const [name, setName] = useState(seed?.name ?? '')
+  const [variety, setVariety] = useState(seed?.variety ?? '')
+  const [emoji, setEmoji] = useState(seed?.emoji ?? '🌿')
   const [qty, setQty] = useState(editData?.stock_qty != null ? String(editData.stock_qty) : '')
   // Availability is a date range (From → To) plus a harvesting cadence. Guard
   // against full timestamps so the <input type="date"> always receives
@@ -2359,9 +2390,9 @@ function ProduceListingForm({
   // answers (src/lib/harvestSchedule.ts).
   const [availFrom, setAvailFrom] = useState(editData?.availability_from ? editData.availability_from.slice(0, 10) : '')
   const [availTo, setAvailTo] = useState(editData?.availability_to ? editData.availability_to.slice(0, 10) : '')
-  const [harvestFreq, setHarvestFreq] = useState(editData?.harvest_frequency ?? '')
+  const [harvestFreq, setHarvestFreq] = useState(seed?.harvest_frequency ?? '')
   const [harvestFreqCount, setHarvestFreqCount] = useState(
-    editData?.harvest_frequency_count != null ? String(editData.harvest_frequency_count) : '',
+    seed?.harvest_frequency_count != null ? String(seed.harvest_frequency_count) : '',
   )
 
   // What the buyer would be told if this produce ran out today. Shown under the
@@ -2390,35 +2421,35 @@ function ProduceListingForm({
   // Shelf life (days) — how long this produce stays fresh. A produce-level
   // property (the harvest just records when + how much).
   const [shelfLifeDays, setShelfLifeDays] = useState(
-    editData?.shelf_life_days != null ? String(editData.shelf_life_days) : '',
+    seed?.shelf_life_days != null ? String(seed.shelf_life_days) : '',
   )
-  const [farmingMethod, setFarmingMethod] = useState(editData?.method ?? defaultMethod ?? 'natural')
-  const [price1, setPrice1] = useState(editData?.price_tier_1_price != null ? String(editData.price_tier_1_price) : '')
-  const [price1Qty, setPrice1Qty] = useState(editData?.price_tier_1_qty != null ? String(editData.price_tier_1_qty) : '5')
-  const [price2, setPrice2] = useState(editData?.price_tier_2_price != null ? String(editData.price_tier_2_price) : '')
-  const [price2Qty, setPrice2Qty] = useState(editData?.price_tier_2_qty != null ? String(editData.price_tier_2_qty) : '20')
-  const [price3, setPrice3] = useState(editData?.price_tier_3_price != null ? String(editData.price_tier_3_price) : '')
-  const [description, setDescription] = useState(editData?.description ?? '')
-  const [brix, setBrix] = useState(editData?.brix != null ? String(editData.brix) : '')
-  const [soc, setSoc] = useState(editData?.soil_organic_carbon != null ? String(editData.soil_organic_carbon) : '')
+  const [farmingMethod, setFarmingMethod] = useState(seed?.method ?? defaultMethod ?? 'natural')
+  const [price1, setPrice1] = useState(seed?.price_tier_1_price != null ? String(seed.price_tier_1_price) : '')
+  const [price1Qty, setPrice1Qty] = useState(seed?.price_tier_1_qty != null ? String(seed.price_tier_1_qty) : '5')
+  const [price2, setPrice2] = useState(seed?.price_tier_2_price != null ? String(seed.price_tier_2_price) : '')
+  const [price2Qty, setPrice2Qty] = useState(seed?.price_tier_2_qty != null ? String(seed.price_tier_2_qty) : '20')
+  const [price3, setPrice3] = useState(seed?.price_tier_3_price != null ? String(seed.price_tier_3_price) : '')
+  const [description, setDescription] = useState(seed?.description ?? '')
+  const [brix, setBrix] = useState(seed?.brix != null ? String(seed.brix) : '')
+  const [soc, setSoc] = useState(seed?.soil_organic_carbon != null ? String(seed.soil_organic_carbon) : '')
   // Soil pH defaults from the farm profile but can be overridden per produce.
   const [soilPh, setSoilPh] = useState(
-    editData?.soil_ph != null ? String(editData.soil_ph) : (farmerSoilPh != null ? String(farmerSoilPh) : ''),
+    seed?.soil_ph != null ? String(seed.soil_ph) : (farmerSoilPh != null ? String(farmerSoilPh) : ''),
   )
   // Chemicals / pesticide info reuses the existing pesticide_result column.
-  const [pesticide, setPesticide] = useState(editData?.pesticide_result ?? '')
-  const [howWeGrow, setHowWeGrow] = useState(editData?.how_we_grow ?? '')
-  const [videoUrl, setVideoUrl] = useState(editData?.video_url ?? '')
+  const [pesticide, setPesticide] = useState(seed?.pesticide_result ?? '')
+  const [howWeGrow, setHowWeGrow] = useState(seed?.how_we_grow ?? '')
+  const [videoUrl, setVideoUrl] = useState(seed?.video_url ?? '')
   // #9 — explicit produce category (drives the consumer category filter).
-  const [category, setCategory] = useState(editData?.category ?? '')
-  const [unit, setUnit] = useState(editData?.unit ?? 'kg')
+  const [category, setCategory] = useState(seed?.category ?? '')
+  const [unit, setUnit] = useState(seed?.unit ?? 'kg')
   // Smallest quantity a buyer may order. Stored on the listing, so every
   // harvest under it inherits the same step. '1' is the existing behaviour.
   const [saleStep, setSaleStep] = useState(
-    editData?.sale_step != null ? String(editData.sale_step) : '1',
+    seed?.sale_step != null ? String(seed.sale_step) : '1',
   )
   // Retail packs (client card 2026-11-10): kg/gram only, '' = sold loose.
-  const [initialPack] = useState(() => retailPackFormFromRow(editData as Record<string, unknown> | null | undefined))
+  const [initialPack] = useState(() => retailPackFormFromRow(seed as Record<string, unknown> | null | undefined))
   const [retailPackSize, setRetailPackSize] = useState(initialPack.packSize)
   const [retailPackPrice, setRetailPackPrice] = useState(initialPack.packPrice)
   const [retailPackTiers, setRetailPackTiers] = useState<PackTierForm[]>(initialPack.tiers)
@@ -2427,32 +2458,32 @@ function ProduceListingForm({
   // Aggregators: which of their farmers grows this produce. Asked here, once,
   // instead of on every harvest (client request 2026-08-14). Renders nothing
   // for a plain farmer.
-  const [sourceFarmerId, setSourceFarmerId] = useState(editData?.source_farmer_id ?? '')
+  const [sourceFarmerId, setSourceFarmerId] = useState(seed?.source_farmer_id ?? '')
   const { isAggregator, sourceFarmers, noSourceFarmers } = useSourceFarmers(farmerId)
   // #11 — delivery method for this listing: pickup only, farmer courier, or both.
   // Courier collects a flat charge within a radius (km) the farmer sets.
   // New produce starts with nothing picked — the farmer has to choose (see
   // parseDeliveryMode). Editing keeps what was saved.
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode | null>(
-    editData ? (parseDeliveryMode(editData.delivery_mode) ?? 'pickup') : null,
+    seed ? (parseDeliveryMode(seed.delivery_mode) ?? 'pickup') : null,
   )
   // Courier: Local (radius, who pays, charge) or Cargo (ToPay services, who
   // pays) — the Delivery step (client card 2026-11-10, src/lib/courierOptions.ts).
-  const [courier, setCourier] = useState<CourierForm>(() => courierFormFromRow(editData as Record<string, unknown> | null | undefined))
+  const [courier, setCourier] = useState<CourierForm>(() => courierFormFromRow(seed as Record<string, unknown> | null | undefined))
   // The profile's delivery settings (2026-11-27), once loaded by the summary
   // in the Delivery step: undefined = not loaded yet (the server checks).
   const [deliverySettings, setDeliverySettings] = useState<DeliverySettings | null | undefined>(undefined)
   // Local only / Transportable across AP & TG (2026-11-05).
   // Retail / Wholesale / Both, and the wholesale details (src/lib/wholesale.ts).
   const [wholesale, setWholesale] = useState<WholesaleForm>(() => {
-    const f = wholesaleFormFromRow(editData as Record<string, unknown> | null | undefined)
+    const f = wholesaleFormFromRow(seed as Record<string, unknown> | null | undefined)
     return !editData && initialSaleMode ? { ...f, saleMode: initialSaleMode } : f
   })
   // Whether this server has the wholesale columns. A listing loaded with
   // select('*') carries sale_mode once the migration has run.
   const rowHasWholesale = !!editData && 'sale_mode' in editData
   // One ordered list: item 0 is the cover (image_url), the rest are extras.
-  const [photos, setPhotos] = useState<PhotoItem[]>(() => photosFromSaved(editData?.image_url, editData?.image_urls))
+  const [photos, setPhotos] = useState<PhotoItem[]>(() => photosFromSaved(seed?.image_url, seed?.image_urls))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   // Set when the save went through but the sale step could not be stored,
@@ -2581,7 +2612,80 @@ function ProduceListingForm({
   const retailPacked = offersRetail(wholesale.saleMode) && unitAllowsRetailPacks(unit) && retailPackSize !== ''
   const bothPriceErr = bothPricesError(perUnitPriceRow(wholesale, retailSell, unit))
 
+  // ── The screens (src/lib/produceWizard.ts, farmers' complaint 2026-12-15):
+  // one question per screen, must-fill first, the optional details together,
+  // then Check & Publish. A new produce starts at the picture grid; an edit
+  // opens on Check, where every row jumps to its screen.
+  const steps = wizardSteps({ isAggregator })
+  const [step, setStep] = useState<WizardStep>(firstWizardStep(isEdit))
+  const formTop = useRef<HTMLDivElement>(null)
+  const [previewQty, setPreviewQty] = useState<number | null>(null)
+  // The same rules as Publish (and the server), asked screen by screen.
+  const stepError = (s: WizardStep): string | null => {
+    switch (s) {
+      case 'what':
+        return name.trim() ? null : tx.produceNameRequired
+      case 'grower':
+        return isAggregator && !sourceFarmerId ? L('Choose the farmer who grows this produce.', 'ఈ ఉత్పత్తిని పండించే రైతును ఎంచుకోండి.') : null
+      case 'photo':
+        return photos.length > 0 ? null : L(PHOTO_REQUIRED.en, PHOTO_REQUIRED.te)
+      case 'price': {
+        const n = Number(price1)
+        if (needsRetailPrice(wholesale.saleMode) && !retailPacked && (!price1 || !Number.isFinite(n) || n <= 0)) return tx.priceRequired
+        const pack = resolveRetailPack({ unit, packSize: retailPacked ? retailPackSize : '', packPrice: retailPackPrice, tiers: retailPackTiers })
+        if (!pack.ok) return L(pack.error.en, pack.error.te)
+        const ws = resolveWholesaleForm(wholesale, unit)
+        if (!ws.ok) return L(ws.error.en, ws.error.te)
+        return bothPriceErr ? L(bothPriceErr.en, bothPriceErr.te) : null
+      }
+      case 'stock': {
+        const d = parseInt(shelfLifeDays, 10)
+        return shelfLifeDays && Number.isFinite(d) && d > 0 ? null : L('How many days does it stay fresh? Please fill it.', 'ఎన్ని రోజులు తాజాగా ఉంటుంది? దయచేసి నింపండి.')
+      }
+      case 'delivery': {
+        if (!deliveryMode) return L('Choose a delivery method: Pickup only, I will courier, or Both.', 'డెలివరీ విధానం ఎంచుకోండి: పికప్ మాత్రమే, నేను డెలివరీ చేస్తా, లేదా రెండూ.')
+        const c = resolveCourier({ deliveryMode, ...courier, settings: deliverySettings })
+        return c.ok ? null : L(c.error.en, c.error.te)
+      }
+      default:
+        return null
+    }
+  }
+  const goTo = (s: WizardStep) => {
+    setError('')
+    setStep(s)
+    // Each screen starts at its question, not wherever the last one was scrolled to.
+    requestAnimationFrame(() => formTop.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
+  const goNext = () => {
+    const e = stepError(step)
+    if (e) { setError(e); return }
+    goTo(nextWizardStep(steps, step))
+  }
+  const goBack = prevWizardStep(steps, step)
+  // A picture-grid tap fills the name and the sensible defaults; all editable.
+  const pickProduce = (c: CatalogItem) => {
+    setName(c.name)
+    setEmoji(c.emoji)
+    setCategory(c.category)
+    setUnit(c.unit)
+    setShelfLifeDays(String(c.shelfLifeDays))
+    setError('')
+  }
+  // "Copy from my produce" — a farmer who sells tomatoes every week starts from
+  // last week's tomatoes. New forms only; the list loads once.
+  const [copyRows, setCopyRows] = useState<ListingRow[]>([])
+  useEffect(() => {
+    if (isEdit || !onCopy || templateData) return
+    let off = false
+    supabase.from('produce_listings').select('*').eq('farmer_id', farmerId).order('created_at', { ascending: false }).limit(12)
+      .then(({ data }) => { if (!off) setCopyRows((data ?? []) as ListingRow[]) })
+    return () => { off = true }
+  }, [isEdit, onCopy, templateData, farmerId])
+
   const handlePublish = async () => {
+    const failing = firstFailingStep(steps, stepError)
+    if (failing) { setStep(failing.step); setError(failing.error); return }
     if (!name.trim()) { setError(tx.produceNameRequired); return }
     // A retail price is needed unless the produce is sold wholesale only.
     const price1Num = Number(price1)
@@ -2908,88 +3012,178 @@ function ProduceListingForm({
         </button>
       </div>
 
-      <div className="p-4 space-y-5">
-        {/* The form in 4 steps (client, 2026-11-05; regrouped 2026-11-10): what
-            you are selling — with shelf life, availability, photos and the
-            Story and Quality details subsections — → how do you want to sell
-            (retail/wholesale, unit, packs, prices) → how much & when →
-            delivery. */}
-        <FormStep n={1} title={L('What are you selling?', 'మీరు ఏమి అమ్ముతున్నారు?')}>
-        {/* Emoji picker */}
-        <div>
-          <p className="text-xs font-semibold text-gray-600 mb-2">{tx.pickIcon}</p>
-          <div className="flex flex-wrap gap-2">
-            {EMOJI_OPTIONS.map((e) => (
-              <button
-                key={e}
-                onClick={() => setEmoji(e)}
-                className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center transition-all ${
-                  emoji === e ? 'bg-green-100 ring-2 ring-green-500' : 'bg-gray-50'
-                }`}
-              >
-                {e}
-              </button>
-            ))}
+      <div ref={formTop} className="scroll-mt-20 p-4 space-y-5">
+        <WizardProgress steps={steps} at={step} L={L} />
+
+        {/* ── What are you selling? A picture grid fills name, icon, category,
+            unit and freshness in one tap; or the farmer types the name. */}
+        {step === 'what' && (
+          <div className="space-y-5">
+            {!isEdit && templateData && (
+              <p className="rounded-xl bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
+                📋 {L(`Copied from your "${templateData.name}". Check each screen and change what is different.`, `మీ "${templateData.name}" నుండి కాపీ చేశాం. ప్రతి స్క్రీన్ చూసి మారినవి మార్చండి.`)}
+              </p>
+            )}
+            {!isEdit && !templateData && onCopy && copyRows.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-bold text-gray-800">📋 {L('Sell again? Copy from your produce', 'మళ్లీ అమ్ముతున్నారా? మీ ఉత్పత్తి నుండి కాపీ చేయండి')}</p>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {copyRows.map((r) => (
+                    <button key={r.id} type="button" onClick={() => onCopy(r)} className="flex flex-shrink-0 items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-3 py-2 text-xs font-bold text-green-800 active:bg-green-100">
+                      <span>{r.emoji ?? '🌿'}</span>{r.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <ProducePicker selected={name} onPick={pickProduce} L={L} />
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-gray-800">{L('Or type the name', 'లేదా పేరు టైప్ చేయండి')}</label>
+              <input
+                type="text"
+                placeholder={tx.produceNamePlaceholder}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
+              />
+            </div>
           </div>
-          <p className="text-[11px] text-gray-500 mt-1.5">
-            {L('📦 = Other — pick this for any harvest without its own icon', '📦 = ఇతర — ప్రత్యేక ఐకాన్ లేని ఏ కోతకైనా దీన్ని ఎంచుకోండి')}
-          </p>
-        </div>
+        )}
 
-        {/* Name + variety */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            {tx.produceDetails}
-          </label>
-          <input
-            type="text"
-            placeholder={tx.produceNamePlaceholder}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder={tx.varietyPlaceholder}
-            value={variety}
-            onChange={(e) => setVariety(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-          />
-        </div>
-
-        {/* Who grew it — aggregators only, and the field they must not get
-            wrong, so it sits with the produce's identity rather than further
-            down with the logistics. */}
-        {isAggregator && (
-          <SourceFarmerPicker
+        {/* ── Who grew it — aggregators only. */}
+        {step === 'grower' && (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">{L('Buyers trust an aggregator when they see who grew what they buy.', 'ఏ రైతు పండించారో చూసినప్పుడు కొనుగోలుదారులు నమ్ముతారు.')}</p>
+            <SourceFarmerPicker
             sourceFarmers={sourceFarmers}
             noSourceFarmers={noSourceFarmers}
             value={sourceFarmerId}
             onChange={setSourceFarmerId}
             manageHref="/aggregator/farmers"
           />
+          </div>
         )}
 
-        {/* Category (#9) — drives the consumer Vegetables/Fruits/Grains/Leafy filter */}
+        {/* ── Photo (required, decision 2026-12-16). */}
+        {step === 'photo' && (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">{L('Buyers trust real photos from your farm. Take one now, or pick from the gallery.', 'మీ పొలం నిజమైన ఫోటోలను కొనుగోలుదారులు నమ్ముతారు. ఇప్పుడే తీయండి లేదా గ్యాలరీ నుండి ఎంచుకోండి.')}</p>
+            <PhotoPicker
+              photos={photos}
+              onChange={setPhotos}
+              onError={setError}
+              upload={(f) => uploadFarmImage(f, 'produce').then((r) => r.url)}
+            />
+          </div>
+        )}
+
+        {/* ── How do you want to sell: retail/wholesale, unit, packs, prices. */}
+        {step === 'price' && (
+          <div className="space-y-5">
+        <SellHowFields
+          wholesale={wholesale}
+          onWholesale={setWholesale}
+          unit={unit}
+          onUnit={setUnit}
+          unitOptions={UNIT_OPTIONS(L)}
+          retail={retailSell}
+          onRetail={onRetailSell}
+          L={L}
+          priceError={bothPriceErr ? L(bothPriceErr.en, bothPriceErr.te) : null}
+          retailHint={
+            priceHint && (priceHint.min_price != null || priceHint.max_price != null) && (
+          <p className="text-[11px] text-green-700 bg-green-50 rounded-lg px-3 py-1.5">
+            💡 Suggested for {name.trim()}:{' '}
+            {priceHint.min_price != null && priceHint.max_price != null
+              ? `₹${priceHint.min_price}–₹${priceHint.max_price}`
+              : priceHint.min_price != null
+                ? `₹${priceHint.min_price}+`
+                : `up to ₹${priceHint.max_price}`}
+            /{priceHint.unit}
+          </p>
+            )
+          }
+        />
+          </div>
+        )}
+
+        {/* ── How much, and how long it stays fresh. */}
+        {step === 'stock' && (
+          <div className="space-y-5">
+        {/* Quantity. The label used to read "Availability", which is what the
+            availability block below actually answers — this box is stock. */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            {L('Category', 'వర్గం')}
+            {L('Quantity', 'పరిమాణం')}
           </label>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-green-500 focus:outline-none"
-          >
-            <option value="">{L('Select a category…', 'వర్గాన్ని ఎంచుకోండి…')}</option>
-            <option value="vegetables">{L('Vegetables', 'కూరగాయలు')}</option>
-            <option value="fruits">{L('Fruits', 'పళ్ళు')}</option>
-            <option value="grains">{L('Grains & Pulses', 'ధాన్యాలు')}</option>
-            <option value="leafy">{L('Leafy Greens', 'ఆకు కూరలు')}</option>
-            <option value="spices">{L('Spices', 'మసాలాలు')}</option>
-            <option value="other">{L('Other', 'ఇతర')}</option>
-          </select>
+          <input
+            type="number"
+            placeholder={`Quantity (${unit})`}
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
+          />
         </div>
 
+        {/* Shelf life (required) for this listing. Harvest date & time is set
+            per-pick in the harvests model (HarvestManager below), not here. */}
+        <div className="space-y-2">
+          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+            {L('How many days does it stay fresh?', 'ఎన్ని రోజులు తాజాగా ఉంటుంది?')} <span className="text-red-500">*</span>
+          </label>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            required
+            placeholder={L('e.g. 5', 'ఉదా. 5')}
+            value={shelfLifeDays}
+            onChange={(e) => setShelfLifeDays(e.target.value)}
+            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
+          />
+        </div>
+
+        {/* Harvest timings — log/edit individual harvests (each a sellable pick
+            with its own date, shelf life and qty). Only when editing an existing
+            produce, since a harvest needs a saved produce to attach to. */}
+        {isEdit && editData && (
+          <HarvestManager
+            listingId={editData.id}
+            farmerId={farmerId}
+            unit={unit}
+            produceShelfLife={shelfLifeDays ? parseInt(shelfLifeDays, 10) : null}
+            sourceFarmerId={editData.source_farmer_id ?? null}
+          />
+        )}
+          </div>
+        )}
+
+        {/* ── Delivery. */}
+        {step === 'delivery' && (
+          <div className="space-y-5">
+        {/* Delivery (client card 2026-11-10): method → pickup points (the
+            profile's, edited here) and/or courier: Local or Cargo, who pays. */}
+        <DeliveryFields
+          mode={deliveryMode}
+          onMode={setDeliveryMode}
+          courier={courier}
+          onCourier={setCourier}
+          L={L}
+          pickup={<PickupPointsEditor L={L} />}
+          settings={courier.courierType ? (
+            <DeliverySettingsSummary endpoint="/api/farmer/delivery-settings" fetcher={farmerFetch} courierType={courier.courierType} L={L} onSettings={setDeliverySettings} />
+          ) : null}
+        />
+          </div>
+        )}
+
+        {/* ── Optional details, one screen of "+ Add" cards; Skip goes on. */}
+        {step === 'extras' && (
+          <div className="space-y-3">
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+              💡 {L('Produce with a story and how you grow it sells more. Add what you like, or skip.', 'కథ, పండించే విధానం ఉన్న ఉత్పత్తి ఎక్కువ అమ్ముడవుతుంది. కావలసినవి చేర్చండి, లేదా దాటవేయండి.')}
+            </p>
+            <ExtraCard icon="🌱" title={tx.farmingMethodLabel} summary={farmingMethod ? ({ natural: tx.methodNatural, organic: tx.methodOrganic, low_chemical: tx.methodLowChemical, chemical: tx.methodChemical } as Record<string, string>)[farmingMethod] ?? farmingMethod : null} L={L}>
         {/* Farming method */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
@@ -3006,25 +3200,109 @@ function ProduceListingForm({
             <option value="chemical">{tx.methodChemical}</option>
           </select>
         </div>
+            </ExtraCard>
+            <ExtraCard icon="🏷️" title={L('Variety', 'రకం')} summary={variety.trim() || null} L={L}>
+              <input
+                type="text"
+                placeholder={tx.varietyPlaceholder}
+                value={variety}
+                onChange={(e) => setVariety(e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
+              />
+            </ExtraCard>
+            <ExtraCard icon="📖" title={L('Your story and video', 'మీ కథ, వీడియో')} summary={description.trim() || videoUrl.trim() || null} L={L}>
+        {/* Description */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+              {tx.description}
+            </label>
+            <textarea
+              placeholder={tx.descriptionPlaceholder}
+              value={description}
+              onChange={(e) => setDescription(e.target.value.slice(0, 500))}
+              rows={3}
+              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm resize-none focus:border-green-500 focus:outline-none"
+            />
+            <p className="text-right text-xs text-gray-400">{description.length}/500</p>
+          </div>
 
-        {/* Shelf life (required) for this listing. Harvest date & time is set
-            per-pick in the harvests model (HarvestManager below), not here. */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            {L('Shelf life (days)', 'తాజా (రోజులు)')} <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            required
-            placeholder={L('e.g. 5', 'ఉదా. 5')}
-            value={shelfLifeDays}
-            onChange={(e) => setShelfLifeDays(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-          />
-        </div>
-
+          {/* Video link — a link, not an upload. Farmers already post clips to
+              YouTube/Instagram/WhatsApp status; asking them to upload video over
+              rural 4G would just mean nobody uses it. Buyers get a "Watch video"
+              link on the produce page. */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+              {L('Video link (optional)', 'వీడియో లింక్')}
+            </label>
+            <input
+              type="url"
+              inputMode="url"
+              placeholder="https://youtube.com/..."
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value.slice(0, 500))}
+              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
+            />
+            {videoUrl.trim() && !isLikelyUrl(videoUrl) && (
+              <p className="text-xs text-amber-700">
+                {L('That does not look like a link. Paste the full address, starting with https://', 'ఇది లింక్‌లా లేదు. https:// తో మొదలయ్యే పూర్తి చిరునామా ఇవ్వండి.')}
+              </p>
+            )}
+          </div>
+            </ExtraCard>
+            <ExtraCard icon="🔬" title={L('Quality details', 'నాణ్యత వివరాలు')} summary={[brix && `BRIX ${brix}`, soc && `SOC ${soc}%`, soilPh && `pH ${soilPh}`, pesticide.trim()].filter(Boolean).join(' · ') || null} L={L}>
+        {/* Quality params */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+              {tx.qualityParams}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <p className="text-xs text-gray-500 mb-1">{L('BRIX reading', 'BRIX రీడింగ్')}</p>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="e.g. 8.5"
+                  value={brix}
+                  onChange={(e) => setBrix(e.target.value)}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">{L('Soil Organic Carbon %', 'నేల సేంద్రియ కార్బన్ %')}</p>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="e.g. 2.1"
+                  value={soc}
+                  onChange={(e) => setSoc(e.target.value)}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">{L('Soil pH', 'నేల pH')}</p>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="e.g. 6.8"
+                  value={soilPh}
+                  onChange={(e) => setSoilPh(e.target.value)}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">{L('Chemicals / pesticide', 'రసాయనాలు / పురుగుమందు')}</p>
+                <input
+                  type="text"
+                  placeholder={L('e.g. None / Lab tested', 'ఉదా. ఏదీ లేదు')}
+                  value={pesticide}
+                  onChange={(e) => setPesticide(e.target.value)}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+            </ExtraCard>
+            <ExtraCard icon="📅" title={L('When and how often you harvest', 'ఎప్పుడు, ఎంత తరచుగా కోస్తారు')} summary={[availFrom && availTo ? `${availFrom} → ${availTo}` : availFrom || availTo, harvestFreq].filter(Boolean).join(' · ') || null} L={L}>
         {/* Availability window + harvesting cadence. When the current harvest
             runs out the shop no longer says "sold out" — it offers to wait for
             the next pick, and these are what let it name a date. */}
@@ -3104,223 +3382,104 @@ function ProduceListingForm({
             </p>
           )}
         </div>
-
-        {/* Produce photos — cover + extras in one picker */}
+            </ExtraCard>
+            <ExtraCard icon="🗂️" title={L('Category', 'వర్గం')} summary={category || null} L={L}>
+        {/* Category (#9) — drives the consumer Vegetables/Fruits/Grains/Leafy filter */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            {L('Photos (optional)', 'ఫోటోలు (ఐచ్ఛికం)')}
+            {L('Category', 'వర్గం')}
           </label>
-          <PhotoPicker
-            photos={photos}
-            onChange={setPhotos}
-            onError={setError}
-            upload={(f) => uploadFarmImage(f, 'produce').then((r) => r.url)}
-          />
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-green-500 focus:outline-none"
+          >
+            <option value="">{L('Select a category…', 'వర్గాన్ని ఎంచుకోండి…')}</option>
+            <option value="vegetables">{L('Vegetables', 'కూరగాయలు')}</option>
+            <option value="fruits">{L('Fruits', 'పళ్ళు')}</option>
+            <option value="grains">{L('Grains & Pulses', 'ధాన్యాలు')}</option>
+            <option value="leafy">{L('Leafy Greens', 'ఆకు కూరలు')}</option>
+            <option value="spices">{L('Spices', 'మసాలాలు')}</option>
+            <option value="other">{L('Other', 'ఇతర')}</option>
+          </select>
         </div>
-
-        <FormSubsection title={L('Story', 'మీ కథ')}>
-          {/* Description */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              {tx.description}
-            </label>
-            <textarea
-              placeholder={tx.descriptionPlaceholder}
-              value={description}
-              onChange={(e) => setDescription(e.target.value.slice(0, 500))}
-              rows={3}
-              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm resize-none focus:border-green-500 focus:outline-none"
-            />
-            <p className="text-right text-xs text-gray-400">{description.length}/500</p>
+            </ExtraCard>
+            <ExtraCard icon={emoji} title={L('Icon (shown when there is no photo)', 'ఐకాన్ (ఫోటో లేనప్పుడు)')} summary={emoji} L={L}>
+        {/* Emoji picker */}
+        <div>
+          <p className="text-xs font-semibold text-gray-600 mb-2">{tx.pickIcon}</p>
+          <div className="flex flex-wrap gap-2">
+            {EMOJI_OPTIONS.map((e) => (
+              <button
+                key={e}
+                onClick={() => setEmoji(e)}
+                className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center transition-all ${
+                  emoji === e ? 'bg-green-100 ring-2 ring-green-500' : 'bg-gray-50'
+                }`}
+              >
+                {e}
+              </button>
+            ))}
           </div>
-
-          {/* Video link — a link, not an upload. Farmers already post clips to
-              YouTube/Instagram/WhatsApp status; asking them to upload video over
-              rural 4G would just mean nobody uses it. Buyers get a "Watch video"
-              link on the produce page. */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              {L('Video link (optional)', 'వీడియో లింక్')}
-            </label>
-            <input
-              type="url"
-              inputMode="url"
-              placeholder="https://youtube.com/..."
-              value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value.slice(0, 500))}
-              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-            />
-            {videoUrl.trim() && !isLikelyUrl(videoUrl) && (
-              <p className="text-xs text-amber-700">
-                {L('That does not look like a link. Paste the full address, starting with https://', 'ఇది లింక్‌లా లేదు. https:// తో మొదలయ్యే పూర్తి చిరునామా ఇవ్వండి.')}
-              </p>
-            )}
-          </div>
-        </FormSubsection>
-
-        {/* Quality details — optional, closed until tapped. */}
-        <FormSubsection title={L('Quality details (optional)', 'నాణ్యత వివరాలు (ఐచ్ఛికం)')} collapsible>
-          {/* Quality params */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              {tx.qualityParams}
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <p className="text-xs text-gray-500 mb-1">{L('BRIX reading', 'BRIX రీడింగ్')}</p>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="e.g. 8.5"
-                  value={brix}
-                  onChange={(e) => setBrix(e.target.value)}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 mb-1">{L('Soil Organic Carbon %', 'నేల సేంద్రియ కార్బన్ %')}</p>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="e.g. 2.1"
-                  value={soc}
-                  onChange={(e) => setSoc(e.target.value)}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 mb-1">{L('Soil pH', 'నేల pH')}</p>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="e.g. 6.8"
-                  value={soilPh}
-                  onChange={(e) => setSoilPh(e.target.value)}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 mb-1">{L('Chemicals / pesticide', 'రసాయనాలు / పురుగుమందు')}</p>
-                <input
-                  type="text"
-                  placeholder={L('e.g. None / Lab tested', 'ఉదా. ఏదీ లేదు')}
-                  value={pesticide}
-                  onChange={(e) => setPesticide(e.target.value)}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-        </FormSubsection>
-
-        </FormStep>
-
-        {/* How do you want to sell? (client card 2026-11-10): Retail / Wholesale /
-            Both, the unit, then the fields for each — packs, prices, minimum,
-            buy-more tiers (src/components/SellHowFields.tsx). */}
-        <FormStep n={2} title={L('How do you want to sell?', 'ఎలా అమ్మాలనుకుంటున్నారు?')}>
-        <SellHowFields
-          wholesale={wholesale}
-          onWholesale={setWholesale}
-          unit={unit}
-          onUnit={setUnit}
-          unitOptions={UNIT_OPTIONS(L)}
-          retail={retailSell}
-          onRetail={onRetailSell}
-          L={L}
-          priceError={bothPriceErr ? L(bothPriceErr.en, bothPriceErr.te) : null}
-          retailHint={
-            priceHint && (priceHint.min_price != null || priceHint.max_price != null) && (
-          <p className="text-[11px] text-green-700 bg-green-50 rounded-lg px-3 py-1.5">
-            💡 Suggested for {name.trim()}:{' '}
-            {priceHint.min_price != null && priceHint.max_price != null
-              ? `₹${priceHint.min_price}–₹${priceHint.max_price}`
-              : priceHint.min_price != null
-                ? `₹${priceHint.min_price}+`
-                : `up to ₹${priceHint.max_price}`}
-            /{priceHint.unit}
+          <p className="text-[11px] text-gray-500 mt-1.5">
+            {L('📦 = Other — pick this for any harvest without its own icon', '📦 = ఇతర — ప్రత్యేక ఐకాన్ లేని ఏ కోతకైనా దీన్ని ఎంచుకోండి')}
           </p>
-            )
-          }
-        />
-        </FormStep>
-
-        <FormStep n={3} title={L('How much, and when?', 'ఎంత, ఎప్పుడు?')}>
-        {/* Quantity. The label used to read "Availability", which is what the
-            availability block below actually answers — this box is stock. */}
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            {L('Quantity', 'పరిమాణం')}
-          </label>
-          <input
-            type="number"
-            placeholder={`Quantity (${unit})`}
-            value={qty}
-            onChange={(e) => setQty(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-          />
         </div>
-
-        {/* Harvest timings — log/edit individual harvests (each a sellable pick
-            with its own date, shelf life and qty). Only when editing an existing
-            produce, since a harvest needs a saved produce to attach to. */}
-        {isEdit && editData && (
-          <HarvestManager
-            listingId={editData.id}
-            farmerId={farmerId}
-            unit={unit}
-            produceShelfLife={shelfLifeDays ? parseInt(shelfLifeDays, 10) : null}
-            sourceFarmerId={editData.source_farmer_id ?? null}
-          />
+            </ExtraCard>
+          </div>
         )}
 
-        </FormStep>
+        {/* ── Check and publish: the buyer's card, then every answer; a tap
+            opens that screen. */}
+        {step === 'review' && (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">{L('This is how buyers will see it.', 'కొనుగోలుదారులకు ఇలా కనిపిస్తుంది.')}</p>
+            <div className="mx-auto w-[179px]">
+              <PreviewCardView data={previewData} qty={previewQty} setQty={setPreviewQty} />
+            </div>
+            <button type="button" onClick={() => setPreview(true)} className="w-full text-sm font-bold text-green-700 underline">
+              {L('See the full page buyers will see', 'కొనుగోలుదారులకు కనిపించే పూర్తి పేజీ చూడండి')}
+            </button>
+            <div className="rounded-xl border border-gray-200 px-3">
+              <ReviewRow L={L} label={L('Produce', 'ఉత్పత్తి')} value={name.trim() ? `${emoji} ${name.trim()}${variety.trim() ? ` (${variety.trim()})` : ''}` : L('Not set', 'పెట్టలేదు')} missing={!!stepError('what')} onEdit={() => goTo('what')} />
+              {isAggregator && (
+                <ReviewRow L={L} label={L('Grown by', 'పండించినవారు')} value={sourceFarmers.find((f) => f.id === sourceFarmerId)?.name ?? L('Not chosen', 'ఎంచుకోలేదు')} missing={!!stepError('grower')} onEdit={() => goTo('grower')} />
+              )}
+              <ReviewRow L={L} label={L('Photos', 'ఫోటోలు')} value={photos.length ? L(`${photos.length} photo${photos.length > 1 ? 's' : ''}`, `${photos.length} ఫోటో`) : L('No photo', 'ఫోటో లేదు')} missing={!!stepError('photo')} onEdit={() => goTo('photo')} />
+              <ReviewRow L={L} label={L('Price', 'ధర')} value={stepError('price') ? L('Not finished', 'పూర్తి కాలేదు') : `${L(SALE_MODE_LABELS[wholesale.saleMode].en, SALE_MODE_LABELS[wholesale.saleMode].te)}${offersRetail(wholesale.saleMode) && !retailPacked && price1 ? ` · ₹${price1}/${unit}` : ''}`} missing={!!stepError('price')} onEdit={() => goTo('price')} />
+              <ReviewRow L={L} label={L('Quantity', 'పరిమాణం')} value={`${qty ? `${qty} ${unit}` : '—'} · ${shelfLifeDays ? L(`fresh ${shelfLifeDays} days`, `${shelfLifeDays} రోజులు తాజా`) : L('freshness not set', 'తాజా రోజులు లేవు')}`} missing={!!stepError('stock')} onEdit={() => goTo('stock')} />
+              <ReviewRow L={L} label={L('Delivery', 'డెలివరీ')} value={deliveryMode ? ({ pickup: L('Pickup only', 'పికప్ మాత్రమే'), courier: L('I will deliver', 'నేను డెలివరీ చేస్తా'), both: L('Pickup and delivery', 'పికప్, డెలివరీ') } as Record<DeliveryMode, string>)[deliveryMode] : L('Not chosen', 'ఎంచుకోలేదు')} missing={!!stepError('delivery')} onEdit={() => goTo('delivery')} />
+              <ReviewRow L={L} label={L('Extra details', 'అదనపు వివరాలు')} value={L(`${[variety.trim(), description.trim() || videoUrl.trim(), brix || soc || pesticide.trim(), availFrom || harvestFreq].filter(Boolean).length} added`, `${[variety.trim(), description.trim() || videoUrl.trim(), brix || soc || pesticide.trim(), availFrom || harvestFreq].filter(Boolean).length} చేర్చారు`)} onEdit={() => goTo('extras')} />
+            </div>
+          </div>
+        )}
 
-        <FormStep n={4} title={L('Delivery', 'డెలివరీ')}>
-        {/* Delivery (client card 2026-11-10): method → pickup points (the
-            profile's, edited here) and/or courier: Local or Cargo, who pays. */}
-        <DeliveryFields
-          mode={deliveryMode}
-          onMode={setDeliveryMode}
-          courier={courier}
-          onCourier={setCourier}
-          L={L}
-          pickup={<PickupPointsEditor L={L} />}
-          settings={courier.courierType ? (
-            <DeliverySettingsSummary endpoint="/api/farmer/delivery-settings" fetcher={farmerFetch} courierType={courier.courierType} L={L} onSettings={setDeliverySettings} />
-          ) : null}
-        />
-        </FormStep>
-
-        {/* Errors sit by the buttons — they used to be inside the closed
-            Quality box, where nobody saw them. */}
+        {/* Errors sit right above the buttons, on the screen they belong to. */}
         {error && (
           <p className="text-sm text-red-600 bg-red-50 rounded-xl px-4 py-3">{error}</p>
         )}
 
-        {/* Preview + Publish buttons */}
-        <div className="flex gap-3 pt-2">
-          <button
-            onClick={() => setPreview(true)}
-            className="flex-1 border-2 border-gray-300 text-gray-700 font-semibold py-3.5 rounded-xl text-sm"
-          >
-            {tx.preview}
+        {/* Back / Next — Publish on the last screen; Skip on the optional one. */}
+        <WizardNav
+          L={L}
+          busy={loading}
+          onBack={goBack ? () => goTo(goBack) : null}
+          onNext={step === 'review' ? handlePublish : goNext}
+          nextLabel={
+            step === 'review'
+              ? (loading ? (isEdit ? tx.saving : tx.publishing) : (isEdit ? tx.saveChanges : tx.publish))
+              : step === 'extras'
+                ? L('Next: Check ›', 'తర్వాత: చూడండి ›')
+                : L('Next ›', 'తర్వాత ›')
+          }
+        />
+        {step === 'extras' && (
+          <button type="button" onClick={() => goTo('review')} className="w-full py-2 text-sm font-bold text-gray-500">
+            {L('Skip — add these later', 'దాటవేయండి — తర్వాత చేర్చవచ్చు')}
           </button>
-          <button
-            onClick={handlePublish}
-            disabled={loading || !name.trim()}
-            className="flex-1 bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm disabled:opacity-50"
-          >
-            {loading ? (isEdit ? tx.saving : tx.publishing) : (isEdit ? tx.saveChanges : tx.publish)}
-          </button>
-        </div>
+        )}
 
-        {/* Cancel, at the bottom where the farmer actually ends up. The only way
-            out used to be the × in the header, which meant scrolling this whole
-            form back to the top to abandon an edit. Kept on its own row — three
-            buttons abreast don't fit 390px — and styled quietly so it can't be
-            mistaken for Save. Disabled mid-save so a tap can't close the sheet
-            while the write is in flight. */}
+        {/* Cancel, quiet, on its own row; disabled mid-save. */}
         <button
           onClick={close}
           disabled={loading}
@@ -3368,41 +3527,6 @@ const PREVIEW_PRODUCE_BG: Record<string, string> = {
 const PREVIEW_CATEGORY_LABEL: Record<string, string> = {
   vegetables: 'Vegetables', fruits: 'Fruits', grains: 'Grains & Pulses', leafy: 'Leafy Greens',
   spices: 'Spices', other: 'Other',
-}
-
-/** A titled part inside a step (2026-11-10): Story, Quality details. A
- *  collapsible one starts closed — used for optional fields. */
-function FormSubsection({ title, collapsible = false, children }: { title: string; collapsible?: boolean; children: React.ReactNode }) {
-  if (collapsible) {
-    return (
-      <details className="group rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-green-800">
-          {title}
-          <span className="ml-auto text-base text-gray-400 transition-transform group-open:rotate-90">›</span>
-        </summary>
-        <div className="mt-4 space-y-4">{children}</div>
-      </details>
-    )
-  }
-  return (
-    <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-      <h5 className="text-xs font-extrabold uppercase tracking-wide text-green-800">{title}</h5>
-      {children}
-    </div>
-  )
-}
-
-/** One numbered step of the produce form (2026-11-05). */
-function FormStep({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-5 rounded-2xl border border-gray-200 p-3">
-      <h4 className="flex items-center gap-2 text-sm font-extrabold text-gray-900">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-green-700 text-xs font-bold text-white">{n}</span>
-        {title}
-      </h4>
-      {children}
-    </section>
-  )
 }
 
 function PreviewModal({ data, onClose }: { data: PreviewData; onClose: () => void }) {

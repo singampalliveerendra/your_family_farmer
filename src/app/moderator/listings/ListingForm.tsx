@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { uploadFarmImage } from '@/lib/farmImageUpload'
 import DeliveryFields, { type DeliveryMode } from '@/components/DeliveryFields'
@@ -16,6 +16,9 @@ import { resolveRetailPack, unitAllowsRetailPacks, type PackTierForm } from '@/l
 import { parseDeliveryMode } from '@/lib/fulfillment'
 import { photosFromSaved, resolvePhotoUrls, type PhotoItem } from '@/lib/photoList'
 import PhotoPicker from '@/components/PhotoPicker'
+import { ExtraCard, ProducePicker, ReviewRow, WizardNav, WizardProgress } from '@/components/ProduceWizard'
+import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardSteps, PHOTO_REQUIRED, type WizardStep } from '@/lib/produceWizard'
+import type { CatalogItem } from '@/lib/produceCatalog'
 import {
   EMPTY_WHOLESALE_FORM, resolveWholesaleForm, offersRetail, wholesaleRequestBody, bothPricesError, type WholesaleForm,
 } from '@/lib/wholesale'
@@ -236,6 +239,63 @@ export default function ListingForm({
   const retailPacked = offersRetail(wholesale.saleMode) && unitAllowsRetailPacks(form.unit) && retailPack.packSize !== ''
   const bothPriceErr = bothPricesError(perUnitPriceRow(wholesale, { ...retailSell, price2: form.price_tier_2_qty ? form.price_tier_2_price : '' }, form.unit))
 
+  // ── The screens, the same as the farmer's (src/lib/produceWizard.ts,
+  // 2026-12-16): one question per screen, must-fill first, the optional
+  // details on one "+ Add" screen, then Check. Create starts at the picture
+  // grid; edit opens on Check, where every row jumps to its screen.
+  const steps = wizardSteps({ isAggregator })
+  const [step, setStep] = useState<WizardStep>(firstWizardStep(mode === 'edit'))
+  const formTop = useRef<HTMLFormElement>(null)
+  const stepError = (s: WizardStep): string | null => {
+    switch (s) {
+      case 'what':
+        if (mode === 'create' && !farmerId) return 'Choose a farmer.'
+        return form.name.trim() ? null : 'Harvest name is required.'
+      case 'grower':
+        return isAggregator && !form.source_farmer_id ? 'Choose the farmer who grows this produce.' : null
+      case 'photo':
+        return photos.length > 0 ? null : PHOTO_REQUIRED.en
+      case 'price': {
+        const pack = resolveRetailPack({ unit: form.unit, packSize: retailPacked ? retailPack.packSize : '', packPrice: retailPack.packPrice, tiers: retailPack.packTiers })
+        if (!pack.ok) return pack.error.en
+        const ws = resolveWholesaleForm(wholesale, form.unit)
+        if (!ws.ok) return ws.error.en
+        if (bothPriceErr) return bothPriceErr.en
+        if (!retailPacked && offersRetail(wholesale.saleMode) && !(Number(form.price_tier_1_price) > 0)) return 'Enter the retail price.'
+        return null
+      }
+      case 'stock': {
+        // Only create carries a first harvest date — it seeds the first harvest row.
+        if (mode === 'create' && !form.harvest_date) return 'Harvest date & time is required.'
+        const d = parseInt(form.shelf_life_days, 10)
+        return form.shelf_life_days && Number.isFinite(d) && d > 0 ? null : 'Shelf life (days) is required.'
+      }
+      case 'delivery': {
+        if (!parseDeliveryMode(form.delivery_mode)) return 'Choose a delivery method: Pickup only, I will courier, or Both.'
+        const c = resolveCourier({ deliveryMode: form.delivery_mode, ...courier, settings: deliverySettings })
+        return c.ok ? null : c.error.en
+      }
+      default:
+        return null
+    }
+  }
+  const goTo = (s: WizardStep) => {
+    setError('')
+    setStep(s)
+    requestAnimationFrame(() => formTop.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
+  const goNext = () => {
+    const e = stepError(step)
+    if (e) { setError(e); return }
+    goTo(nextWizardStep(steps, step))
+  }
+  const goBack = prevWizardStep(steps, step)
+  const pickProduce = (c: CatalogItem) => {
+    setEmoji(c.emoji)
+    setForm((f) => ({ ...f, name: c.name, category: c.category, unit: c.unit, shelf_life_days: String(c.shelfLifeDays) }))
+    setError('')
+  }
+
   // Farmer list is only needed when creating (edit keeps the listing's farmer).
   useEffect(() => {
     if (mode !== 'create') return
@@ -255,9 +315,11 @@ export default function ListingForm({
     return r.url
   }
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async () => {
     if (submitting) return
+    // Something unfinished: open that screen, with its message.
+    const failing = firstFailingStep(steps, stepError)
+    if (failing) { setStep(failing.step); setError(failing.error); return }
     if (mode === 'create' && !farmerId) { setError('Choose a farmer.'); return }
     if (!form.name.trim()) { setError('Harvest name is required.'); return }
     // Only the create flow carries a harvest date — it seeds the produce's first
@@ -361,7 +423,7 @@ export default function ListingForm({
         <p className="text-sm text-gray-500 mt-1">Added for {farmer?.name ?? 'the farmer'} and visible to buyers now.</p>
         <div className="flex flex-col gap-2 mt-5">
           <button
-            onClick={() => { setDone(false); setFarmerId(''); setEmoji('📦'); setForm(EMPTY_LISTING_FORM); setPhotos([]); setWholesale(EMPTY_WHOLESALE_FORM); setRetailPack({ packSize: '', packPrice: '', packTiers: [] }) }}
+            onClick={() => { setDone(false); setStep('what'); setFarmerId(''); setEmoji('📦'); setForm(EMPTY_LISTING_FORM); setPhotos([]); setWholesale(EMPTY_WHOLESALE_FORM); setRetailPack({ packSize: '', packPrice: '', packTiers: [] }) }}
             className="bg-green-800 text-white text-sm font-bold px-4 py-3 rounded-xl active:bg-green-900"
           >
             + Add another
@@ -372,34 +434,43 @@ export default function ListingForm({
     )
   }
 
-  return (
-    <form onSubmit={submit} className="bg-white rounded-2xl border border-gray-100 p-5 max-w-2xl space-y-4">
-      {/* The form in 4 steps, mirroring the farmer's (2026-11-05; regrouped
-          2026-11-10): what you are selling — with shelf life, availability,
-          photos and the Story and Quality details subsections — → how do you
-          want to sell (retail/wholesale, unit, packs, prices) → how much &
-          when → delivery. */}
-      <ModStep n={1} title="What are you selling?">
-      <Field label="Farmer *">
-        {mode === 'edit' ? (
-          <input value={fixedFarmerName ?? '—'} disabled className={`${inputCls} bg-gray-50 text-gray-500`} />
-        ) : loadingFarmers ? (
-          <p className="text-sm text-gray-400">Loading farmers…</p>
-        ) : farmers.length === 0 ? (
-          <p className="text-sm text-gray-500">No farmers in your zone yet. Onboard one first.</p>
-        ) : (
-          <select value={farmerId} onChange={(e) => setFarmerId(e.target.value)} required className={inputCls}>
-            <option value="">Select a farmer…</option>
-            {farmers.map((f) => (
-              <option key={f.id} value={f.id}>{f.name}{f.village ? ` · ${f.village}` : ''}</option>
-            ))}
-          </select>
-        )}
-      </Field>
+  const methodLabel: Record<string, string> = { natural: 'Natural', organic: 'Organic', low_chemical: 'Semi Organic', chemical: 'Chemical' }
+  const deliveryLabel: Record<string, string> = { pickup: 'Pickup only', courier: 'Courier', both: 'Pickup and courier' }
+  const extrasAdded = [form.variety.trim(), form.description.trim() || form.video_url.trim(), form.brix || form.soil_organic_carbon || form.pesticide_result.trim(), form.availability_from || form.harvest_frequency].filter(Boolean).length
 
-      {/* Aggregator sellers only: who actually grows this produce. Sits right
-          under the seller, since it only makes sense as a follow-up to it. */}
-      {isAggregator && (
+  return (
+    // Enter in a box moves to the next screen; only Check publishes.
+    <form ref={formTop} onSubmit={(e) => { e.preventDefault(); if (step === 'review') submit(); else goNext() }} className="scroll-mt-20 bg-white rounded-2xl border border-gray-100 p-5 max-w-2xl space-y-4">
+      <WizardProgress steps={steps} at={step} L={EN} />
+
+      {/* ── What are you selling: the farmer, then a picture or a typed name. */}
+      {step === 'what' && (
+        <div className="space-y-4">
+          <Field label="Farmer *">
+            {mode === 'edit' ? (
+              <input value={fixedFarmerName ?? '—'} disabled className={`${inputCls} bg-gray-50 text-gray-500`} />
+            ) : loadingFarmers ? (
+              <p className="text-sm text-gray-400">Loading farmers…</p>
+            ) : farmers.length === 0 ? (
+              <p className="text-sm text-gray-500">No farmers in your zone yet. Onboard one first.</p>
+            ) : (
+              <select value={farmerId} onChange={(e) => setFarmerId(e.target.value)} className={inputCls}>
+                <option value="">Select a farmer…</option>
+                {farmers.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}{f.village ? ` · ${f.village}` : ''}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <ProducePicker selected={form.name} onPick={pickProduce} L={EN} />
+          <Field label="Or type the harvest name *">
+            <input value={form.name} onChange={set('name')} className={inputCls} placeholder="Tomato" />
+          </Field>
+        </div>
+      )}
+
+      {/* ── Aggregator sellers only: who actually grows this produce. */}
+      {step === 'grower' && (
         noSourceFarmers ? (
           <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 font-semibold leading-snug">
             This aggregator has no farmers in their list yet. Add them on the aggregator&apos;s
@@ -417,233 +488,216 @@ export default function ListingForm({
         )
       )}
 
-      <div>
-        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide block mb-1">Icon</span>
-        <div className="flex flex-wrap gap-2">
-          {EMOJIS.map((e) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => setEmoji(e)}
-              className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center ${emoji === e ? 'bg-green-100 ring-2 ring-green-500' : 'bg-gray-50'}`}
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-        <p className="text-[11px] text-gray-400 mt-1">📦 = Other — use for any harvest without its own icon.</p>
-      </div>
-
-      <div className="grid md:grid-cols-2 gap-4">
-        <Field label="Harvest name *">
-          <input value={form.name} onChange={set('name')} required className={inputCls} placeholder="Tomato" />
-        </Field>
-        <Field label="Variety">
-          <input value={form.variety} onChange={set('variety')} className={inputCls} placeholder="Country / Hybrid" />
-        </Field>
-        <Field label="Category">
-          <select value={form.category} onChange={set('category')} className={inputCls}>
-            <option value="">Select a category…</option>
-            {CATEGORIES.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Method">
-          <select value={form.method} onChange={set('method')} className={inputCls}>
-            <option value="natural">Natural (no chemicals)</option>
-            <option value="organic">Organic</option>
-            <option value="low_chemical">Semi Organic</option>
-            <option value="chemical">Chemical</option>
-          </select>
-        </Field>
-      </div>
-
-      {/* Shelf life + availability — part of "what you are selling" since
-          2026-11-10, mirroring the farmer's form. The shop reads availability
-          to name the next harvest date when the current pick has run out, so
-          a moderator-created listing must carry it too. */}
-      <div className="grid md:grid-cols-2 gap-4">
-        <Field label="Shelf life (days) *">
-          <input value={form.shelf_life_days} onChange={set('shelf_life_days')} type="number" min="1" step="1" required className={inputCls} placeholder="e.g. 5" />
-        </Field>
-        <Field label="Available from">
-          <input value={form.availability_from} onChange={set('availability_from')} type="date" className={inputCls} />
-        </Field>
-        <Field label="Available to">
-          <input value={form.availability_to} onChange={set('availability_to')} type="date" min={form.availability_from || undefined} className={inputCls} />
-        </Field>
-        <Field label="Harvesting frequency">
-          <select value={form.harvest_frequency} onChange={set('harvest_frequency')} className={inputCls}>
-            <option value="">Not set</option>
-            <option value="daily">Daily</option>
-            <option value="weekly">Weekly</option>
-            <option value="monthly">Monthly</option>
-          </select>
-        </Field>
-        {form.harvest_frequency && (
-          <Field label="Times per cycle">
-            <input value={form.harvest_frequency_count} onChange={set('harvest_frequency_count')} type="number" min="1" step="1" className={inputCls} placeholder="1" />
-          </Field>
-        )}
-      </div>
-
-      {/* Photos */}
-      <div className="border-t border-gray-100 pt-4">
-        <p className="text-sm font-extrabold text-green-800 mb-3">Photos</p>
-        <PhotoPicker
-          photos={photos}
-          onChange={setPhotos}
-          onError={setError}
-          upload={(f) => uploadFarmImage(f, 'produce', farmerId || null).then((r) => r.url)}
-        />
-      </div>
-
-      <ModSubsection title="Story">
-        <Field label="Description">
-          <textarea value={form.description} onChange={set('description')} rows={3} className={inputCls} />
-        </Field>
-
-        {/* Mirrors the farmer form's video link, so a moderator onboarding a
-            farmer can capture it in the same pass. */}
-        <Field label="Video link (optional)">
-          <input type="url" inputMode="url" placeholder="https://youtube.com/..." value={form.video_url} onChange={set('video_url')} className={inputCls} />
-        </Field>
-      </ModSubsection>
-
-      {/* Quality details — optional, closed until tapped. Mirrors the farmer's quality fields. */}
-      <ModSubsection title="Quality details (optional)" collapsible>
-        <div className="grid md:grid-cols-2 gap-4">
-          <Field label="Brix (sweetness)">
-            <input value={form.brix} onChange={set('brix')} type="number" min="0" step="0.1" className={inputCls} />
-          </Field>
-          <Field label="Soil Organic Carbon %">
-            <input value={form.soil_organic_carbon} onChange={set('soil_organic_carbon')} type="number" min="0" step="0.1" className={inputCls} />
-          </Field>
-          <Field label="Soil pH">
-            <input value={form.soil_ph} onChange={set('soil_ph')} type="number" min="0" step="0.1" className={inputCls} />
-          </Field>
-          <Field label="Chemicals / pesticide">
-            <input value={form.pesticide_result} onChange={set('pesticide_result')} className={inputCls} placeholder="e.g. None detected" />
-          </Field>
-        </div>
-      </ModSubsection>
-      </ModStep>
-
-      {/* How do you want to sell? (client card 2026-11-10) — the same block as
-          the farmer's form (src/components/SellHowFields.tsx). */}
-      <ModStep n={2} title="How do you want to sell?">
-      {lowStock && (
-          <p role="alert" className="text-xs text-amber-900 bg-amber-50 border-2 border-amber-300 rounded-xl px-3 py-2 font-semibold leading-snug">
-            🚚 Wholesale is hidden: only {lowStock.left} {form.unit} left, below the minimum of {lowStock.min} {form.unit}.
-            Lower the minimum below, switch to Retail, or add stock under Harvest timings. The farmer sees the same alert.
-          </p>
-        )}
-      <SellHowFields
-        wholesale={wholesale}
-        onWholesale={setWholesale}
-        unit={form.unit}
-        onUnit={(u) => setForm((f) => ({ ...f, unit: u }))}
-        unitOptions={UNITS.map((u) => ({ value: u, label: u }))}
-        retail={retailSell}
-        onRetail={onRetailSell}
-        L={EN}
-        priceError={bothPriceErr?.en ?? null}
-      />
-      </ModStep>
-
-      <ModStep n={3} title="How much, and when?">
-      <div className="grid md:grid-cols-2 gap-4">
-        <Field label="Stock available">
-          <input value={form.stock_qty} onChange={set('stock_qty')} type="number" min="0" step="0.1" className={inputCls} placeholder="e.g. 50" />
-        </Field>
-        {mode === 'create' && (
-          <Field label="First harvest date & time *">
-            <input value={form.harvest_date} onChange={set('harvest_date')} type="datetime-local" required className={inputCls} />
-          </Field>
-        )}
-      </div>
-      {/* Harvest timings — the same panel the farmer gets inside their Edit
-          Harvest form, so a moderator can log many picks against one produce.
-          Edit only: a harvest needs a saved produce row to attach to. */}
-      {mode === 'edit' && listingId && farmerId && (
-        <div className="border-t border-gray-100 pt-4 max-w-md">
-          <HarvestManager api="moderator"
-            listingId={listingId}
-            farmerId={farmerId}
-            unit={form.unit}
-            produceShelfLife={form.shelf_life_days ? parseInt(form.shelf_life_days, 10) : null}
-            sourceFarmerId={initialForm.source_farmer_id || null}
+      {/* ── Photo (required, 2026-12-16). */}
+      {step === 'photo' && (
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">Buyers trust real photos from the farm. At least one is needed.</p>
+          <PhotoPicker
+            photos={photos}
+            onChange={setPhotos}
+            onError={setError}
+            upload={(f) => uploadFarmImage(f, 'produce', farmerId || null).then((r) => r.url)}
           />
         </div>
       )}
 
-      </ModStep>
+      {/* ── How do you want to sell — the same block as the farmer's form. */}
+      {step === 'price' && (
+        <div className="space-y-4">
+          {lowStock && (
+            <p role="alert" className="text-xs text-amber-900 bg-amber-50 border-2 border-amber-300 rounded-xl px-3 py-2 font-semibold leading-snug">
+              🚚 Wholesale is hidden: only {lowStock.left} {form.unit} left, below the minimum of {lowStock.min} {form.unit}.
+              Lower the minimum below, switch to Retail, or add stock under Harvest timings. The farmer sees the same alert.
+            </p>
+          )}
+          <SellHowFields
+            wholesale={wholesale}
+            onWholesale={setWholesale}
+            unit={form.unit}
+            onUnit={(u) => setForm((f) => ({ ...f, unit: u }))}
+            unitOptions={UNITS.map((u) => ({ value: u, label: u }))}
+            retail={retailSell}
+            onRetail={onRetailSell}
+            L={EN}
+            priceError={bothPriceErr?.en ?? null}
+          />
+        </div>
+      )}
 
-      <ModStep n={4} title="Delivery">
-      {/* Delivery (client card 2026-11-10) — the same block as the farmer's
-          form: method → pickup points (the farmer's profile, read-only here)
-          and/or courier: Local or Cargo, who pays. */}
-      <DeliveryFields
-        mode={parseDeliveryMode(form.delivery_mode) as DeliveryMode | null}
-        onMode={(m) => setForm((f) => ({ ...f, delivery_mode: m }))}
-        courier={courier}
-        onCourier={setCourier}
-        L={EN}
-        pickup={<PickupPointsSummary farmerId={farmerId} />}
-        settings={courier.courierType && farmerId ? (
-          <DeliverySettingsSummary key={farmerId} endpoint={`/api/moderator/farmers/${farmerId}/delivery-settings`} courierType={courier.courierType} L={EN} onSettings={setDeliverySettings} />
-        ) : null}
-      />
-      </ModStep>
+      {/* ── How much, when, and how long it stays fresh. */}
+      {step === 'stock' && (
+        <div className="space-y-4">
+          <div className="grid md:grid-cols-2 gap-4">
+            <Field label="Stock available">
+              <input value={form.stock_qty} onChange={set('stock_qty')} type="number" min="0" step="0.1" className={inputCls} placeholder="e.g. 50" />
+            </Field>
+            {mode === 'create' && (
+              <Field label="First harvest date & time *">
+                <input value={form.harvest_date} onChange={set('harvest_date')} type="datetime-local" className={inputCls} />
+              </Field>
+            )}
+            <Field label="Shelf life (days) *">
+              <input value={form.shelf_life_days} onChange={set('shelf_life_days')} type="number" min="1" step="1" className={inputCls} placeholder="e.g. 5" />
+            </Field>
+          </div>
+          {/* Harvest timings — edit only: a harvest needs a saved produce row. */}
+          {mode === 'edit' && listingId && farmerId && (
+            <div className="border-t border-gray-100 pt-4 max-w-md">
+              <HarvestManager api="moderator"
+                listingId={listingId}
+                farmerId={farmerId}
+                unit={form.unit}
+                produceShelfLife={form.shelf_life_days ? parseInt(form.shelf_life_days, 10) : null}
+                sourceFarmerId={initialForm.source_farmer_id || null}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Delivery — the same block as the farmer's form. */}
+      {step === 'delivery' && (
+        <DeliveryFields
+          mode={parseDeliveryMode(form.delivery_mode) as DeliveryMode | null}
+          onMode={(m) => setForm((f) => ({ ...f, delivery_mode: m }))}
+          courier={courier}
+          onCourier={setCourier}
+          L={EN}
+          pickup={<PickupPointsSummary farmerId={farmerId} />}
+          settings={courier.courierType && farmerId ? (
+            <DeliverySettingsSummary key={farmerId} endpoint={`/api/moderator/farmers/${farmerId}/delivery-settings`} courierType={courier.courierType} L={EN} onSettings={setDeliverySettings} />
+          ) : null}
+        />
+      )}
+
+      {/* ── Optional details as "+ Add" cards, like the farmer's. */}
+      {step === 'extras' && (
+        <div className="space-y-3">
+          <ExtraCard icon="🌱" title="Method" summary={methodLabel[form.method] ?? null} L={EN}>
+            <Field label="Method">
+              <select value={form.method} onChange={set('method')} className={inputCls}>
+                <option value="natural">Natural (no chemicals)</option>
+                <option value="organic">Organic</option>
+                <option value="low_chemical">Semi Organic</option>
+                <option value="chemical">Chemical</option>
+              </select>
+            </Field>
+          </ExtraCard>
+          <ExtraCard icon="🏷️" title="Variety" summary={form.variety.trim() || null} L={EN}>
+            <Field label="Variety">
+              <input value={form.variety} onChange={set('variety')} className={inputCls} placeholder="Country / Hybrid" />
+            </Field>
+          </ExtraCard>
+          <ExtraCard icon="📖" title="Story and video" summary={form.description.trim() || form.video_url.trim() || null} L={EN}>
+            <Field label="Description">
+              <textarea value={form.description} onChange={set('description')} rows={3} className={inputCls} />
+            </Field>
+            <Field label="Video link (optional)">
+              <input type="url" inputMode="url" placeholder="https://youtube.com/..." value={form.video_url} onChange={set('video_url')} className={inputCls} />
+            </Field>
+          </ExtraCard>
+          <ExtraCard icon="🔬" title="Quality details" summary={[form.brix && `Brix ${form.brix}`, form.soil_organic_carbon && `SOC ${form.soil_organic_carbon}%`, form.soil_ph && `pH ${form.soil_ph}`, form.pesticide_result.trim()].filter(Boolean).join(' · ') || null} L={EN}>
+            <div className="grid md:grid-cols-2 gap-4">
+              <Field label="Brix (sweetness)">
+                <input value={form.brix} onChange={set('brix')} type="number" min="0" step="0.1" className={inputCls} />
+              </Field>
+              <Field label="Soil Organic Carbon %">
+                <input value={form.soil_organic_carbon} onChange={set('soil_organic_carbon')} type="number" min="0" step="0.1" className={inputCls} />
+              </Field>
+              <Field label="Soil pH">
+                <input value={form.soil_ph} onChange={set('soil_ph')} type="number" min="0" step="0.1" className={inputCls} />
+              </Field>
+              <Field label="Chemicals / pesticide">
+                <input value={form.pesticide_result} onChange={set('pesticide_result')} className={inputCls} placeholder="e.g. None detected" />
+              </Field>
+            </div>
+          </ExtraCard>
+          <ExtraCard icon="📅" title="When and how often it is harvested" summary={[form.availability_from && form.availability_to ? `${form.availability_from} → ${form.availability_to}` : form.availability_from || form.availability_to, form.harvest_frequency].filter(Boolean).join(' · ') || null} L={EN}>
+            <div className="grid md:grid-cols-2 gap-4">
+              <Field label="Available from">
+                <input value={form.availability_from} onChange={set('availability_from')} type="date" className={inputCls} />
+              </Field>
+              <Field label="Available to">
+                <input value={form.availability_to} onChange={set('availability_to')} type="date" min={form.availability_from || undefined} className={inputCls} />
+              </Field>
+              <Field label="Harvesting frequency">
+                <select value={form.harvest_frequency} onChange={set('harvest_frequency')} className={inputCls}>
+                  <option value="">Not set</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </Field>
+              {form.harvest_frequency && (
+                <Field label="Times per cycle">
+                  <input value={form.harvest_frequency_count} onChange={set('harvest_frequency_count')} type="number" min="1" step="1" className={inputCls} placeholder="1" />
+                </Field>
+              )}
+            </div>
+          </ExtraCard>
+          <ExtraCard icon="🗂️" title="Category" summary={CATEGORIES.find((c) => c.v === form.category)?.label ?? null} L={EN}>
+            <Field label="Category">
+              <select value={form.category} onChange={set('category')} className={inputCls}>
+                <option value="">Select a category…</option>
+                {CATEGORIES.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
+              </select>
+            </Field>
+          </ExtraCard>
+          <ExtraCard icon={emoji} title="Icon (shown when there is no photo)" summary={emoji} L={EN}>
+            <div className="flex flex-wrap gap-2">
+              {EMOJIS.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => setEmoji(e)}
+                  className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center ${emoji === e ? 'bg-green-100 ring-2 ring-green-500' : 'bg-gray-50'}`}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          </ExtraCard>
+        </div>
+      )}
+
+      {/* ── Check: every answer; a tap opens that screen. */}
+      {step === 'review' && (
+        <div className="rounded-xl border border-gray-200 px-3">
+          <ReviewRow L={EN} label="Produce" value={form.name.trim() ? `${emoji} ${form.name.trim()}${form.variety.trim() ? ` (${form.variety.trim()})` : ''}` : 'Not set'} missing={!!stepError('what')} onEdit={() => goTo('what')} />
+          <ReviewRow L={EN} label="Farmer" value={mode === 'edit' ? (fixedFarmerName ?? '—') : (farmers.find((f) => f.id === farmerId)?.name ?? 'Not chosen')} missing={mode === 'create' && !farmerId} onEdit={() => goTo('what')} />
+          {isAggregator && (
+            <ReviewRow L={EN} label="Grown by" value={sourceFarmers.find((r) => r.id === form.source_farmer_id) ? sourceFarmerLabel(sourceFarmers.find((r) => r.id === form.source_farmer_id)!) : 'Not chosen'} missing={!!stepError('grower')} onEdit={() => goTo('grower')} />
+          )}
+          <ReviewRow L={EN} label="Photos" value={photos.length ? `${photos.length} photo${photos.length > 1 ? 's' : ''}` : 'No photo'} missing={!!stepError('photo')} onEdit={() => goTo('photo')} />
+          <ReviewRow L={EN} label="Price" value={stepError('price') ? 'Not finished' : `${wholesale.saleMode}${offersRetail(wholesale.saleMode) && !retailPacked && form.price_tier_1_price ? ` · ₹${form.price_tier_1_price}/${form.unit}` : ''}`} missing={!!stepError('price')} onEdit={() => goTo('price')} />
+          <ReviewRow L={EN} label="Stock" value={`${form.stock_qty ? `${form.stock_qty} ${form.unit}` : '—'} · ${form.shelf_life_days ? `fresh ${form.shelf_life_days} days` : 'shelf life not set'}`} missing={!!stepError('stock')} onEdit={() => goTo('stock')} />
+          <ReviewRow L={EN} label="Delivery" value={deliveryLabel[form.delivery_mode] ?? 'Not chosen'} missing={!!stepError('delivery')} onEdit={() => goTo('delivery')} />
+          <ReviewRow L={EN} label="Extra details" value={`${extrasAdded} added`} onEdit={() => goTo('extras')} />
+        </div>
+      )}
 
       {error && <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 font-semibold">{error}</p>}
 
-      <div className="flex gap-2 pt-1">
-        <button type="submit" disabled={submitting} className="bg-green-800 text-white text-sm font-bold px-5 py-3 rounded-xl active:bg-green-900 disabled:opacity-50">
-          {submitting ? 'Saving…' : mode === 'edit' ? 'Save changes' : 'Add harvest'}
+      <WizardNav
+        L={EN}
+        busy={submitting}
+        onBack={goBack ? () => goTo(goBack) : null}
+        onNext={step === 'review' ? () => { submit() } : goNext}
+        nextLabel={step === 'review' ? (submitting ? 'Saving…' : mode === 'edit' ? 'Save changes' : 'Add harvest') : step === 'extras' ? 'Next: Check ›' : 'Next ›'}
+      />
+      {step === 'extras' && (
+        <button type="button" onClick={() => goTo('review')} className="w-full py-2 text-sm font-bold text-gray-500">
+          Skip — add these later
         </button>
-        <button type="button" onClick={() => { clearDraft(draftK); router.push('/moderator/listings') }} className="bg-white border border-gray-200 text-gray-700 text-sm font-bold px-5 py-3 rounded-xl active:bg-gray-50">
-          Cancel
-        </button>
-      </div>
+      )}
+      <button type="button" onClick={() => { clearDraft(draftK); router.push('/moderator/listings') }} className="w-full py-2 text-sm font-semibold text-gray-500">
+        Cancel
+      </button>
     </form>
   )
 }
 
 const inputCls = 'w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-green-500 focus:outline-none'
-
-/** A titled part inside a step (2026-11-10), like the farmer's FormSubsection. */
-function ModSubsection({ title, collapsible = false, children }: { title: string; collapsible?: boolean; children: React.ReactNode }) {
-  if (collapsible) {
-    return (
-      <details className="group rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-green-800">
-          {title}
-          <span className="ml-auto text-base text-gray-400 transition-transform group-open:rotate-90">›</span>
-        </summary>
-        <div className="mt-4 space-y-4">{children}</div>
-      </details>
-    )
-  }
-  return (
-    <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-      <h4 className="text-xs font-extrabold uppercase tracking-wide text-green-800">{title}</h4>
-      {children}
-    </div>
-  )
-}
-
-/** One numbered step of the form (2026-11-05), like the farmer's. */
-function ModStep({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-4 rounded-2xl border border-gray-200 p-4">
-      <h3 className="flex items-center gap-2 text-sm font-extrabold text-gray-900">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-green-700 text-xs font-bold text-white">{n}</span>
-        {title}
-      </h3>
-      {children}
-    </section>
-  )
-}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (

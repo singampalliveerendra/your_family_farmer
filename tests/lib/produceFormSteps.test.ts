@@ -20,48 +20,75 @@ const inOrder = (s: string, marks: string[]) => {
   expect(at).toEqual([...at].sort((a, b) => a - b))
 }
 
-describe('farmer / aggregator produce form', () => {
+describe('farmer / aggregator produce form — one screen at a time (2026-12-16)', () => {
+  // Farmers found the 4-step single page confusing (2026-12-15). It is now a
+  // set of screens (src/lib/produceWizard.ts): must-fill first, the optional
+  // details on one "+ Add" screen, then Check & Publish.
   const f = src('src/app/farmer/dashboard/page.tsx')
-  const form = f.slice(f.indexOf('function ProduceListingForm({'), f.indexOf('function PreviewModal('))
-  it('runs in the 4 steps, in order, with Story and Quality inside step 1', () => {
+  const form = f.slice(f.indexOf('function ProduceListingFormInner({'), f.indexOf('function PreviewModal('))
+  it('shows the screens in order: what → grower → photo → price → stock → delivery → extras → review', () => {
     inOrder(form, [
-      "<FormStep n={1} title={L('What are you selling?'", '{/* Emoji picker */}', '{/* Name + variety */}', '{/* Who grew it', '{/* Category (#9)', '{/* Farming method */}',
-      '{/* Shelf life (required)', '{/* Availability window', '{/* Produce photos',
-      "<FormSubsection title={L('Story'", '{/* Description */}', '{/* Video link',
-      "<FormSubsection title={L('Quality details (optional)'", '{/* Quality params */}',
-      "<FormStep n={2} title={L('How do you want to sell?'", '<SellHowFields',
-      "<FormStep n={3} title={L('How much, and when?'", '{/* Quantity. The label', '<HarvestManager',
-      "<FormStep n={4} title={L('Delivery'", '<DeliveryFields', '<PickupPointsEditor',
-      '{/* Preview + Publish buttons */}',
+      "{step === 'what' && (", '<ProducePicker',
+      "{step === 'grower' && (", '<SourceFarmerPicker',
+      "{step === 'photo' && (", '<PhotoPicker',
+      "{step === 'price' && (", '<SellHowFields',
+      "{step === 'stock' && (", '{/* Quantity. The label', '{/* Shelf life (required)', '<HarvestManager',
+      "{step === 'delivery' && (", '<DeliveryFields', '<PickupPointsEditor',
+      "{step === 'extras' && (", '{/* Farming method */}', '{/* Description */}', '{/* Quality params */}', '{/* Availability window', '{/* Category (#9)', '{/* Emoji picker */}',
+      "{step === 'review' && (", '<PreviewCardView', '<ReviewRow',
+      '<WizardNav',
     ])
-    expect(form).not.toMatch(/<FormStep n=\{5\}|Photos and story|Who buys it, and at what price|part="sale"/)
+    expect(form).not.toMatch(/<FormStep n=/)
   })
-  it('quality is optional and closed by default; Story is always open', () => {
-    expect(form).toMatch(/title=\{L\('Quality details \(optional\)'[^>]*\} collapsible>/)
-    expect(form).not.toMatch(/title=\{L\('Story'[^>]*collapsible/)
-    expect(f).toMatch(/if \(collapsible\) \{\s*return \(\s*<details className="group/)
+  it('the optional details are + Add cards that can be skipped', () => {
+    const extras = form.slice(form.indexOf("{step === 'extras' && ("), form.indexOf("{step === 'review' && ("))
+    expect((extras.match(/<ExtraCard /g) ?? []).length).toBe(7)
+    expect(form).toContain("Skip — add these later")
   })
-  it('the error message sits by the Publish button, never inside the closed Quality box', () => {
-    const q = form.indexOf('{/* Quality params */}')
-    const err = form.indexOf('{error && (', q)
-    expect(err).toBeGreaterThan(form.indexOf("<FormStep n={4}"))
-    expect(err).toBeLessThan(form.indexOf('{/* Preview + Publish buttons */}'))
+  it('Publish sends the farmer to the first unfinished screen; Next checks the screen', () => {
+    const pub = form.slice(form.indexOf('const handlePublish = async () => {'))
+    expect(pub.indexOf('firstFailingStep(steps, stepError)')).toBeGreaterThan(-1)
+    expect(pub.indexOf('firstFailingStep(steps, stepError)')).toBeLessThan(pub.indexOf('setLoading(true)'))
+    expect(form).toMatch(/const goNext = \(\) => \{\s*const e = stepError\(step\)/)
+  })
+  it('a photo is required', () => {
+    expect(form).toMatch(/case 'photo':\s*return photos\.length > 0 \? null : L\(PHOTO_REQUIRED\.en, PHOTO_REQUIRED\.te\)/)
+  })
+  it('the error sits just above the Back / Next bar', () => {
+    const err = form.indexOf('{error && (', form.indexOf("{step === 'review' && ("))
+    expect(err).toBeGreaterThan(-1)
+    expect(err).toBeLessThan(form.indexOf('<WizardNav'))
+  })
+  it('copy never brings over the old stock or dates', () => {
+    expect(form).toContain("useState(editData?.stock_qty != null ? String(editData.stock_qty) : '')")
+    expect(form).toContain("useState(editData?.availability_from ?")
+    expect(form).toContain('const seed = editData ?? templateData ?? null')
   })
 })
 
-describe('moderator produce form (parity)', () => {
+describe('moderator produce form (parity) — the same screens', () => {
   const m = src('src/app/moderator/listings/ListingForm.tsx')
-  it('runs in the same 4 steps, in order, with Story and Quality inside step 1', () => {
+  it('shows the same screens in the same order', () => {
     inOrder(m, [
-      '<ModStep n={1} title="What are you selling?">', '<Field label="Farmer *">', 'Icon</span>', '<Field label="Harvest name *">', '<Field label="Category">', '<Field label="Method">',
-      '<Field label="Shelf life (days) *">', '<Field label="Available from">', '{/* Photos */}',
-      '<ModSubsection title="Story">', '<Field label="Description">', '<Field label="Video link (optional)">',
-      '<ModSubsection title="Quality details (optional)" collapsible>', '<Field label="Brix (sweetness)">', '<Field label="Soil pH">',
-      '<ModStep n={2} title="How do you want to sell?">', '<SellHowFields',
-      '<ModStep n={3} title="How much, and when?">', '<Field label="Stock available">',
-      '<ModStep n={4} title="Delivery">', '<DeliveryFields', '<PickupPointsSummary',
+      "{step === 'what' && (", '<Field label="Farmer *">', '<ProducePicker', '<Field label="Or type the harvest name *">',
+      "{step === 'grower' && (", '<Field label="Farmer who grows this *">',
+      "{step === 'photo' && (", '<PhotoPicker',
+      "{step === 'price' && (", '<SellHowFields',
+      "{step === 'stock' && (", '<Field label="Stock available">', '<Field label="First harvest date & time *">', '<Field label="Shelf life (days) *">', '<HarvestManager api="moderator"\n',
+      "{step === 'delivery' && (", '<DeliveryFields', '<PickupPointsSummary',
+      "{step === 'extras' && (", '<Field label="Method">', '<Field label="Variety">', '<Field label="Description">', '<Field label="Brix (sweetness)">', '<Field label="Available from">', '<Field label="Category">',
+      "{step === 'review' && (", '<ReviewRow',
+      '<WizardNav',
     ])
-    expect(m).not.toMatch(/<ModStep n=\{5\}|Photos and story|Who buys it, and at what price|part="sale"/)
+    expect(m).not.toMatch(/<ModStep |<ModSubsection /)
+  })
+  it('a photo is required and Save goes to the first unfinished screen', () => {
+    expect(m).toMatch(/case 'photo':\s*return photos\.length > 0 \? null : PHOTO_REQUIRED\.en/)
+    const sub = m.slice(m.indexOf('const submit = async () => {'))
+    expect(sub.indexOf('firstFailingStep(steps, stepError)')).toBeLessThan(sub.indexOf('setSubmitting(true)'))
+  })
+  it('Enter in a box moves on; only the Check screen saves', () => {
+    expect(m).toContain("onSubmit={(e) => { e.preventDefault(); if (step === 'review') submit(); else goNext() }}")
   })
 })
 
