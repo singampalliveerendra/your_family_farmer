@@ -10,7 +10,7 @@ import PickupPointsSummary from '@/components/moderator/PickupPointsSummary'
 import { EMPTY_COURIER_FORM, resolveCourier, type CourierForm } from '@/lib/courierOptions'
 import { clearDraft, draftHasContent, draftKey, draftPhotos, readDraft, writeDraft } from '@/lib/formDraft'
 import HarvestManager from '@/components/HarvestManager'
-import { useSourceFarmers, sourceFarmerLabel } from '@/components/SourceFarmerPicker'
+import { AddSourceFarmerInline, useSourceFarmers, sourceFarmerLabel } from '@/components/SourceFarmerPicker'
 import SellHowFields, { perUnitPriceRow, type RetailSellForm } from '@/components/SellHowFields'
 import { resolveRetailPack, unitAllowsRetailPacks, type PackTierForm } from '@/lib/packPricing'
 import { parseDeliveryMode } from '@/lib/fulfillment'
@@ -171,7 +171,7 @@ export default function ListingForm({
   // Only fires for an aggregator seller; a plain farmer gets no extra field.
   // Keyed on the chosen farmer, so switching sellers in create mode reloads
   // the right registry.
-  const { isAggregator, sourceFarmers, noSourceFarmers } = useSourceFarmers(farmerId)
+  const { isAggregator, sourceFarmers, noSourceFarmers, addSourceFarmer } = useSourceFarmers(farmerId)
 
   // Switching the seller invalidates any farmer already chosen — it belongs to
   // the previous aggregator's list, and the DB refuses a cross-aggregator
@@ -471,21 +471,29 @@ export default function ListingForm({
 
       {/* ── Aggregator sellers only: who actually grows this produce. */}
       {step === 'grower' && (
-        noSourceFarmers ? (
-          <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 font-semibold leading-snug">
-            This aggregator has no farmers in their list yet. Add them on the aggregator&apos;s
-            edit page first — every produce they list has to name one.
-          </p>
-        ) : (
-          <Field label="Farmer who grows this *">
-            <select value={form.source_farmer_id} onChange={set('source_farmer_id')} className={inputCls}>
-              <option value="">Select a farmer…</option>
-              {sourceFarmers.map((r) => (
-                <option key={r.id} value={r.id}>{sourceFarmerLabel(r)}</option>
-              ))}
-            </select>
-          </Field>
-        )
+        <div className="space-y-3">
+          {noSourceFarmers ? (
+            <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 font-semibold leading-snug">
+              This aggregator has no farmers in their list yet. Add the first one below — every produce they list has to name one.
+            </p>
+          ) : (
+            <Field label="Farmer who grows this *">
+              <select value={form.source_farmer_id} onChange={set('source_farmer_id')} className={inputCls}>
+                <option value="">Select a farmer…</option>
+                {sourceFarmers.map((r) => (
+                  <option key={r.id} value={r.id}>{sourceFarmerLabel(r)}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {/* "+ Add new farmer" here, so a new grower doesn't mean leaving the form (2026-12-16). */}
+          <AddSourceFarmerInline
+            endpoint="/api/moderator/source-farmers"
+            aggregatorId={farmerId}
+            startOpen={noSourceFarmers}
+            onAdded={(o) => { addSourceFarmer(o); setForm((f) => ({ ...f, source_farmer_id: o.id })) }}
+          />
+        </div>
       )}
 
       {/* ── Photo (required, 2026-12-16). */}

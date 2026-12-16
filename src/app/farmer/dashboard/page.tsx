@@ -2459,7 +2459,7 @@ function ProduceListingFormInner({
   // instead of on every harvest (client request 2026-08-14). Renders nothing
   // for a plain farmer.
   const [sourceFarmerId, setSourceFarmerId] = useState(seed?.source_farmer_id ?? '')
-  const { isAggregator, sourceFarmers, noSourceFarmers } = useSourceFarmers(farmerId)
+  const { isAggregator, sourceFarmers, noSourceFarmers, addSourceFarmer } = useSourceFarmers(farmerId)
   // #11 — delivery method for this listing: pickup only, farmer courier, or both.
   // Courier collects a flat charge within a radius (km) the farmer sets.
   // New produce starts with nothing picked — the farmer has to choose (see
@@ -3060,6 +3060,8 @@ function ProduceListingFormInner({
             value={sourceFarmerId}
             onChange={setSourceFarmerId}
             manageHref="/aggregator/farmers"
+            addEndpoint="/api/aggregator/source-farmers"
+            onAdded={addSourceFarmer}
           />
           </div>
         )}
