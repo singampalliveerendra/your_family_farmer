@@ -10,7 +10,7 @@ import { formatQty } from '@/lib/saleStep'
 // One approved template per message (body text is fixed in WhatsApp Manager —
 // only the {{n}} values below come from here):
 //   order_placed                buyer   {{1}} name  {{2}} order no.  {{3}} amount  {{4}} farmer
-//   yff_farmer_new_order        farmer  {{1}} order no.  {{2}} buyer  {{3}} phone  {{4}} items
+//   yff_farmer_new_order        farmer  {{1}} order no.  {{2}} buyer  {{3}} phone  {{4}} items (farmerItemsList)
 //                                       {{5}} amount  {{6}} payment  {{7}} delivery
 //   yff_order_cancelled         buyer   {{1}} name  {{2}} order no.  {{3}} farmer  {{4}} reason
 //   yff_order_confirmed         buyer   {{1}} name  {{2}} order no.  {{3}} farmer  {{4}} date
@@ -190,16 +190,55 @@ export function placedBuyerParams(rows: NotifyOrderRow[], farmerName: string | n
   ]
 }
 
+/**
+ * The farmer's item list (Trello card 2026-12: long orders lost items, and
+ * commas made them hard to tell apart). Meta refuses a newline inside a
+ * template value, so the items stay on one line, but numbered and split by
+ * " | ": "3 items: 1) Tomato 2 kg | 2) Okra 0.5 kg | 3) Papaya 1 piece".
+ * Items are never cut in half: when the list is longer than `max`, it shows the
+ * items that fit and ends with "+2 more - see Orders in the app". One item is
+ * just "Tomato 2 kg".
+ */
+export function farmerItemsList(rows: NotifyOrderRow[], max: number): string {
+  const items = rows.map((r) => waParam(`${r.produce_name ?? 'Item'} ${formatQty(r.quantity)} ${r.unit ?? ''}`, 80))
+  if (items.length === 0) return '-'
+  if (items.length === 1) return items[0]
+  const head = `${items.length} items: `
+  const numbered = items.map((t, i) => `${i + 1}) ${t}`)
+  const full = head + numbered.join(' | ')
+  if (full.length <= max) return full
+  let shown = numbered.length - 1
+  for (; shown > 0; shown--) {
+    const more = ` | +${items.length - shown} more - see Orders in the app`
+    if ((head + numbered.slice(0, shown).join(' | ') + more).length <= max) break
+  }
+  const more = `+${items.length - shown} more - see Orders in the app`
+  return shown > 0 ? `${head}${numbered.slice(0, shown).join(' | ')} | ${more}` : `${head}${more}`
+}
+
+/**
+ * Meta caps a template body at 1024 characters once the values are filled in.
+ * The fixed words of yff_farmer_new_order are not in this repo, so this keeps
+ * a generous allowance for them and gives the items whatever is left of the
+ * rest, between 300 (the old fixed cap) and 700.
+ */
+const FARMER_NEW_ORDER_TEMPLATE_TEXT = 320
+const WA_BODY_MAX = 1024
+
 export function farmerNewOrderParams(rows: NotifyOrderRow[]): string[] {
-  return [
+  const p = [
     waParam(orderCodeLabel(rows), 60),
     waParam(rows[0]?.buyer_name, 60),
     waParam(rows[0]?.buyer_phone, 20),
-    waParam(itemsSummary(rows), 300),
+    '',
     waParam(formatRupees(produceTotal(rows)), 20),
     waParam(paymentLabel(rows), 80),
     waParam(deliveryLabel(rows), 300),
   ]
+  const others = p.reduce((n, v) => n + v.length, 0)
+  const room = Math.min(700, Math.max(300, WA_BODY_MAX - FARMER_NEW_ORDER_TEMPLATE_TEXT - others))
+  p[3] = farmerItemsList(rows, room)
+  return p
 }
 
 export type CancelledBy = 'buyer' | 'farmer'
