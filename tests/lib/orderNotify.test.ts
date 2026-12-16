@@ -14,6 +14,7 @@ import {
   placedBuyerParams,
   sellerWithGrowers,
   farmerNewOrderParams,
+  farmerItemsList,
   cancelledParams,
   cancelReason,
   formatFulfillment,
@@ -261,5 +262,45 @@ describe('sellerWithGrowers', () => {
 
   it('falls back to the grower alone when the seller has no name', () => {
     expect(sellerWithGrowers(null, ['Ramu'])).toBe('Ramu')
+  })
+})
+
+describe('farmer new-order item list (Trello: long orders lost items)', () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => row({ id: `o${i}`, produce_name: `Produce number ${i + 1}`, quantity: 1 }))
+
+  it('one item stays plain', () => {
+    expect(farmerItemsList([row()], 300)).toBe('Tomato 2 kg')
+  })
+
+  it('several items are counted, numbered and split by " | ", not commas', () => {
+    expect(farmerItemsList([row(), row({ produce_name: 'Okra', quantity: 0.5 }), row({ produce_name: 'Papaya', quantity: 1, unit: 'piece' })], 300))
+      .toBe('3 items: 1) Tomato 2 kg | 2) Okra 0.5 kg | 3) Papaya 1 piece')
+  })
+
+  it('a long list shows whole items only, then "+N more"', () => {
+    const out = farmerItemsList(many(40), 300)
+    expect(out.length).toBeLessThanOrEqual(300)
+    expect(out.startsWith('40 items: 1) Produce number 1 1 kg | 2)')).toBe(true)
+    const m = out.match(/\+(\d+) more - see Orders in the app$/)
+    expect(m).not.toBeNull()
+    const shown = (out.match(/\d+\) /g) ?? []).length
+    expect(shown + Number(m![1])).toBe(40)
+    expect(out).not.toContain('…')
+  })
+
+  it('never has a newline or more than four spaces (Meta 132018)', () => {
+    const out = farmerItemsList([row({ produce_name: 'Tomato\nCountry     red' }), row()], 300)
+    expect(out).not.toMatch(/[\r\n\t]/)
+    expect(out).not.toMatch(/\s{5,}/)
+  })
+
+  it('the new-order message gives the items more room than the old 300 cap, inside 1024', () => {
+    const p = farmerNewOrderParams(many(30))
+    expect(p).toHaveLength(7)
+    expect(p[3].length).toBeGreaterThan(300)
+    expect(p.reduce((n, v) => n + v.length, 0) + 320).toBeLessThanOrEqual(1024)
+    // A modest order fits whole.
+    expect(farmerNewOrderParams(many(8))[3]).not.toContain('more - see Orders')
   })
 })
