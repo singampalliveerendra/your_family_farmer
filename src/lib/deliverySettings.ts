@@ -22,10 +22,12 @@ type Msg = { en: string; te: string }
 export const DELIVERY_SETTINGS_COLUMNS = 'cargo_services, cargo_paid_by, local_paid_by, local_delivery_charge, local_radius_km'
 /** + the optional cargo minimum (scripts/cargo-min-order-migration.sql). */
 export const DELIVERY_SETTINGS_COLUMNS_MIN = `${DELIVERY_SETTINGS_COLUMNS}, cargo_min_order`
+/** + the optional home-delivery minimum (scripts/local-min-order-migration.sql). */
+export const DELIVERY_SETTINGS_COLUMNS_MINS = `${DELIVERY_SETTINGS_COLUMNS_MIN}, local_min_order`
 
 export type DeliverySettings = ProfileDelivery
 
-export const EMPTY_SETTINGS: DeliverySettings = { cargoServices: [], cargoPaidBy: null, localPaidBy: null, localCharge: null, localRadiusKm: null, cargoMinOrder: null }
+export const EMPTY_SETTINGS: DeliverySettings = { cargoServices: [], cargoPaidBy: null, localPaidBy: null, localCharge: null, localRadiusKm: null, cargoMinOrder: null, localMinOrder: null }
 
 const paid = (v: unknown): PaidBy | null => (v === 'farmer' || v === 'buyer' ? v : null)
 const num = (v: unknown): number | null => {
@@ -44,6 +46,7 @@ export function settingsFromRow(row: Record<string, unknown> | null | undefined)
     localCharge: num(row.local_delivery_charge),
     localRadiusKm: num(row.local_radius_km),
     cargoMinOrder: cargoMinValue(row.cargo_min_order),
+    localMinOrder: cargoMinValue(row.local_min_order),
   }
 }
 
@@ -58,6 +61,8 @@ export type SettingsForm = {
   localPaidBy: PaidBy | ''
   localCharge: string
   localRadius: string
+  /** Optional ₹ minimum for local home delivery; '' = none. */
+  localMin: string
 }
 
 export function formFromSettings(s: DeliverySettings): SettingsForm {
@@ -70,6 +75,7 @@ export function formFromSettings(s: DeliverySettings): SettingsForm {
     localPaidBy: s.localPaidBy ?? '',
     localCharge: s.localCharge !== null && s.localCharge > 0 ? String(s.localCharge) : '',
     localRadius: s.localRadiusKm !== null ? String(s.localRadiusKm) : '',
+    localMin: s.localMinOrder ? String(s.localMinOrder) : '',
   }
 }
 
@@ -82,6 +88,7 @@ export function bodyFromForm(f: SettingsForm): Record<string, unknown> {
     local_paid_by: f.localPaidBy || null,
     local_delivery_charge: f.localCharge,
     local_radius_km: f.localRadius,
+    local_min_order: f.localMin,
   }
 }
 
@@ -114,6 +121,9 @@ export function validateSettings(
     if (c <= 0 || c > MAX_COURIER_CHARGE) return fail('Delivery charge must be above 0. If it is free, choose "I pay".', 'డెలివరీ ఛార్జ్ 0 కంటే ఎక్కువ ఉండాలి. ఉచితమైతే "నేను భరిస్తా" ఎంచుకోండి.')
     charge = Math.round(c)
   }
+  // Optional minimum for local home delivery (2026-12-17): blank = none.
+  const localMinRaw = num(body.local_min_order)
+  if (localMinRaw !== null && cargoMinValue(localMinRaw) === null) return fail(`Minimum order for home delivery must be ₹1 to ₹${MAX_COURIER_CHARGE}, or left blank.`, `ఇంటి డెలివరీ కనీస ఆర్డర్ ₹1 నుండి ₹${MAX_COURIER_CHARGE} ఉండాలి, లేదా ఖాళీగా వదలండి.`)
   if (!localPaidBy && inUse.local) return fail('Some of your produce is delivered locally — choose who pays for local delivery.', 'మీ కొన్ని ఉత్పత్తులు లోకల్‌గా డెలివరీ అవుతాయి — లోకల్ డెలివరీ ఖర్చు ఎవరు భరిస్తారో ఎంచుకోండి.')
 
   const settings: DeliverySettings = {
@@ -123,6 +133,7 @@ export function validateSettings(
     localCharge: charge,
     localRadiusKm: radius === null ? null : Math.round(radius),
     cargoMinOrder: services.length ? cargoMinValue(minRaw) : null,
+    localMinOrder: localPaidBy ? cargoMinValue(localMinRaw) : null,
   }
   return {
     ok: true,
@@ -134,6 +145,7 @@ export function validateSettings(
       local_delivery_charge: settings.localCharge,
       local_radius_km: settings.localRadiusKm,
       cargo_min_order: settings.cargoMinOrder,
+      local_min_order: settings.localMinOrder,
     },
   }
 }
@@ -149,7 +161,7 @@ export function settingsSummary(s: DeliverySettings, L: (en: string, te: string)
     : null
   const km = s.localRadiusKm ?? 25
   const local = localReady(s)
-    ? `${L(`Within ${km} km`, `${km} కి.మీ. లోపు`)} · ${s.localPaidBy === 'farmer' ? L('free for the buyer', 'కొనుగోలుదారుకు ఉచితం') : `₹${s.localCharge} ${L('per order', 'ఒక్కో ఆర్డర్')}`}`
+    ? `${L(`Within ${km} km`, `${km} కి.మీ. లోపు`)} · ${s.localPaidBy === 'farmer' ? L('free for the buyer', 'కొనుగోలుదారుకు ఉచితం') : `₹${s.localCharge} ${L('per order', 'ఒక్కో ఆర్డర్')}`}${s.localMinOrder ? ` · ${L(`min ₹${s.localMinOrder}`, `కనీసం ₹${s.localMinOrder}`)}` : ''}`
     : null
   return { cargo, local }
 }
@@ -161,13 +173,20 @@ export function settingsSummary(s: DeliverySettings, L: (en: string, te: string)
  * not run (no columns yet) — routes then refuse Cargo / Both with
  * COURIER_NOT_READY and keep the old behaviour for Local.
  */
-export async function loadSettings(db: SupabaseClient, farmerId: string): Promise<{ ready: boolean; settings: DeliverySettings; minReady?: boolean }> {
+export async function loadSettings(db: SupabaseClient, farmerId: string): Promise<{ ready: boolean; settings: DeliverySettings; minReady?: boolean; localMinReady?: boolean }> {
   const read = (cols: string) => db.from('farmers').select(cols).eq('id', farmerId).maybeSingle()
-  let { data, error } = await read(DELIVERY_SETTINGS_COLUMNS_MIN)
+  let { data, error } = await read(DELIVERY_SETTINGS_COLUMNS_MINS)
   let minReady = true
+  let localMinReady = true
+  // local-min-order-migration.sql not run yet: read without the home-delivery minimum.
+  if (error && isMissingColumnError(error.message, 'local_min_order')) {
+    localMinReady = false
+    ;({ data, error } = await read(DELIVERY_SETTINGS_COLUMNS_MIN))
+  }
   // cargo-min-order-migration.sql not run yet: read without the minimum.
   if (error && isMissingColumnError(error.message, 'cargo_min_order')) {
     minReady = false
+    localMinReady = false
     ;({ data, error } = await read(DELIVERY_SETTINGS_COLUMNS))
   }
   if (error) {
@@ -176,7 +195,7 @@ export async function loadSettings(db: SupabaseClient, farmerId: string): Promis
     }
     return { ready: true, settings: { ...EMPTY_SETTINGS } }
   }
-  return { ready: true, minReady, settings: settingsFromRow(data as Record<string, unknown> | null) }
+  return { ready: true, minReady, localMinReady, settings: settingsFromRow(data as Record<string, unknown> | null) }
 }
 
 /** Did a produce save fail because the profile has no cargo services (the DB trigger)? */
@@ -209,6 +228,14 @@ export async function saveSettings(
   const v = validateSettings(body, inUse)
   if (!v.ok) return { ok: false, error: v.error, status: 400 }
   let { error } = await db.from('farmers').update(v.columns).eq('id', farmerId)
+  // No local_min_order column yet: save the rest, but don't pretend a minimum was kept.
+  if (error && isMissingColumnError(error.message, 'local_min_order')) {
+    if (v.settings.localMinOrder) return { ok: false, status: 503, error: { en: 'Minimum order for home delivery is not switched on yet. Leave it blank for now.', te: 'ఇంటి డెలివరీ కనీస ఆర్డర్ ఇంకా ప్రారంభం కాలేదు. ప్రస్తుతానికి ఖాళీగా వదలండి.' } }
+    const { local_min_order: _dropLocal, ...rest } = v.columns
+    void _dropLocal
+    v.columns = rest
+    ;({ error } = await db.from('farmers').update(v.columns).eq('id', farmerId))
+  }
   // No cargo_min_order column yet: save the rest, but don't pretend a minimum was kept.
   if (error && isMissingColumnError(error.message, 'cargo_min_order')) {
     if (v.settings.cargoMinOrder) return { ok: false, status: 503, error: { en: 'Minimum order for cargo is not switched on yet. Leave it blank for now.', te: 'కార్గో కనీస ఆర్డర్ ఇంకా ప్రారంభం కాలేదు. ప్రస్తుతానికి ఖాళీగా వదలండి.' } }

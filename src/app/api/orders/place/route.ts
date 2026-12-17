@@ -7,7 +7,7 @@ import { getConsumerSessionFromRequest } from '@/lib/session'
 import { createGuestOrderToken } from '@/lib/guest-order-token'
 import { getTierPrice } from '@/lib/pricing'
 import { packLinePrice } from '@/lib/packPricing'
-import { CARGO_LOCAL_KM, cargoMinMessage, cargoNeeded, cargoShortBy, checkCargoChoice, sendsByCargo } from '@/lib/courierOptions'
+import { CARGO_LOCAL_KM, cargoMinMessage, cargoNeeded, cargoShortBy, checkCargoChoice, localMinMessage, localShortBy, sendsByCargo } from '@/lib/courierOptions'
 import { farmAreas } from '@/lib/farmArea'
 import { normalizePhone } from '@/lib/phone'
 import { isSelfOrder } from '@/lib/sellerBuyerLink'
@@ -600,6 +600,27 @@ export async function POST(req: NextRequest) {
       const buyerPoint = body.buyerLat != null && body.buyerLng != null && Number.isFinite(bLat) && Number.isFinite(bLng) ? { lat: bLat, lng: bLng } : null
       if (cargoNeeded(area, buyerPoint)) {
         return bad(`${cargoHome[0].name} comes to you by cargo — you are more than ${CARGO_LOCAL_KM} km from the farm (or your location is not set). Please choose a cargo service in the cart.`)
+      }
+    }
+  }
+
+  // The farmer's optional minimum for LOCAL home delivery (2026-12-17,
+  // scripts/local-min-order-migration.sql): this farmer's home-delivered lines,
+  // on the server's own prices (total_price is still the line price here).
+  // Cargo far away was refused just above, so these are all local. Pickup has
+  // no minimum. A missing column (migration not run) skips the check.
+  if (homeIds.length) {
+    const { data: minRows, error: minErr } = await supabase.from('produce_listings').select('id, courier_type, local_min_order').in('id', homeIds)
+    if (!minErr) {
+      const minById = new Map(((minRows ?? []) as Array<{ id: string; courier_type?: string | null; local_min_order?: number | null }>)
+        .map((r) => [r.id, r.courier_type === 'local' || r.courier_type === 'both' ? r.local_min_order ?? null : null]))
+      const homeLines = rows
+        .filter((r) => r.delivery_type === 'home_delivery')
+        .map((r) => ({ localMinOrder: minById.get(String(r.produce_listing_id)) ?? null, amount: Number(r.total_price) || 0 }))
+      const { min, short } = localShortBy(homeLines)
+      if (short > 0) {
+        const { data: fRow } = await supabase.from('farmers').select('name').eq('id', farmerId).maybeSingle()
+        return bad(localMinMessage((fRow as { name?: string } | null)?.name || 'This farmer', min, short).en)
       }
     }
   }

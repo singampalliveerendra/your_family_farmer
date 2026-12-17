@@ -10,14 +10,14 @@ import {
 // radius are set ONCE on the farmer's profile; each produce only picks
 // Local / Cargo / Both.
 
-const FULL: DeliverySettings = { cargoServices: ['VRL Logistics', 'Sri Durga Parcels'], cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: 40, localRadiusKm: 12, cargoMinOrder: null }
+const FULL: DeliverySettings = { cargoServices: ['VRL Logistics', 'Sri Durga Parcels'], cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: 40, localRadiusKm: 12, cargoMinOrder: null, localMinOrder: null }
 const errOf = (r: ReturnType<typeof validateSettings>) => (r.ok ? '' : r.error.en)
 
 describe('validateSettings', () => {
   it('saves a full profile, cleaned', () => {
     const r = validateSettings({ cargo_services: [' VRL  Logistics', 'vrl logistics', 'Sri Durga Parcels'], cargo_paid_by: 'buyer', local_paid_by: 'buyer', local_delivery_charge: '40', local_radius_km: '12' })
     expect(r).toEqual({ ok: true, settings: FULL, columns: {
-      cargo_services: ['VRL Logistics', 'Sri Durga Parcels'], cargo_paid_by: 'buyer', local_paid_by: 'buyer', local_delivery_charge: 40, local_radius_km: 12, cargo_min_order: null,
+      cargo_services: ['VRL Logistics', 'Sri Durga Parcels'], cargo_paid_by: 'buyer', local_paid_by: 'buyer', local_delivery_charge: 40, local_radius_km: 12, cargo_min_order: null, local_min_order: null,
     } })
   })
   it('every part is optional: a farmer who never sends by cargo leaves it empty', () => {
@@ -67,12 +67,12 @@ describe('ready checks', () => {
 describe('form ↔ settings ↔ row', () => {
   it('known services ticked, others in the Other box, and back', () => {
     const f = formFromSettings(FULL)
-    expect(f).toEqual({ cargoServices: ['VRL Logistics'], otherCargo: 'Sri Durga Parcels', cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: '40', localRadius: '12', cargoMin: '' })
+    expect(f).toEqual({ cargoServices: ['VRL Logistics'], otherCargo: 'Sri Durga Parcels', cargoPaidBy: 'buyer', localPaidBy: 'buyer', localCharge: '40', localRadius: '12', cargoMin: '', localMin: '' })
     expect(validateSettings(bodyFromForm(f))).toMatchObject({ ok: true, settings: FULL })
   })
   it('a farmers row → settings', () => {
     expect(settingsFromRow({ cargo_services: ['SRMT'], cargo_paid_by: 'farmer', local_paid_by: null, local_delivery_charge: null, local_radius_km: null }))
-      .toEqual({ cargoServices: ['SRMT'], cargoPaidBy: 'farmer', localPaidBy: null, localCharge: null, localRadiusKm: null, cargoMinOrder: null })
+      .toEqual({ cargoServices: ['SRMT'], cargoPaidBy: 'farmer', localPaidBy: null, localCharge: null, localRadiusKm: null, cargoMinOrder: null, localMinOrder: null })
     expect(settingsFromRow(null)).toEqual(EMPTY_SETTINGS)
   })
   it('summary lines for the produce form', () => {
@@ -157,5 +157,48 @@ describe('minimum order for cargo', () => {
     expect(sql).toContain('NEW.cargo_min_order := f.cargo_min_order')
     expect(sql).toMatch(/AFTER UPDATE OF cargo_services, cargo_paid_by, local_paid_by, local_delivery_charge, local_radius_km, cargo_min_order/)
     expect(readFileSync(join(process.cwd(), 'scripts/staging-schema.sql'), 'utf8')).toContain('farmers_cargo_min_order_check')
+  })
+})
+
+// Client 2026-12-17: an OPTIONAL minimum (₹) for LOCAL home delivery. Pickup never has one.
+describe('minimum order for home delivery', () => {
+  const base = { local_paid_by: 'farmer' }
+  it('blank = no minimum', () => {
+    expect(validateSettings({ ...base, local_min_order: '' })).toMatchObject({ ok: true, settings: { localMinOrder: null }, columns: { local_min_order: null } })
+    expect(validateSettings(base)).toMatchObject({ ok: true, settings: { localMinOrder: null } })
+  })
+  it('a typed amount is saved', () => {
+    expect(validateSettings({ ...base, local_min_order: '200' })).toMatchObject({ ok: true, settings: { localMinOrder: 200 }, columns: { local_min_order: 200 } })
+  })
+  it('0 or too big → refused', () => {
+    expect(errOf(validateSettings({ ...base, local_min_order: '0' }))).toMatch(/Minimum order for home delivery/)
+    expect(errOf(validateSettings({ ...base, local_min_order: '100000' }))).toMatch(/Minimum order for home delivery/)
+  })
+  it('no local delivery set → the minimum is cleared', () => {
+    expect(validateSettings({ local_min_order: '200' })).toMatchObject({ ok: true, settings: { localMinOrder: null } })
+  })
+  it('separate from the cargo minimum', () => {
+    const r = validateSettings({ cargo_services: ['SRMT'], cargo_paid_by: 'buyer', cargo_min_order: '500', ...base, local_min_order: '200' })
+    expect(r).toMatchObject({ ok: true, settings: { cargoMinOrder: 500, localMinOrder: 200 } })
+  })
+  it('form round trip and summary', () => {
+    const s: DeliverySettings = { ...FULL, localMinOrder: 200 }
+    const f = formFromSettings(s)
+    expect(f.localMin).toBe('200')
+    expect(validateSettings(bodyFromForm(f))).toMatchObject({ ok: true, settings: { localMinOrder: 200 } })
+    expect(settingsSummary(s, (en) => en).local).toContain('min ₹200')
+    expect(settingsSummary(s, (en) => en).cargo).not.toContain('min ₹200')
+    expect(settingsFromRow({ local_paid_by: 'farmer', local_min_order: 150 }).localMinOrder).toBe(150)
+  })
+  it('the migration copies the minimum onto local / both produce and re-syncs on change', () => {
+    const sql = readFileSync(join(process.cwd(), 'scripts/local-min-order-migration.sql'), 'utf8')
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS local_min_order integer')
+    expect(sql).toContain('NEW.local_min_order := f.local_min_order')
+    // Keeps the cargo minimum copy from #38.
+    expect(sql).toContain('NEW.cargo_min_order := f.cargo_min_order')
+    expect(sql).toMatch(/AFTER UPDATE OF cargo_services, cargo_paid_by, local_paid_by, local_delivery_charge, local_radius_km, cargo_min_order, local_min_order/)
+    expect(sql).toContain('OLD.local_min_order IS DISTINCT FROM NEW.local_min_order')
+    expect(readFileSync(join(process.cwd(), 'scripts/staging-schema.sql'), 'utf8')).toContain('farmers_local_min_order_check')
+    expect(readFileSync(join(process.cwd(), 'scripts/CHECK-prod-migrations.sql'), 'utf8')).toMatch(/'local-min-order', 'farmers\.local_min_order'/)
   })
 })

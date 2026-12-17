@@ -11,7 +11,7 @@ import {
   checkCargoChoice,
   sendsByCargo,
   EMPTY_COURIER_FORM,
-  type ProfileDelivery, cargoMinMessage, cargoMinValue, cargoShortBy } from '@/lib/courierOptions'
+  type ProfileDelivery, cargoMinMessage, cargoMinValue, cargoShortBy, localMinMessage, localShortBy } from '@/lib/courierOptions'
 import { parseRetailReachSave, reachFor } from '@/lib/retailReach'
 import { CARGO_LOCAL_KM, cargoNeeded } from '@/lib/courierOptions'
 
@@ -278,5 +278,29 @@ describe('cargo minimum', () => {
   })
   it('message names the farmer, the minimum and what is left', () => {
     expect(cargoMinMessage('Ravi', 500, 420).en).toBe('Ravi sends by cargo only for orders of ₹500 or more. Add ₹420 more, or choose Pickup.')
+  })
+})
+
+// Client 2026-12-17: the farmer's optional minimum for LOCAL home delivery.
+describe('local home-delivery minimum', () => {
+  it('cartCargoFields carries it for Local and Both produce only', () => {
+    expect(cartCargoFields({ courier_type: 'local', local_min_order: 200 })).toEqual({ localMinOrder: 200 })
+    expect(cartCargoFields({ courier_type: 'local' })).toEqual({})
+    expect(cartCargoFields({ courier_type: 'both', cargo_services: ['SRMT'], delivery_paid_by: 'buyer', cargo_min_order: 500, local_min_order: 200 }))
+      .toEqual({ courierType: 'cargo', cargoServices: ['SRMT'], deliveryPaidBy: 'buyer', cargoMinOrder: 500, localMinOrder: 200 })
+    expect(cartCargoFields({ courier_type: 'cargo', cargo_services: ['SRMT'], local_min_order: 200 })).not.toHaveProperty('localMinOrder')
+    expect(cartCargoFields({ courier_type: null, local_min_order: 200 })).toEqual({})
+  })
+  it('localShortBy adds the farmer’s home-delivered lines', () => {
+    expect(localShortBy([])).toEqual({ min: 0, short: 0 })
+    expect(localShortBy([{ localMinOrder: 200, amount: 80 }, { localMinOrder: 200, amount: 40 }])).toEqual({ min: 200, short: 80 })
+    expect(localShortBy([{ localMinOrder: 200, amount: 150 }, { localMinOrder: null, amount: 60 }])).toEqual({ min: 200, short: 0 })
+    expect(localShortBy([{ localMinOrder: null, amount: 10 }])).toEqual({ min: 0, short: 0 })
+  })
+  it('the message names the farmer, the minimum and what is left, and offers Pickup', () => {
+    const m = localMinMessage('Ramu', 200, 80)
+    expect(m.en).toBe('Ramu delivers home only for orders of ₹200 or more. Add ₹80 more, or choose Pickup.')
+    expect(m.te).toContain('₹200')
+    expect(m.te).toContain('₹80')
   })
 })

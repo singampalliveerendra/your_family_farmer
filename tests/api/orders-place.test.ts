@@ -704,3 +704,45 @@ describe('cargo only for far buyers (20 km)', () => {
     expect(r.status).toBe(200)
   })
 })
+
+// Client 2026-12-17: the farmer's optional minimum for LOCAL home delivery.
+// Pickup never has a minimum.
+describe('home-delivery minimum', () => {
+  const home = (extra: Record<string, unknown> = {}) => order({
+    paymentMethod: 'cod',
+    deliveryType: 'home_delivery',
+    items: [{ listingId: LISTING_ID, qty: 2, deliveryType: 'home_delivery' }],
+    deliveryAddress: '12 Main Road, Near Temple', deliveryCity: 'Tadepalligudem', deliveryPincode: '534101',
+    ...extra,
+  })
+  const local = (min: number | null) => Object.assign(db.listings[0], { courier_type: 'local', local_min_order: min })
+
+  it('below the minimum → refused with the farmer’s name, nothing written, no stock taken', async () => {
+    local(200)
+    db.farmers[0].name = 'Ramu'
+    const r = await place(home())
+    expect(r.status).toBe(400)
+    expect((await r.json()).error).toBe('Ramu delivers home only for orders of ₹200 or more. Add ₹120 more, or choose Pickup.')
+    expect(db.orders).toHaveLength(0)
+    expect(db.listings[0].stock_qty).toBe(10)
+  })
+  it('at or above the minimum → placed', async () => {
+    local(80)
+    expect((await place(home())).status).toBe(200)
+  })
+  it('no minimum set → placed as before', async () => {
+    local(null)
+    expect((await place(home())).status).toBe(200)
+  })
+  it('pickup has no minimum', async () => {
+    local(200)
+    const r = await place(order({ paymentMethod: 'cod', deliveryType: 'self_pickup', items: [{ listingId: LISTING_ID, qty: 2, deliveryType: 'self_pickup' }] }))
+    expect(r.status).toBe(200)
+  })
+  it('a cargo-only produce does not use the local minimum', async () => {
+    Object.assign(db.listings[0], { courier_type: 'cargo', local_min_order: 200 })
+    // Near the farm, so the 20 km cargo rule lets home delivery through.
+    farmArea = { lat: 16.81, lng: 81.53 }
+    expect((await place(home({ buyerLat: 16.85, buyerLng: 81.56 }))).status).toBe(200)
+  })
+})
