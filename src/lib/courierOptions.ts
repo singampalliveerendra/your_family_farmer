@@ -79,6 +79,8 @@ export type ProfileDelivery = {
   localRadiusKm: number | null
   /** Optional ₹ minimum for a cargo parcel (2026-12-04); null = no minimum. */
   cargoMinOrder?: number | null
+  /** Optional ₹ minimum for local home delivery (2026-12-17); null = no minimum. Pickup never has one. */
+  localMinOrder?: number | null
 }
 
 /** Is cargo ready to be chosen on a produce? */
@@ -240,6 +242,8 @@ export type CartCargoFields = {
   deliveryPaidBy?: PaidBy
   /** The farmer's optional ₹ minimum for a cargo parcel (2026-12-04). */
   cargoMinOrder?: number
+  /** The farmer's optional ₹ minimum for local home delivery (2026-12-17). */
+  localMinOrder?: number
 }
 
 /** A ₹ minimum as stored (1–99999), or null for none / junk. */
@@ -250,15 +254,20 @@ export function cargoMinValue(v: unknown): number | null {
 }
 
 /** The cargo fields for a cart line (nothing for local / pickup produce). */
-export function cartCargoFields(l: { courier_type?: unknown; cargo_services?: unknown; delivery_paid_by?: unknown; cargo_min_order?: unknown } | null | undefined): CartCargoFields {
+export function cartCargoFields(l: { courier_type?: unknown; cargo_services?: unknown; delivery_paid_by?: unknown; cargo_min_order?: unknown; local_min_order?: unknown } | null | undefined): CartCargoFields {
+  if (!l) return {}
+  // The local home-delivery minimum (2026-12-17) rides along for Local / Both produce.
+  const localMin = l.courier_type === 'local' || l.courier_type === 'both' ? cargoMinValue(l.local_min_order) : null
+  const local = localMin !== null ? { localMinOrder: localMin } : {}
   // 'both' (2026-11-27) goes by cargo to far buyers too.
-  if (!l || !sendsByCargo(l.courier_type)) return {}
+  if (!sendsByCargo(l.courier_type)) return local
   const services = normalizeCargoServices(l.cargo_services)
-  if (!services.length) return {}
+  if (!services.length) return local
   const min = cargoMinValue(l.cargo_min_order)
   return {
     courierType: 'cargo', cargoServices: services, deliveryPaidBy: l.delivery_paid_by === 'farmer' ? 'farmer' : 'buyer',
     ...(min !== null ? { cargoMinOrder: min } : {}),
+    ...local,
   }
 }
 
@@ -275,6 +284,24 @@ export function cargoShortBy(lines: ReadonlyArray<{ cargoMinOrder?: number | nul
   if (!min) return { min: 0, short: 0 }
   const subtotal = lines.reduce((s, l) => s + (Number.isFinite(l.amount) ? l.amount : 0), 0)
   return { min, short: Math.max(0, Math.ceil(min - subtotal)) }
+}
+
+/**
+ * How much more (₹) a farmer's LOCAL home-delivery items need to reach the
+ * farmer's optional minimum (2026-12-17); 0 = fine. Same sum as cargo: the
+ * farmer price of every home-delivered line of that farmer, fees not counted.
+ * Pickup lines are never passed in — pickup has no minimum.
+ */
+export function localShortBy(lines: ReadonlyArray<{ localMinOrder?: number | null; amount: number }>): { min: number; short: number } {
+  return cargoShortBy(lines.map((l) => ({ cargoMinOrder: l.localMinOrder, amount: l.amount })))
+}
+
+/** The buyer-facing message when local home delivery is below the minimum. */
+export function localMinMessage(farmerName: string, min: number, short: number): Msg {
+  return {
+    en: `${farmerName} delivers home only for orders of ₹${min} or more. Add ₹${short} more, or choose Pickup.`,
+    te: `${farmerName} ₹${min} లేదా అంతకంటే ఎక్కువ ఆర్డర్లకే ఇంటికి డెలివరీ చేస్తారు. ఇంకా ₹${short} జోడించండి, లేదా పికప్ ఎంచుకోండి.`,
+  }
 }
 
 /** The buyer-facing message when a cargo parcel is below the minimum. */

@@ -62,7 +62,7 @@ import { formatPickupSlots, type PickupSchedule, type PickupPhones } from '@/lib
 import { loadCashfreeScript, runCashfreeCheckout } from '@/lib/cashfreeCheckout'
 import { withoutBulkLines } from '@/lib/cartLine'
 import { packLabel, packPerUnit, packsText, type CartPackFields } from '@/lib/packPricing'
-import { cargoMinMessage, cargoNeeded, cargoShortBy, commonCargoServices, parcelPaidBy, type CartCargoFields } from '@/lib/courierOptions'
+import { cargoMinMessage, cargoNeeded, cargoShortBy, commonCargoServices, localMinMessage, localShortBy, parcelPaidBy, type CartCargoFields } from '@/lib/courierOptions'
 import { useSavedBuyer } from '@/lib/savedBuyer'
 
 export type CartItem = {
@@ -982,7 +982,14 @@ export function CartSheet({
   const cargoShortOf = (g: CartItem[]) =>
     cargoShortBy(cargoLinesOf(g).map((it) => ({ cargoMinOrder: it.cargoMinOrder, amount: (it.pricePerKg ?? 0) * it.qty })))
   const anyCargoShort = farmerGroups.some((g) => cargoShortOf(g).short > 0)
-  const detailsMissing = baseDetailsMissing || deliveryDetailsMissing || anyPickupPhoneInvalid || anyCargoMissing || anyCargoShort
+  // The farmer's optional minimum for LOCAL home delivery (2026-12-17): the
+  // farmer's home-delivered lines that are not cargo. Pickup has no minimum.
+  // The server checks it too.
+  const localShortOf = (g: CartItem[]) =>
+    localShortBy(g.filter((it) => deliveryOf(it) === 'home_delivery' && !isTransported(it))
+      .map((it) => ({ localMinOrder: it.localMinOrder, amount: (it.pricePerKg ?? 0) * it.qty })))
+  const anyLocalShort = farmerGroups.some((g) => localShortOf(g).short > 0)
+  const detailsMissing = baseDetailsMissing || deliveryDetailsMissing || anyPickupPhoneInvalid || anyCargoMissing || anyCargoShort || anyLocalShort
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -2345,6 +2352,18 @@ export function CartSheet({
                         </div>
                         )
                       })}
+
+                      {/* Below the farmer's home-delivery minimum (2026-12-17). */}
+                      {(() => {
+                        const { min, short } = localShortOf(group)
+                        if (short <= 0) return null
+                        const m = localMinMessage(f.farmerName, min, short)
+                        return (
+                          <p role="alert" className="mt-2 text-[12px] font-semibold text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 leading-snug">
+                            {L(m.en, m.te)}
+                          </p>
+                        )
+                      })()}
 
                       {total > 0 && (() => {
                         // This farmer's share of the one checkout delivery charge:

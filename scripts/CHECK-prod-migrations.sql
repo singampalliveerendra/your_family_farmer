@@ -283,6 +283,13 @@ SELECT * FROM (
     CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_name='farmers' AND column_name='import_mapping')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- local-min-order-migration.sql (needs #37 + #38). Without it the
+  -- "Minimum order for home delivery" box is hidden and nothing is checked.
+  SELECT 43, 'local-min-order', 'farmers.local_min_order',
+    CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_name='farmers' AND column_name='local_min_order')
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 
