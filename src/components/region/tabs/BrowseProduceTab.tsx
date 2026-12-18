@@ -10,7 +10,6 @@ import { useLang } from '@/lib/LanguageContext'
 import { localizeName } from '@/lib/localizeName'
 import { matchesProduceQuery } from '@/lib/produceSearch'
 import { useCart } from '@/components/consumer/Cart'
-import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
 
 type ProduceItem = {
@@ -59,7 +58,6 @@ export default function BrowseProduceTab({
 }) {
   const { tx, lang, L } = useLang()
   const { addItem, cart } = useCart()
-  const { requireAuth } = useConsumerAuth()
   // The buyer's saved location → transportable produce shows its charge and
   // goes into the cart by the farmer's courier (same rule as the home grid).
   const buyer = useSavedBuyer()
@@ -85,7 +83,9 @@ export default function BrowseProduceTab({
     // The farmer's phone is not public since the security fix (2026-11-04);
     // a real seller is enough to add to the cart.
     if (!farmer) return
-    requireAuth(() => doAddToCart(item, farmer))
+    // No login to add (2026-12-18 UX review): the cart lives on the phone; login is
+    // asked once, at "Place order".
+    doAddToCart(item, farmer)
   }
 
   const doAddToCart = (item: ProduceItem, farmer: Farmer) => {

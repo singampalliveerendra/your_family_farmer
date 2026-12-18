@@ -885,7 +885,6 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
 
   const { tx, lang, L } = useLang()
   const { cart, addItem, setQty } = useCart()
-  const { requireAuth } = useConsumerAuth()
   const inCart = cart[cartKey]
 
   // A real seller is enough to buy from. The farmer's phone is not public
@@ -929,11 +928,11 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
 
   const handleAdd = async () => {
     if (!farmer) return
-    requireAuth(() => {
-      // Out of stock is a question now, not a wall — see PreorderConfirm.
-      if (isOutOfStock) { setAskPreorder(true); return }
-      void doAdd()
-    })
+    // No login to add (2026-12-18 UX review): the cart lives on the phone, and
+    // login is asked once, at "Place order".
+    // Out of stock is a question now, not a wall — see PreorderConfirm.
+    if (isOutOfStock) { setAskPreorder(true); return }
+    void doAdd()
   }
 
   const doAdd = async (preorder = false) => {
