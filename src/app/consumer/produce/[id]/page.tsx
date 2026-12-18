@@ -13,7 +13,6 @@ import { useLang } from '@/lib/LanguageContext'
 import { localizeText } from '@/lib/textTranslations'
 import { methodLabel, categoryLabel } from '@/lib/produceLabels'
 import LanguageToggle from '@/components/LanguageToggle'
-import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { useCart, CartFab, EditableQty } from '@/components/consumer/Cart'
 import { BOTTOM_NAV_OFFSET } from '@/lib/bottomNav'
 import { supabase } from '@/lib/supabase'
@@ -117,7 +116,6 @@ export default function ProduceDetailPage() {
   const params = useParams<{ id: string }>()
   const id = params?.id
   const { lang, L } = useLang()
-  const { requireAuth } = useConsumerAuth()
   const { cart, addItem, setQty } = useCart()
 
   const [item, setItem] = useState<Listing | null>(null)
@@ -657,12 +655,13 @@ export default function ProduceDetailPage() {
           </Link>
         ) : !inCart ? (
           <button
-            onClick={() => requireAuth(() => {
+            onClick={() => {
+              // No login to add (2026-12-18): it is asked at "Place order".
               // Out of stock is now a question, not a wall: ask before anything
               // reaches the cart, and only add once they have said yes.
               if (isOutOfStock) { setAskPreorder(true); return }
               void doAdd()
-            })}
+            }}
             disabled={adding}
             className="w-full h-12 bg-green-800 active:opacity-90 text-white font-bold rounded-xl disabled:opacity-60"
           >

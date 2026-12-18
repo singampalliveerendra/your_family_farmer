@@ -13,7 +13,6 @@ import { useLang } from '@/lib/LanguageContext'
 import { localizeText } from '@/lib/textTranslations'
 import { methodLabel, categoryLabel } from '@/lib/produceLabels'
 import LanguageToggle from '@/components/LanguageToggle'
-import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { useCart, CartFab, EditableQty } from '@/components/consumer/Cart'
 import { BOTTOM_NAV_OFFSET } from '@/lib/bottomNav'
 import { supabase } from '@/lib/supabase'
@@ -115,7 +114,6 @@ export default function HarvestDetailPage() {
   const params = useParams<{ harvestId: string }>()
   const harvestId = params?.harvestId
   const { lang, L } = useLang()
-  const { requireAuth } = useConsumerAuth()
   const { cart, addItem, setQty } = useCart()
 
   const [harvest, setHarvest] = useState<Harvest | null>(null)
@@ -603,11 +601,12 @@ export default function HarvestDetailPage() {
           </Link>
         ) : !inCart ? (
           <button
-            onClick={() => requireAuth(() => {
+            onClick={() => {
+              // No login to add (2026-12-18): it is asked at "Place order".
               // Spent pick: ask before anything reaches the cart.
               if (isOutOfStock) { setAskPreorder(true); return }
               void doAdd()
-            })}
+            }}
             disabled={adding}
             className="w-full h-12 bg-green-800 active:opacity-90 text-white font-bold rounded-xl disabled:opacity-60"
           >

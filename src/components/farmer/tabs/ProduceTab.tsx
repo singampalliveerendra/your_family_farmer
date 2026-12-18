@@ -12,7 +12,6 @@ import { useLang } from '@/lib/LanguageContext'
 import { localizeText } from '@/lib/textTranslations'
 import { localizeName } from '@/lib/localizeName'
 import { useCart, EditableQty } from '@/components/consumer/Cart'
-import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
 import { isSoldOutWithHarvests } from '@/lib/produceStatus'
 
@@ -78,7 +77,6 @@ export default function ProduceTab({
   const { tx, L } = useLang()
   const f = farmer as Farmer
   const { addItem } = useCart()
-  const { requireAuth } = useConsumerAuth()
   // The buyer's saved location → transportable produce shows its charge and
   // goes into the cart by the farmer's courier (same rule as the home grid).
   const buyer = useSavedBuyer()
@@ -169,7 +167,7 @@ export default function ProduceTab({
                 review={produceReviews?.[item.id]}
                 farmerInfo={farmerCartInfo}
                 reach={reachOf(item)}
-                onAddToCart={(qty) => requireAuth(() => addItem({
+                onAddToCart={(qty) => addItem({
                   listingId: item.id,
                   name: item.name,
                   variety: item.variety,
@@ -186,7 +184,7 @@ export default function ProduceTab({
                   stockQty: item.stock_qty,
                   ...farmerCartInfo,
                   ...transportOf(item),
-                }, qty))}
+                }, qty)}
                 onDelete={isEditMode ? () => handleDelete(item.id) : undefined}
               />
             ))}
