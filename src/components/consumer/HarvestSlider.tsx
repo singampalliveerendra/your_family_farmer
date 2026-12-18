@@ -85,15 +85,25 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
 
   if (mode === 'none' || slides.length === 0) return null
 
-  const fresh = mode === 'fresh'
-  const title = fresh ? L('Fresh Harvests near you', 'మీ దగ్గర తాజా కోతలు') : L('Most Bought', 'ఎక్కువ కొన్నవి')
-  const hint = fresh ? L('Today & yesterday', 'ఈరోజు & నిన్న') : L('Buyers’ favourites', 'కొనుగోలుదారుల ఇష్టం')
+  // The box is named by its first slide; each slide carries its own label,
+  // since the slider is filled up with the next kind when one runs short.
+  const HEAD = {
+    fresh: { icon: '🌾', title: L('Fresh Harvests near you', 'మీ దగ్గర తాజా కోతలు'), hint: L('Today & yesterday', 'ఈరోజు & నిన్న') },
+    most_bought: { icon: '🔥', title: L('Most Bought', 'ఎక్కువ కొన్నవి'), hint: L('Buyers’ favourites', 'కొనుగోలుదారుల ఇష్టం') },
+    more: { icon: '🌿', title: L('From our farmers', 'మా రైతుల నుండి'), hint: L('Delivers to you', 'మీకు అందుతుంది') },
+  } as const
+  const LABEL = {
+    fresh: L('🌾 Fresh', '🌾 తాజా'),
+    most_bought: L('🔥 Most bought', '🔥 ఎక్కువ కొన్నవి'),
+    more: L('🌿 From our farmers', '🌿 మా రైతుల నుండి'),
+  } as const
+  const { icon, title, hint } = HEAD[mode]
 
   return (
     <section className="bg-white rounded-2xl shadow-xl overflow-hidden self-start" aria-roledescription="carousel" aria-label={title}>
       <div className="px-4 pt-4 pb-2 flex items-baseline justify-between gap-2">
         <h2 className="text-base font-extrabold text-gray-900">
-          <span aria-hidden>{fresh ? '🌾' : '🔥'}</span> {title}
+          <span aria-hidden>{icon}</span> {title}
         </h2>
         <span className="text-xs text-gray-500 whitespace-nowrap">{hint}</span>
       </div>
@@ -134,12 +144,16 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
                 </span>
               )}
 
+              <span className="absolute left-3 top-3 text-xs font-bold text-gray-900 bg-white/90 rounded-full px-2.5 py-1 shadow">
+                {LABEL[s.kind]}
+              </span>
+
               {/* Name, price and grower over a dark fade, readable on any photo. */}
               <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/45 to-transparent pt-10 pb-3 pl-3 text-white ${inCart ? 'pr-[8.5rem]' : 'pr-16'}`}>
                 <p className="text-lg font-extrabold leading-tight truncate">{name}</p>
                 <p className="text-base font-bold leading-tight">
                   {price > 0 ? <>₹{price}<span className="text-sm font-semibold opacity-90">/{unit}</span></> : null}
-                  {fresh && s.harvestedAt ? <span className="text-sm font-semibold opacity-90"> · ⏱ {harvestRelTime(s.harvestedAt, L)}</span> : null}
+                  {s.kind === 'fresh' && s.harvestedAt ? <span className="text-sm font-semibold opacity-90"> · ⏱ {harvestRelTime(s.harvestedAt, L)}</span> : null}
                 </p>
                 {where && <p className="text-xs opacity-90 truncate">🧑‍🌾 {where}</p>}
               </div>

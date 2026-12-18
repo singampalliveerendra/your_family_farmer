@@ -8,9 +8,11 @@ import { freshnessLeftDays, isPickedTodayOrYesterday } from '@/lib/harvest'
  *   • Harvests picked today or yesterday, from farmers LOCAL to the buyer
  *     (inside the farmer's delivery radius), still fresh and with stock →
  *     "Fresh Harvests near you".
- *   • None of those → "Most Bought": the produce that reaches this buyer and
- *     has sold the most.
- *   • Nothing either way → no slider (same as the old box, which hid itself).
+ *   • Then "Most Bought": the produce that reaches this buyer and has sold
+ *     the most.
+ *   • Then any other produce that reaches the buyer, so there are always up to
+ *     5 photos to slide through (one photo cannot slide).
+ *   • Nothing that reaches the buyer → no slider (as the old box hid itself).
  *
  * Pure: the home page already holds the feed (wholesale-only produce and hidden
  * sellers are dropped by /api/produce), every harvest, and each produce's reach
@@ -54,10 +56,17 @@ export type HarvestSlide<T extends SlideListing = SlideListing> = {
   harvest: SlideHarvest | null
   /** The farmer's first photo; null → the emoji card. */
   image: string | null
+  /** Why it is on the slider — shown as a small label on the slide. */
+  kind: SlideKind
 }
 
+/** fresh = picked today/yesterday nearby; most_bought = sold the most; more =
+ *  other produce that reaches the buyer, to fill the slider. */
+export type SlideKind = 'fresh' | 'most_bought' | 'more'
+
 export type HarvestSlides<T extends SlideListing = SlideListing> = {
-  mode: 'fresh' | 'most_bought' | 'none'
+  /** The first slide's kind (it names the box), or 'none' = no slider. */
+  mode: SlideKind | 'none'
   slides: HarvestSlide<T>[]
 }
 
@@ -97,28 +106,30 @@ export function pickHarvestSlides<T extends SlideListing>(opts: {
     if (reach !== 'local' && reach !== 'unknown') continue
     const pick = freshPicksOf(item, picksOf(item))[0]
     // One slide per produce: the same crop twice reads as two products.
-    if (pick) fresh.push({ key: pick.id, item, harvestId: pick.id, harvestedAt: pick.harvested_at, harvest: pick, image: firstPhoto(item) })
+    if (pick) fresh.push({ key: pick.id, item, harvestId: pick.id, harvestedAt: pick.harvested_at, harvest: pick, image: firstPhoto(item), kind: 'fresh' })
   }
-  if (fresh.length) {
-    fresh.sort((a, b) => new Date(b.harvestedAt!).getTime() - new Date(a.harvestedAt!).getTime())
-    return { mode: 'fresh', slides: fresh.slice(0, max) }
-  }
+  fresh.sort((a, b) => new Date(b.harvestedAt!).getTime() - new Date(a.harvestedAt!).getTime())
+
+  // One photo cannot slide (owner, 2026-12-18): the slider is always filled up
+  // to `max` — fresh first, then most bought, then other produce that reaches
+  // the buyer. Each produce appears once.
+  const slides: HarvestSlide<T>[] = fresh.slice(0, max)
+  const used = new Set(slides.map((s) => s.item.id))
 
   // 2. Most bought, among produce that reaches this buyer and can be bought.
   //    A produce with logged picks is buyable through its newest pick with stock
   //    (the listing's own stock is not decremented by harvest orders); one
   //    without picks goes by the listing.
-  const bought: { slide: HarvestSlide<T>; count: number }[] = []
+  const buyable: { slide: Omit<HarvestSlide<T>, 'kind'>; count: number; newest: number }[] = []
   for (const item of opts.items) {
-    if (opts.reachOf(item) === 'out_of_range') continue
-    const count = Number(item.purchase_count) || 0
-    if (count <= 0) continue // "Most bought" must mean bought
+    if (used.has(item.id) || opts.reachOf(item) === 'out_of_range') continue
     const picks = picksOf(item)
     const live = picks.find((h) => hasStock(h.stock_qty))
     if (picks.length && !live) continue
     if (!picks.length && (item.status === 'sold_out' || !hasStock(item.stock_qty))) continue
-    bought.push({
-      count,
+    buyable.push({
+      count: Number(item.purchase_count) || 0,
+      newest: live ? new Date(live.harvested_at).getTime() : 0,
       slide: {
         key: live?.id ?? item.id,
         item,
@@ -129,11 +140,24 @@ export function pickHarvestSlides<T extends SlideListing>(opts: {
       },
     })
   }
-  if (bought.length) {
-    // Most sold first; on a tie, the one with a photo.
-    bought.sort((a, b) => b.count - a.count || Number(!!b.slide.image) - Number(!!a.slide.image))
-    return { mode: 'most_bought', slides: bought.slice(0, max).map((b) => b.slide) }
+  const photoFirst = (a: { slide: { image: string | null } }, b: { slide: { image: string | null } }) =>
+    Number(!!b.slide.image) - Number(!!a.slide.image)
+
+  // 2. Most bought — "most bought" must mean bought, so a count of 0 waits.
+  //    Most sold first; on a tie, the one with a photo.
+  const bought = buyable.filter((b) => b.count > 0).sort((a, b) => b.count - a.count || photoFirst(a, b))
+  for (const b of bought) {
+    if (slides.length >= max) break
+    slides.push({ ...b.slide, kind: 'most_bought' })
+    used.add(b.slide.item.id)
   }
 
-  return { mode: 'none', slides: [] }
+  // 3. More produce that reaches the buyer: photos first, newest pick first.
+  const more = buyable.filter((b) => !used.has(b.slide.item.id)).sort((a, b) => photoFirst(a, b) || b.newest - a.newest)
+  for (const b of more) {
+    if (slides.length >= max) break
+    slides.push({ ...b.slide, kind: 'more' })
+  }
+
+  return { mode: slides[0]?.kind ?? 'none', slides }
 }
