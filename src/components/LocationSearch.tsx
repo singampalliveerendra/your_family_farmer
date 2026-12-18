@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { searchPlaces } from '@/lib/location'
 
 type Suggestion = {
   name: string
@@ -52,6 +53,19 @@ function parsePhoton(data: any): Suggestion[] {
   }
 
   return results
+}
+
+const STATE_NAME = { AP: 'Andhra Pradesh', TG: 'Telangana' } as const
+
+// Built-in towns first (instant, no network), then the online results that
+// are not already listed (2026-12-18: Photon went down and search was dead).
+export function localSuggestions(q: string): Suggestion[] {
+  return searchPlaces(q).map((p) => ({ name: p.name, subtitle: STATE_NAME[p.state], lat: p.lat, lng: p.lng }))
+}
+
+export function mergeSuggestions(local: Suggestion[], online: Suggestion[]): Suggestion[] {
+  const seen = new Set(local.map((s) => s.name.toLowerCase()))
+  return [...local, ...online.filter((s) => !seen.has(s.name.toLowerCase()))].slice(0, 10)
 }
 
 async function fetchSuggestions(q: string, signal: AbortSignal): Promise<Suggestion[]> {
@@ -110,18 +124,20 @@ export default function LocationSearch({
       return
     }
     abortRef.current = new AbortController()
+    // Built-in towns show at once; the online search adds villages after.
+    const local = localSuggestions(clean)
+    setSuggestions(local)
+    setShowDrop(true)
     setLoading(true)
     setNoResults(false)
     try {
-      const results = await fetchSuggestions(clean, abortRef.current.signal)
+      const results = mergeSuggestions(local, await fetchSuggestions(clean, abortRef.current.signal))
       setSuggestions(results)
       setNoResults(results.length === 0)
-      setShowDrop(true)
     } catch (err: unknown) {
-      if ((err as Error).name !== 'AbortError') {
-        setSuggestions([])
-        setNoResults(true)
-      }
+      // Online search down or slow: keep the built-in matches. With none,
+      // say so — before, the box just stayed empty.
+      if ((err as Error).name !== 'AbortError') setNoResults(local.length === 0)
     } finally {
       setLoading(false)
     }
@@ -253,7 +269,7 @@ export default function LocationSearch({
             {L('No results', 'ఫలితాలు లేవు')}
           </p>
           <p className="text-xs text-gray-400 mt-1 leading-snug">
-            {L('Try the full name or a nearby larger town', 'పూర్తి పేరు లేదా దగ్గరలోని పెద్ద పట్టణం వెతకండి')}
+            {L('Try a nearby larger town, or use your current location', 'దగ్గరలోని పెద్ద పట్టణం వెతకండి, లేదా మీ లొకేషన్ వాడండి')}
           </p>
         </div>
       )}

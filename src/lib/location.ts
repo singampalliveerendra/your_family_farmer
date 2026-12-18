@@ -275,3 +275,20 @@ export function farmerCoords(farmer: {
   if (town) return { lat: town.lat, lng: town.lng, approximate: true }
   return null
 }
+
+// Search the built-in town list as the buyer types (2026-12-18). The online
+// search (Photon) went down and the box showed nothing at all; this answers
+// instantly with no network, for towns and city areas. Names starting with
+// the text come first, then names containing it. Under 2 letters → nothing.
+export function searchPlaces(query: string, limit = 6): Required<Town>[] {
+  const q = query.toLowerCase().replace(/\s+/g, ' ').trim()
+  if (q.length < 2) return []
+  const starts: Required<Town>[] = []
+  const contains: Required<Town>[] = []
+  for (const p of PLACES) {
+    const n = p.name.toLowerCase()
+    if (n.startsWith(q)) starts.push(p)
+    else if (n.includes(q)) contains.push(p)
+  }
+  return [...starts, ...contains].slice(0, limit)
+}
