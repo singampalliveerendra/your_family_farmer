@@ -11,7 +11,9 @@ export function DeclineSuccessSheet({
   result,
   onClose,
 }: {
-  result: { buyerName: string | null; amount: number | null; refundInitiated: boolean }
+  // needsCheck: the buyer only said "I paid" — the farmer checks their UPI
+  // before refunding, so it is not a refund already started.
+  result: { buyerName: string | null; amount: number | null; refundInitiated: boolean; needsCheck?: boolean }
   onClose: () => void
 }) {
   const { L } = useLang()
@@ -29,7 +31,19 @@ export function DeclineSuccessSheet({
           {L('Order declined', 'ఆర్డర్ తిరస్కరించబడింది')}
         </h2>
 
-        {result.refundInitiated ? (
+        {result.needsCheck ? (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left space-y-1.5">
+            <p className="font-bold text-amber-900 text-sm flex items-center gap-1.5">
+              <span>🔎</span> {L('Check your UPI first', 'ముందు మీ UPI చూడండి')}
+            </p>
+            <p className="text-sm text-gray-700 leading-snug">
+              {L(
+                `${buyer} said they paid${result.amount != null && result.amount > 0 ? ` ₹${result.amount}` : ''}. Check that the money reached your UPI. Only if it did, send it back to them.`,
+                `${buyer} చెల్లించామని చెప్పారు${result.amount != null && result.amount > 0 ? ` (₹${result.amount})` : ''}. ఆ డబ్బు మీ UPIకి వచ్చిందో చూడండి. వచ్చి ఉంటేనే తిరిగి పంపండి.`,
+              )}
+            </p>
+          </div>
+        ) : result.refundInitiated ? (
           <div className="bg-green-50 border border-green-200 rounded-2xl p-4 text-left space-y-1.5">
             <p className="font-bold text-green-800 text-sm flex items-center gap-1.5">
               <span>💸</span> {L('Refund initiated', 'రీఫండ్ ప్రారంభమైంది')}

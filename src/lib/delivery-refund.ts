@@ -11,6 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { makeRefundId, refundCashfreeOrder } from '@/lib/cashfree'
 import type { DeliveryRefundPlan, DeliveryRefundAllocation } from '@/lib/delivery-fee'
+import { VERIFY_PAYMENT } from '@/lib/payment'
 
 // Columns planDeliveryRefund needs from each sibling order row.
 export const REFUND_ORDER_COLS =
@@ -69,8 +70,8 @@ async function refundSibling(supabase: SupabaseClient, alloc: DeliveryRefundAllo
     }
   } else {
     // Not paid through Cashfree (manual UPI / legacy Razorpay) — flag for
-    // manual settlement.
-    rowUpdate.refund_status = 'initiated'
+    // manual settlement. A payment only CLAIMED ("I paid") waits for a check.
+    rowUpdate.refund_status = alloc.claimedOnly ? VERIFY_PAYMENT : 'initiated'
   }
 
   const { error } = await supabase.from('orders').update(rowUpdate).eq('id', alloc.orderId)

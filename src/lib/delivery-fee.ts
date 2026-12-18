@@ -17,6 +17,7 @@
 // the checkout and give back the drop — see planDeliveryRefund below.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isPaymentClaimed } from '@/lib/payment'
 
 // Sensible ceiling for the moderator inputs — a guard against a fat-fingered
 // entry, not a business rule.
@@ -98,6 +99,9 @@ export type DeliveryRefundAllocation = {
   // (manual UPI, or a legacy Razorpay payment), so the caller flags it for
   // manual settlement instead.
   viaGateway: boolean
+  // The buyer only CLAIMED this payment ("I paid"); nobody has checked it, so
+  // a manual refund must wait for that check (2026-12-18 audit).
+  claimedOnly: boolean
 }
 
 export type DeliveryRefundPlan = {
@@ -111,13 +115,13 @@ function participating(row: RefundOrderRow): boolean {
 }
 
 // Was money actually captured for this row (so a delivery refund is possible)?
-function captured(row: RefundOrderRow): { yes: boolean; viaGateway: boolean } {
+function captured(row: RefundOrderRow): { yes: boolean; viaGateway: boolean; claimedOnly: boolean } {
   const s = String(row.payment_status ?? '')
   const gatewayPaid = s === 'paid' || s === 'deposit_paid'
   const viaGateway = gatewayPaid && !!row.cashfree_order_id && !!row.cashfree_payment_id
   const legacyRazorpay = gatewayPaid && !viaGateway && !!row.razorpay_payment_id
   const otherPaid = legacyRazorpay || s === 'completed' || s === 'payment_claimed' || s === 'pending_confirmation'
-  return { yes: viaGateway || otherPaid, viaGateway }
+  return { yes: viaGateway || otherPaid, viaGateway, claimedOnly: isPaymentClaimed(s) }
 }
 
 function refundableDelivery(row: RefundOrderRow): number {
@@ -185,6 +189,7 @@ export function planDeliveryRefund(
       newRefundedTotal: (Number(c.row.delivery_fee_refunded) || 0) + amount,
       cashfreeOrderId: c.row.cashfree_order_id,
       viaGateway: c.cap.viaGateway,
+      claimedOnly: c.cap.claimedOnly,
     })
     left -= amount
   }

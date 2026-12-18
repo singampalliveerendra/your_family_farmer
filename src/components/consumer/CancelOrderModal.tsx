@@ -14,6 +14,7 @@ export function CancelSuccessSheet({
   refundAmount,
   platformFeeWithheld,
   refundFailed = false,
+  refundNeedsCheck = false,
   depositForfeited,
   onClose,
 }: {
@@ -23,6 +24,9 @@ export function CancelSuccessSheet({
   // The automatic gateway refund couldn't be processed — the order is still
   // cancelled, but the refund will be settled manually.
   refundFailed?: boolean
+  // The buyer only said "I paid" (UPI to the farmer); the refund waits until
+  // the payment is checked, so it must not be called "started".
+  refundNeedsCheck?: boolean
   // Part-paid COD: the deposit the buyer just lost by cancelling. Shown plainly
   // — they must not find out from a bank statement.
   depositForfeited?: number
@@ -47,7 +51,9 @@ export function CancelSuccessSheet({
           {wasPaid ? (
             <>
               <p className="text-sm text-gray-600 leading-snug">
-                {refundFailed
+                {refundNeedsCheck
+                  ? L('Your order is cancelled. The farmer will check that your UPI payment reached them, then your money is sent back.', 'మీ ఆర్డర్ రద్దు చేయబడింది. మీ UPI చెల్లింపు అందిందో లేదో రైతు చూసి, తర్వాత మీ డబ్బు తిరిగి పంపిస్తారు.')
+                  : refundFailed
                   ? L('Your order is cancelled. The automatic refund could not be processed right now — our team will refund you manually within a few days.', 'మీ ఆర్డర్ రద్దు చేయబడింది. ఆటోమేటిక్ రీఫండ్ ఇప్పుడు జరగలేదు — మా బృందం కొన్ని రోజుల్లో మాన్యువల్‌గా రీఫండ్ చేస్తుంది.')
                   : L('A refund has been started — it will reach your account in 3–5 business days.', 'రీఫండ్ ప్రారంభమైంది — 3–5 పని దినాలలో మీ ఖాతాకు జమ అవుతుంది.')}
               </p>
@@ -191,7 +197,9 @@ export default function CancelOrderModal({
               </>
             )}
             <p className="text-[11px] text-gray-400 leading-snug pt-0.5">
-              {L('The refund reaches your account in 3–5 business days.', 'రీఫండ్ 3–5 పని దినాలలో మీ ఖాతాకు జమ అవుతుంది.')}
+              {isPaymentClaimed(order.payment_status)
+                ? L('The farmer first checks that your UPI payment reached them, then the refund is sent.', 'మీ UPI చెల్లింపు అందిందో లేదో రైతు ముందు చూసి, తర్వాత రీఫండ్ పంపిస్తారు.')
+                : L('The refund reaches your account in 3–5 business days.', 'రీఫండ్ 3–5 పని దినాలలో మీ ఖాతాకు జమ అవుతుంది.')}
             </p>
           </div>
         )}

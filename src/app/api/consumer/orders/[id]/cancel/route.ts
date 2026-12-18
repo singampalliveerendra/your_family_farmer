@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getConsumerSessionFromRequest } from '@/lib/session'
 import { makeRefundId, refundCashfreeOrder } from '@/lib/cashfree'
-import { isDepositPaid } from '@/lib/payment'
+import { isDepositPaid, manualRefundStatus, VERIFY_PAYMENT } from '@/lib/payment'
 import { getDeliveryCharges, planDeliveryRefund, type RefundOrderRow } from '@/lib/delivery-fee'
 import { applySiblingDeliveryRefunds, REFUND_ORDER_COLS } from '@/lib/delivery-refund'
 import { notifyOrderCancelled } from '@/lib/orderNotify'
@@ -179,7 +179,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       }
     }
   } else if (paidByOther) {
-    update.refund_status = 'initiated'
+    // Settled by hand. A payment the buyer only CLAIMED ("I paid") has not been
+    // checked, so it is 'verify_payment' — check the money arrived, then refund —
+    // never an 'initiated' refund (2026-12-18 audit, 01-security M1).
+    update.refund_status = manualRefundStatus(order.payment_status)
     if (refundAmount > 0) update.refund_amount = Math.round(refundAmount)
   }
   // Record how much of this row's delivery fee has now been given back, so a
@@ -205,6 +208,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     ok: true,
     refunded: !!update.refund_id,
     refundInitiated: update.refund_status === 'initiated',
+    // The buyer said "I paid" but nobody has checked yet: refund after the check.
+    refundNeedsCheck: update.refund_status === VERIFY_PAYMENT,
     refundFailed: update.refund_status === 'failed',
     refundAmount,
     // Of the refund, how much was the delivery charge (service not rendered).
