@@ -27,8 +27,10 @@ describe('Fresh Harvests near you', () => {
       { far: 'transport' },
     )
     expect(r.mode).toBe('fresh')
-    expect(r.slides.map((s) => s.harvestId)).toEqual(['m2', 'b1'])
+    expect(r.slides.filter((s) => s.kind === 'fresh').map((s) => s.harvestId)).toEqual(['m2', 'b1'])
     expect(r.slides[0].image).toBe('https://img/mango.jpg')
+    // 'far' is not near, so it is not "fresh near you" — it fills a slot after.
+    expect(r.slides.find((s) => s.item.id === 'far')?.kind).toBe('more')
   })
   it('no location yet counts as near (as the old box did)', () => {
     expect(run([item('mango')], { mango: [pick('m1', 2)] }, { mango: 'unknown' }).mode).toBe('fresh')
@@ -38,7 +40,7 @@ describe('Fresh Harvests near you', () => {
       [item('old'), item('gone')],
       { old: [pick('o1', 72)], gone: [pick('g1', 2, { stock_qty: 0 })] },
     )
-    expect(r.mode).not.toBe('fresh')
+    expect(r.slides.some((s) => s.kind === 'fresh')).toBe(false)
   })
   it('a pick picked yesterday with a 1-day shelf life is still "use today", so it shows', () => {
     expect(run([item('leafy')], { leafy: [pick('l1', 30, { shelf_life_days: 1 })] }).mode).toBe('fresh')
@@ -64,7 +66,10 @@ describe('Most Bought (no fresh harvest near the buyer)', () => {
       { outside: 'out_of_range', rice: 'transport' },
     )
     expect(r.mode).toBe('most_bought')
-    expect(r.slides.map((s) => s.item.id)).toEqual(['dal', 'rice'])
+    expect(r.slides.filter((s) => s.kind === 'most_bought').map((s) => s.item.id)).toEqual(['dal', 'rice'])
+    // Never offered: out of range, sold out. Never sold: fills in as 'more'.
+    expect(r.slides.map((s) => s.item.id)).toEqual(['dal', 'rice', 'neverSold'])
+    expect(r.slides[2].kind).toBe('more')
     // A produce with a live pick adds that pick; one without opens the product.
     expect(r.slides.find((s) => s.item.id === 'rice')?.harvestId).toBe('r1')
     expect(r.slides.find((s) => s.item.id === 'dal')?.harvestId).toBeNull()
@@ -77,8 +82,9 @@ describe('Most Bought (no fresh harvest near the buyer)', () => {
     const r = run([item('nophoto', { purchase_count: 5, image_url: null }), item('photo', { purchase_count: 5 })], {})
     expect(r.slides.map((s) => s.item.id)).toEqual(['photo', 'nophoto'])
   })
-  it('nothing to show → no slider', () => {
+  it('nothing that reaches the buyer → no slider', () => {
     expect(run([], {})).toEqual({ mode: 'none', slides: [] })
+    expect(run([item('x')], {}, { x: 'out_of_range' })).toEqual({ mode: 'none', slides: [] })
   })
 })
 
@@ -94,5 +100,41 @@ describe('the + button gets the pick’s own stock', () => {
   it('each slide with a pick carries that harvest row, so the cart is capped by it', () => {
     const r = run([item('mango')], { mango: [pick('m1', 2, { stock_qty: 7 })] })
     expect(r.slides[0].harvest).toMatchObject({ id: 'm1', stock_qty: 7 })
+  })
+})
+
+describe('one photo cannot slide: the slider is filled up to 5', () => {
+  it('1 fresh pick + 1 most bought + other produce that reaches the buyer, photos first', () => {
+    const r = run(
+      [
+        item('fresh1'),
+        item('popular', { purchase_count: 12 }),
+        item('noPhoto', { image_url: null }),
+        item('older', {}),
+        item('newer', {}),
+        item('cantReach', {}),
+        item('extra', {}),
+      ],
+      {
+        fresh1: [pick('f1', 2)],
+        older: [pick('o1', 24 * 20)],
+        newer: [pick('n1', 24 * 5)],
+      },
+      { cantReach: 'out_of_range' },
+    )
+    expect(r.mode).toBe('fresh')
+    expect(r.slides).toHaveLength(5)
+    expect(r.slides.map((s) => [s.item.id, s.kind])).toEqual([
+      ['fresh1', 'fresh'],
+      ['popular', 'most_bought'],
+      ['newer', 'more'],
+      ['older', 'more'],
+      ['extra', 'more'],
+    ])
+  })
+  it('no fresh and no sales: still fills with produce that reaches the buyer', () => {
+    const r = run([item('a'), item('b'), item('c')], {})
+    expect(r.mode).toBe('more')
+    expect(r.slides).toHaveLength(3)
   })
 })
