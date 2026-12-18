@@ -1,0 +1,98 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { pickHarvestSlides, firstPhoto, type SlideListing, type SlideHarvest, type SlideReach } from '@/lib/harvestSlides'
+
+// The photo slider on the buyer home (2026-12-18): which 4–5 photos it shows.
+
+const NOW = new Date('2026-12-18T12:00:00+05:30')
+const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString()
+
+const item = (id: string, over: Partial<SlideListing> = {}): SlideListing => ({
+  id, name: id, emoji: '🥭', image_url: `https://img/${id}.jpg`, price_tier_1_price: 80, unit: 'kg',
+  status: 'available', stock_qty: 10, purchase_count: 0, farmer: { name: 'Kapil', village: 'Tadepalligudem' }, ...over,
+})
+const pick = (id: string, h: number, over: Partial<SlideHarvest> = {}): SlideHarvest => ({
+  id, harvested_at: hoursAgo(h), shelf_life_days: null, stock_qty: 5, ...over,
+})
+const run = (items: SlideListing[], harvests: Record<string, SlideHarvest[]>, reach: Record<string, SlideReach> = {}) =>
+  pickHarvestSlides({ items, harvestsByListing: harvests, reachOf: (i) => reach[i.id] ?? 'local' })
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW) })
+afterEach(() => { vi.useRealTimers() })
+
+describe('Fresh Harvests near you', () => {
+  it('shows picks from today/yesterday by LOCAL farmers, newest first, one per produce', () => {
+    const r = run(
+      [item('mango'), item('banana'), item('far')],
+      { mango: [pick('m1', 20), pick('m2', 3)], banana: [pick('b1', 10)], far: [pick('f1', 1)] },
+      { far: 'transport' },
+    )
+    expect(r.mode).toBe('fresh')
+    expect(r.slides.map((s) => s.harvestId)).toEqual(['m2', 'b1'])
+    expect(r.slides[0].image).toBe('https://img/mango.jpg')
+  })
+  it('no location yet counts as near (as the old box did)', () => {
+    expect(run([item('mango')], { mango: [pick('m1', 2)] }, { mango: 'unknown' }).mode).toBe('fresh')
+  })
+  it('skips picks older than yesterday and sold-out picks', () => {
+    const r = run(
+      [item('old'), item('gone')],
+      { old: [pick('o1', 72)], gone: [pick('g1', 2, { stock_qty: 0 })] },
+    )
+    expect(r.mode).not.toBe('fresh')
+  })
+  it('a pick picked yesterday with a 1-day shelf life is still "use today", so it shows', () => {
+    expect(run([item('leafy')], { leafy: [pick('l1', 30, { shelf_life_days: 1 })] }).mode).toBe('fresh')
+  })
+  it('never more than 5 slides', () => {
+    const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => item(id))
+    const harvests = Object.fromEntries(items.map((i, n) => [i.id, [pick(`${i.id}1`, n + 1)]]))
+    expect(run(items, harvests).slides).toHaveLength(5)
+  })
+})
+
+describe('Most Bought (no fresh harvest near the buyer)', () => {
+  it('most sold first; only produce that reaches the buyer and is in stock', () => {
+    const r = run(
+      [
+        item('rice', { purchase_count: 40 }),
+        item('dal', { purchase_count: 90 }),
+        item('outside', { purchase_count: 500 }),
+        item('soldout', { purchase_count: 300, status: 'sold_out', stock_qty: 0 }),
+        item('neverSold', { purchase_count: 0 }),
+      ],
+      { rice: [pick('r1', 24 * 10)] },
+      { outside: 'out_of_range', rice: 'transport' },
+    )
+    expect(r.mode).toBe('most_bought')
+    expect(r.slides.map((s) => s.item.id)).toEqual(['dal', 'rice'])
+    // A produce with a live pick adds that pick; one without opens the product.
+    expect(r.slides.find((s) => s.item.id === 'rice')?.harvestId).toBe('r1')
+    expect(r.slides.find((s) => s.item.id === 'dal')?.harvestId).toBeNull()
+  })
+  it('a produce whose every pick is spent is not offered', () => {
+    const r = run([item('x', { purchase_count: 9 })], { x: [pick('x1', 200, { stock_qty: 0 })] })
+    expect(r.mode).toBe('none')
+  })
+  it('on equal sales, the one with a photo comes first', () => {
+    const r = run([item('nophoto', { purchase_count: 5, image_url: null }), item('photo', { purchase_count: 5 })], {})
+    expect(r.slides.map((s) => s.item.id)).toEqual(['photo', 'nophoto'])
+  })
+  it('nothing to show → no slider', () => {
+    expect(run([], {})).toEqual({ mode: 'none', slides: [] })
+  })
+})
+
+describe('firstPhoto', () => {
+  it('prefers the gallery, then the single photo, else null', () => {
+    expect(firstPhoto(item('a', { image_urls: ['', 'https://g/1.jpg'] }))).toBe('https://g/1.jpg')
+    expect(firstPhoto(item('a', { image_urls: [] }))).toBe('https://img/a.jpg')
+    expect(firstPhoto(item('a', { image_url: null, image_urls: null }))).toBeNull()
+  })
+})
+
+describe('the + button gets the pick’s own stock', () => {
+  it('each slide with a pick carries that harvest row, so the cart is capped by it', () => {
+    const r = run([item('mango')], { mango: [pick('m1', 2, { stock_qty: 7 })] })
+    expect(r.slides[0].harvest).toMatchObject({ id: 'm1', stock_qty: 7 })
+  })
+})

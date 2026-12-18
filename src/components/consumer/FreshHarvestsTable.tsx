@@ -65,15 +65,80 @@ function isStillFresh(r: HarvestRow): boolean {
   return left == null || left >= 0
 }
 
+/** A pick the cart can take: the harvest row's own id, stock and dates. */
+export type AddableHarvest = Pick<HarvestRow, 'id' | 'harvested_at' | 'produce_listing_id' | 'stock_qty' | 'shelf_life_days'>
+
+/**
+ * The + button's add, shared by the harvest list and the home photo slider
+ * (2026-12-18) so both put exactly the same line in the cart. `adding` holds the
+ * harvest ids being fetched-and-added, so the button can show a spinner and
+ * ignore double taps.
+ */
+export function useAddHarvestToCart() {
+  const { addItem } = useCart()
+  const [adding, setAdding] = useState<Record<string, boolean>>({})
+
+  // Add THIS harvest to the cart from the table (keyed by harvest id, so two
+  // harvests of the same produce are separate cart lines). The row holds the
+  // harvest's own stock/date; we fetch price tiers + farmer from the template on
+  // tap. No login needed to add — it is asked at "Place order" (2026-12-18).
+  const addHarvestToCart = async (r: AddableHarvest) => {
+    if (adding[r.id]) return
+    setAdding((s) => ({ ...s, [r.id]: true }))
+    const { data: listing } = await supabase
+      .from('produce_listings')
+      .select('id, name, variety, emoji, unit, price_tier_1_qty, price_tier_1_price, price_tier_2_qty, price_tier_2_price, price_tier_3_price, farmer_id, sale_step, retail_pack_size, retail_pack_price, retail_pack_tiers')
+      .eq('id', r.produce_listing_id)
+      .single()
+    if (!listing) { setAdding((s) => ({ ...s, [r.id]: false })); return }
+    const { data: farmer } = await supabase
+      .from('farmers')
+      .select('id, name, village, slug, pickup_locations, pickup_slots')
+      .eq('id', listing.farmer_id)
+      .single()
+    setAdding((s) => ({ ...s, [r.id]: false }))
+    // The farmer's phone is not public any more (security fix, 2026-11-04),
+    // so a real farmer and a price are what make a card addable.
+    if (!farmer || !listing.price_tier_1_price) return
+    addItem({
+      listingId: listing.id,
+      harvestId: r.id,
+      harvestedAt: r.harvested_at,
+      shelfLifeDays: r.shelf_life_days ?? undefined,
+      name: listing.name,
+      variety: listing.variety,
+      emoji: listing.emoji,
+      unit: listing.unit ?? undefined,
+      stockQty: r.stock_qty ?? undefined,
+      pricePerKg: listing.price_tier_1_price,
+      // Sold in packs (2026-11-10): pack size/price/tiers, and the step = one pack.
+      // Part-unit step (1/4 kg…) — this line used to ignore it.
+      saleStep: listing.sale_step ?? undefined,
+      ...cartPackFields(listing),
+      priceTier1Qty: listing.price_tier_1_qty,
+      priceTier1Price: listing.price_tier_1_price,
+      priceTier2Qty: listing.price_tier_2_qty,
+      priceTier2Price: listing.price_tier_2_price,
+      priceTier3Price: listing.price_tier_3_price,
+      farmerId: farmer.id,
+      farmerName: farmer.name,
+      farmerPhone: '',
+      farmerVillage: farmer.village ?? '',
+      farmerSlug: farmer.slug,
+      farmerPickupLocations: farmer.pickup_locations ?? [],
+      farmerPickupSlots: normalizePickupSchedule(farmer.pickup_slots, farmer.pickup_locations ?? []),
+    }, 1)
+  }
+  return { adding, addHarvestToCart }
+}
+
 function HarvestTable({ variant }: { variant: Variant }) {
   const { lang, L } = useLang()
   const router = useRouter()
-  const { addItem, setQty, cart } = useCart()
+  const { setQty, cart } = useCart()
   const [rows, setRows] = useState<HarvestRow[]>([])
   const [loaded, setLoaded] = useState(false)
-  // Listing ids currently being fetched-and-added, so the cart icon can show a
-  // spinner and ignore double taps.
-  const [adding, setAdding] = useState<Record<string, boolean>>({})
+  const { adding, addHarvestToCart } = useAddHarvestToCart()
 
   useEffect(() => {
     let cancelled = false
@@ -168,58 +233,6 @@ function HarvestTable({ variant }: { variant: Variant }) {
     const l = r.produce_listings
     if (!l) return null
     return Array.isArray(l) ? (l[0] ?? null) : l
-  }
-
-  // Add THIS harvest to the cart from the table (keyed by harvest id, so two
-  // harvests of the same produce are separate cart lines). The row holds the
-  // harvest's own stock/date; we fetch price tiers + farmer from the template on
-  // tap. No login needed to add — it is asked at "Place order" (2026-12-18).
-  const addHarvestToCart = async (r: HarvestRow) => {
-    if (adding[r.id]) return
-    setAdding((s) => ({ ...s, [r.id]: true }))
-    const { data: listing } = await supabase
-      .from('produce_listings')
-      .select('id, name, variety, emoji, unit, price_tier_1_qty, price_tier_1_price, price_tier_2_qty, price_tier_2_price, price_tier_3_price, farmer_id, sale_step, retail_pack_size, retail_pack_price, retail_pack_tiers')
-      .eq('id', r.produce_listing_id)
-      .single()
-    if (!listing) { setAdding((s) => ({ ...s, [r.id]: false })); return }
-    const { data: farmer } = await supabase
-      .from('farmers')
-      .select('id, name, village, slug, pickup_locations, pickup_slots')
-      .eq('id', listing.farmer_id)
-      .single()
-    setAdding((s) => ({ ...s, [r.id]: false }))
-    // The farmer's phone is not public any more (security fix, 2026-11-04),
-    // so a real farmer and a price are what make a card addable.
-    if (!farmer || !listing.price_tier_1_price) return
-    addItem({
-      listingId: listing.id,
-      harvestId: r.id,
-      harvestedAt: r.harvested_at,
-      shelfLifeDays: r.shelf_life_days ?? undefined,
-      name: listing.name,
-      variety: listing.variety,
-      emoji: listing.emoji,
-      unit: listing.unit ?? undefined,
-      stockQty: r.stock_qty ?? undefined,
-      pricePerKg: listing.price_tier_1_price,
-      // Sold in packs (2026-11-10): pack size/price/tiers, and the step = one pack.
-      // Part-unit step (1/4 kg…) — this line used to ignore it.
-      saleStep: listing.sale_step ?? undefined,
-      ...cartPackFields(listing),
-      priceTier1Qty: listing.price_tier_1_qty,
-      priceTier1Price: listing.price_tier_1_price,
-      priceTier2Qty: listing.price_tier_2_qty,
-      priceTier2Price: listing.price_tier_2_price,
-      priceTier3Price: listing.price_tier_3_price,
-      farmerId: farmer.id,
-      farmerName: farmer.name,
-      farmerPhone: '',
-      farmerVillage: farmer.village ?? '',
-      farmerSlug: farmer.slug,
-      farmerPickupLocations: farmer.pickup_locations ?? [],
-      farmerPickupSlots: normalizePickupSchedule(farmer.pickup_slots, farmer.pickup_locations ?? []),
-    }, 1)
   }
 
   if (!loaded || rows.length === 0) return null
