@@ -7,8 +7,8 @@ import { join } from 'node:path'
 // Tapping "+ Add" used to open the login form, so a first-time buyer met a
 // password before they had even seen their cart — the biggest drop-off in the
 // buyer journey. The cart lives on the phone (localStorage) and is not tied to
-// an account, so adding needs no login. Login is asked once, at "Place order",
-// where the order must belong to someone.
+// an account, so adding needs no login. Login is asked when the buyer opens
+// the cart (owner's call, 2026-12-18) — and again at "Place order" as a backstop.
 //
 // The suite runs in node (no DOM), so this guards the wiring in the source.
 
@@ -44,5 +44,19 @@ describe('placing an order still needs login', () => {
     const cart = src('src/components/consumer/Cart.tsx')
     expect(cart).toMatch(/const CART_KEY = 'yff_cart_v1'/)
     expect(src('src/lib/ConsumerAuthContext.tsx')).not.toMatch(/yff_cart_v1|CART_KEY/)
+  })
+})
+
+describe('opening the cart asks for login', () => {
+  it('the bottom-menu cart button opens the cart through requireAuth', () => {
+    expect(src('src/components/BottomNav.tsx')).toMatch(/requireAuth\(\(\) => router\.push\('\/consumer\/cart'\)\)/)
+  })
+  it('the green "view cart" bar opens the cart through requireAuth', () => {
+    expect(src('src/components/consumer/Cart.tsx')).toMatch(/const go = \(\) => requireAuth\(\(\) => router\.push\('\/consumer\/cart'\)\)/)
+  })
+  it('the cart page itself asks a logged-out buyer to log in', () => {
+    const page = src('src/app/consumer/cart/page.tsx')
+    expect(page).toMatch(/state\.status === 'anonymous'/)
+    expect(page).toMatch(/openAuth\(\)/)
   })
 })

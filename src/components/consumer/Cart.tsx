@@ -372,6 +372,7 @@ export function CartFab({ raised = false }: { raised?: boolean }) {
   const { cart, items } = useCart()
   const { L } = useLang()
   const router = useRouter()
+  const { requireAuth } = useConsumerAuth()
   const pathname = usePathname()
   const { lines, subtotal } = summarizeCart(items)
   // Pages with the buyer menu bar have a cart button in it, so this bar steps
@@ -423,7 +424,8 @@ export function CartFab({ raised = false }: { raised?: boolean }) {
     ? 'calc(max(12px, env(safe-area-inset-bottom, 12px)) + 76px)'
     : 'max(12px, env(safe-area-inset-bottom, 12px))'
 
-  const go = () => router.push('/consumer/cart')
+  // Opening the cart asks for login (2026-12-18); adding never does.
+  const go = () => requireAuth(() => router.push('/consumer/cart'))
 
   return (
     <>

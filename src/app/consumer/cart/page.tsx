@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { CartSheet, useCart } from '@/components/consumer/Cart'
 import { cartSignature, CART_SEEN_KEY } from '@/lib/bottomNav'
 import { useGoBack } from '@/components/BackButton'
+import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 
 // Full-screen cart / checkout page. The cart used to be a bottom-sheet overlay
 // on the consumer home; it now has its own route so it reads like a proper
@@ -14,6 +15,14 @@ import { useGoBack } from '@/components/BackButton'
 export default function ConsumerCartPage() {
   const goBack = useGoBack()
   const { items, cart } = useCart()
+  const { state, openAuth } = useConsumerAuth()
+
+  // Reached without logging in (a direct link, or back/forward): ask here too,
+  // like the cart buttons do (2026-12-18). Closing the form still shows the
+  // cart; "Place order" asks again.
+  useEffect(() => {
+    if (state.status === 'anonymous') openAuth()
+  }, [state.status, openAuth])
 
   // Being here is "looking at the cart": the bottom bar's cart button stops
   // glowing until something new goes in. Kept in step with edits made here.

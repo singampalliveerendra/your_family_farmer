@@ -165,6 +165,7 @@ function BuyerBar({ pathname }: { pathname: string }) {
  */
 function CartButton({ cart, label }: { cart: Record<string, { qty: number }>; label: string }) {
   const router = useRouter()
+  const { requireAuth } = useConsumerAuth()
   const lines = Object.keys(cart).length
   const signature = cartSignature(cart)
   const iconRef = useRef<HTMLSpanElement | null>(null)
@@ -184,7 +185,9 @@ function CartButton({ cart, label }: { cart: Record<string, { qty: number }>; la
   const open = () => {
     try { localStorage.setItem(CART_SEEN_KEY, signature) } catch { /* blocked */ }
     setSeen(signature)
-    router.push('/consumer/cart')
+    // Adding needs no login, but opening the cart does (owner's call,
+    // 2026-12-18): after logging in, the buyer lands in the cart.
+    requireAuth(() => router.push('/consumer/cart'))
   }
 
   return (
