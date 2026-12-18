@@ -11,7 +11,9 @@ import RoleGateModal from '@/components/consumer/RoleGateModal'
 import ProduceReviewsModal from '@/components/consumer/ProduceReviewsModal'
 import ShareButton from '@/components/consumer/ShareButton'
 import { coverImageUrl } from '@/lib/productShare'
-import FreshHarvestsTable, { UpcomingHarvestsTable } from '@/components/consumer/FreshHarvestsTable'
+import { UpcomingHarvestsTable } from '@/components/consumer/FreshHarvestsTable'
+import HarvestSlider from '@/components/consumer/HarvestSlider'
+import { pickHarvestSlides } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
 import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
 import { haversineKm, nearestTown, nearestPlace, formatDistance, farmerCoords, townByName } from '@/lib/location'
@@ -395,6 +397,16 @@ export default function ConsumerPage() {
     ? { lat: consumerLat, lng: consumerLng, state: nearestPlace(consumerLat, consumerLng).state }
     : null), [consumerLat, consumerLng])
 
+  // The photo slider at the top (2026-12-18): picks from today/yesterday by
+  // farmers LOCAL to this buyer, else the most-bought produce that reaches them
+  // (src/lib/harvestSlides.ts). Built from the whole feed, not the search/filter
+  // result, so typing in the search box doesn't reshuffle it.
+  const harvestSlides = useMemo(() => pickHarvestSlides({
+    items: available,
+    harvestsByListing,
+    reachOf: (item) => reachFor(item, item.farmer ? (item.farmer.area ?? farmerCoords(item.farmer)) : null, buyer).kind,
+  }), [available, harvestsByListing, buyer])
+
   // Filter (farmer + distance), expand each produce into one card PER harvest,
   // then sort (harvest date / rating / purchases).
   const displayItems = useMemo<DisplayCard[]>(() => {
@@ -703,7 +715,7 @@ export default function ConsumerPage() {
             side on larger screens, stacked on mobile. Each renders nothing when
             it has no matching harvests / the harvests table isn't present yet. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-          <FreshHarvestsTable />
+          <HarvestSlider {...harvestSlides} />
           <UpcomingHarvestsTable />
         </div>
         <div className="bg-white rounded-2xl shadow-xl p-4 space-y-3">
