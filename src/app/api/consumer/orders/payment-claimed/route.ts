@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { authorizeOrderBatch } from '@/lib/order-batch-auth'
+import { canClaimPayment } from '@/lib/payment'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -26,6 +27,24 @@ export async function POST(req: NextRequest) {
 
   const auth = await authorizeOrderBatch(req, supabase, body?.orderIds, body?.guestToken)
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status })
+
+  // Only a direct UPI order can be "claimed" (2026-12-18 audit): cash is paid
+  // at handover and an online order is settled by the gateway — a claim there
+  // painted an unpaid or FAILED order as paid. One bad id refuses the batch.
+  const { data: methods, error: methodErr } = await supabase
+    .from('orders')
+    .select('id, payment_method')
+    .in('id', auth.orderIds)
+  if (methodErr) {
+    console.error('[YFF consumer/payment-claimed] method load failed:', methodErr.message)
+    return NextResponse.json({ error: 'Could not record your payment. Please try again.' }, { status: 500 })
+  }
+  if (!methods || methods.length !== auth.orderIds.length || methods.some((m) => !canClaimPayment(m.payment_method as string | null))) {
+    return NextResponse.json(
+      { error: '"I paid" is only for orders paid directly to the farmer by UPI.' },
+      { status: 409 },
+    )
+  }
 
   const utr = String(body?.utr ?? '').trim().slice(0, 40)
   const patch: Record<string, unknown> = { payment_status: 'pending_confirmation' }

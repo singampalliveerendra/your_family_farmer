@@ -52,6 +52,42 @@ export function cashDue(order: {
   return Number.isFinite(due) && due > 0 ? due : 0
 }
 
+// ── "I paid" and manual refunds (2026-12-18 audit, 01-security M1) ──
+//
+// "I paid" exists for ONE case: a direct UPI order, where the buyer pays the
+// farmer's own UPI outside the app, so nobody here sees the money. Cash is paid
+// at handover and online payments are settled by the gateway, so neither may be
+// "claimed" — a claim there was a way to paint an unpaid or FAILED order as paid.
+export function canClaimPayment(method: string | null | undefined): boolean {
+  return method === 'upi'
+}
+
+// A refund someone settles by hand. When the buyer only CLAIMED to have paid,
+// nobody has checked the money arrived, so it is never recorded as a refund
+// already under way: 'verify_payment' = check the payment first, then refund.
+// Otherwise (farmer-confirmed UPI/cash, legacy Razorpay) it is 'initiated'.
+export const VERIFY_PAYMENT = 'verify_payment'
+export function manualRefundStatus(paymentStatus: string | null | undefined): 'initiated' | 'verify_payment' {
+  return isPaymentClaimed(paymentStatus) ? VERIFY_PAYMENT : 'initiated'
+}
+
+// What buyers and farmers read for a stored refund_status. 'failed' has its own
+// fuller notice on each screen, so it is not covered here.
+export function refundStatusLabel(refundStatus: string | null | undefined, who: 'buyer' | 'farmer' = 'buyer'): { en: string; te: string } {
+  const rs = (refundStatus ?? '').toLowerCase()
+  if (rs === 'processed') {
+    return who === 'farmer'
+      ? { en: 'Refunded to buyer', te: 'కొనుగోలుదారుకు రీఫండ్ అయింది' }
+      : { en: 'Refunded', te: 'రీఫండ్ అయింది' }
+  }
+  if (rs === VERIFY_PAYMENT) {
+    return who === 'farmer'
+      ? { en: 'Refund after you check the payment', te: 'చెల్లింపు చూసుకున్నాక రీఫండ్' }
+      : { en: 'Refund after payment check', te: 'చెల్లింపు తనిఖీ తర్వాత రీఫండ్' }
+  }
+  return { en: 'Refund initiated', te: 'రీఫండ్ ప్రారంభమైంది' }
+}
+
 // Paid through the online gateway. 'cashfree' is the live gateway; 'razorpay'
 // rows are orders paid before the switch (2026-09-18) and still display as
 // online payments. Legacy 'upi' is NOT in here — callers that want it add it.

@@ -141,7 +141,7 @@ describe('planDeliveryRefund', () => {
     const plan = planDeliveryRefund([a, b], 'b', CHARGES)
     expect(plan.owed).toBe(15)
     expect(plan.allocations).toEqual([
-      { orderId: 'b', amount: 15, newRefundedTotal: 15, cashfreeOrderId: b.cashfree_order_id, viaGateway: true },
+      { orderId: 'b', amount: 15, newRefundedTotal: 15, cashfreeOrderId: b.cashfree_order_id, viaGateway: true, claimedOnly: false },
     ])
   })
 
@@ -153,7 +153,7 @@ describe('planDeliveryRefund', () => {
     const plan = planDeliveryRefund([a, b], 'a', CHARGES)
     expect(plan.owed).toBe(30)
     expect(plan.allocations).toEqual([
-      { orderId: 'a', amount: 30, newRefundedTotal: 30, cashfreeOrderId: a.cashfree_order_id, viaGateway: true },
+      { orderId: 'a', amount: 30, newRefundedTotal: 30, cashfreeOrderId: a.cashfree_order_id, viaGateway: true, claimedOnly: false },
     ])
   })
 
@@ -220,6 +220,19 @@ describe('planDeliveryRefund', () => {
     expect(plan.owed).toBe(15)
     expect(plan.allocations[0].viaGateway).toBe(false)
     expect(plan.allocations[0].cashfreeOrderId).toBeNull()
+    expect(plan.allocations[0].claimedOnly).toBe(false)
+  })
+
+  // USE: the buyer only said "I paid" (2026-12-18 audit). The plan still counts
+  // the money, but marks it claimed-only so the manual refund waits for a check.
+  it('marks a payment the buyer only CLAIMED, so its refund waits for a check', () => {
+    const a = row({ id: 'a', farmer_id: 'f1', delivery_fee: 30 })
+    const b = row({
+      id: 'b', farmer_id: 'f2', delivery_fee: 15,
+      payment_status: 'pending_confirmation', cashfree_order_id: null, cashfree_payment_id: null,
+    })
+    const [alloc] = planDeliveryRefund([a, b], 'b', CHARGES).allocations
+    expect(alloc).toMatchObject({ orderId: 'b', viaGateway: false, claimedOnly: true })
   })
 
   // USE: orders paid through Razorpay before the 2026-09-18 switch. Razorpay is
@@ -234,7 +247,7 @@ describe('planDeliveryRefund', () => {
     })
     const plan = planDeliveryRefund([a, b], 'b', CHARGES)
     expect(plan.allocations).toEqual([
-      { orderId: 'b', amount: 15, newRefundedTotal: 15, cashfreeOrderId: null, viaGateway: false },
+      { orderId: 'b', amount: 15, newRefundedTotal: 15, cashfreeOrderId: null, viaGateway: false, claimedOnly: false },
     ])
   })
 
@@ -256,7 +269,7 @@ describe('planDeliveryRefund', () => {
     const plan = planDeliveryRefund([a, b], 'b', CHARGES)
     expect(plan.owed).toBe(15)
     expect(plan.allocations).toEqual([
-      { orderId: 'a', amount: 15, newRefundedTotal: 15, cashfreeOrderId: a.cashfree_order_id, viaGateway: true },
+      { orderId: 'a', amount: 15, newRefundedTotal: 15, cashfreeOrderId: a.cashfree_order_id, viaGateway: true, claimedOnly: false },
     ])
   })
 

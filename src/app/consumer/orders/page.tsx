@@ -33,7 +33,7 @@ export default function ConsumerOrdersPage() {
   const [cancelBusy, setCancelBusy] = useState(false)
   // After a successful cancel, show the animated confirmation with the refund
   // breakdown (the platform fee is withheld on a buyer cancel).
-  const [cancelledInfo, setCancelledInfo] = useState<{ wasPaid: boolean; refundAmount?: number; platformFeeWithheld?: number; refundFailed?: boolean; depositForfeited?: number } | null>(null)
+  const [cancelledInfo, setCancelledInfo] = useState<{ wasPaid: boolean; refundAmount?: number; platformFeeWithheld?: number; refundFailed?: boolean; refundNeedsCheck?: boolean; depositForfeited?: number } | null>(null)
 
   // `silent` skips the loading spinner — used by the realtime refetch so a live
   // status change updates the list in the background without a visible flash.
@@ -134,6 +134,7 @@ export default function ConsumerOrdersPage() {
         refundAmount: typeof json?.refundAmount === 'number' ? json.refundAmount : undefined,
         platformFeeWithheld: typeof json?.platformFeeWithheld === 'number' ? json.platformFeeWithheld : undefined,
         refundFailed: json?.refundFailed === true,
+        refundNeedsCheck: json?.refundNeedsCheck === true,
         // Cancelling a part-paid COD order costs the buyer their deposit. Say so
         // — they must never discover it from a bank statement.
         depositForfeited: typeof json?.depositForfeited === 'number' && json.depositForfeited > 0
@@ -317,6 +318,7 @@ export default function ConsumerOrdersPage() {
           refundAmount={cancelledInfo.refundAmount}
           platformFeeWithheld={cancelledInfo.platformFeeWithheld}
           refundFailed={cancelledInfo.refundFailed}
+          refundNeedsCheck={cancelledInfo.refundNeedsCheck}
           depositForfeited={cancelledInfo.depositForfeited}
           onClose={() => setCancelledInfo(null)}
         />

@@ -7,7 +7,7 @@ import { useParams } from 'next/navigation'
 import LanguageToggle from '@/components/LanguageToggle'
 import { useLang } from '@/lib/LanguageContext'
 import { localizeName } from '@/lib/localizeName'
-import { isGatewayMethod, isOrderPaid, isPaymentClaimed } from '@/lib/payment'
+import { isGatewayMethod, isOrderPaid, isPaymentClaimed, refundStatusLabel, VERIFY_PAYMENT } from '@/lib/payment'
 import { canPayNow } from '@/lib/payPending'
 import PayNowButton from '@/components/consumer/PayNowButton'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
@@ -398,7 +398,7 @@ export default function OrderDetailsPage() {
                 {order.refund_status && order.refund_status !== 'failed' && (
                   <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100">
                     <span className="text-gray-500">
-                      {order.refund_status === 'processed' ? L('Refunded', 'రీఫండ్ అయింది') : L('Refund initiated', 'రీఫండ్ ప్రారంభమైంది')}
+                      {L(refundStatusLabel(order.refund_status).en, refundStatusLabel(order.refund_status).te)}
                     </span>
                     <span className="font-semibold text-purple-700">₹{order.refund_amount ?? order.total_price ?? 0}</span>
                   </div>
@@ -1080,6 +1080,21 @@ function RefundPanel({ order }: { order: Order }) {
   const refundedAt = order.refunded_at
     ? new Date(order.refunded_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
     : null
+
+  // The buyer said "I paid" but nobody has checked the money arrived yet, so the
+  // refund is not under way — no progress bar, just what happens next.
+  if (rs === VERIFY_PAYMENT) {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-1.5">
+        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+          {L(`💸 Refund of ₹${amount} after payment check`, `💸 చెల్లింపు తనిఖీ తర్వాత ₹${amount} రీఫండ్`)}
+        </span>
+        <p className="text-sm text-amber-900 leading-snug">
+          {L('The farmer will check that your UPI payment reached them. Once it is confirmed, your money is sent back.', 'మీ UPI చెల్లింపు అందిందో లేదో రైతు చూస్తారు. నిర్ధారించిన తర్వాత మీ డబ్బు తిరిగి పంపిస్తారు.')}
+        </p>
+      </div>
+    )
+  }
 
   if (failed) {
     return (

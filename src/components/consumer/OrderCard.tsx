@@ -4,7 +4,7 @@ import WholesaleOrderBadge from '@/components/WholesaleOrderBadge'
 import Link from 'next/link'
 import { useLang } from '@/lib/LanguageContext'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
-import { cashDue, isGatewayMethod } from '@/lib/payment'
+import { cashDue, isGatewayMethod, refundStatusLabel } from '@/lib/payment'
 import { formatQty } from '@/lib/saleStep'
 import type { MyReview } from '@/components/consumer/ProduceReviewBox'
 import { canGiveFeedback, isOrderCompleted } from '@/lib/orderFeedback'
@@ -264,7 +264,7 @@ export default function OrderCard({
               )}
               {order.refund_status && order.refund_status !== 'failed' && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap bg-purple-100 text-purple-800">
-                  💸 {order.refund_status === 'processed' ? L('Refunded', 'రీఫండ్ అయింది') : L('Refund initiated', 'రీఫండ్ ప్రారంభమైంది')}
+                  💸 {L(refundStatusLabel(order.refund_status).en, refundStatusLabel(order.refund_status).te)}
                 </span>
               )}
               {order.refund_status === 'failed' && (

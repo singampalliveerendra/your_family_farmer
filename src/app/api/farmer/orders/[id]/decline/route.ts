@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getFarmerSessionFromRequest } from '@/lib/farmer-session'
 import { makeRefundId, refundCashfreeOrder } from '@/lib/cashfree'
-import { isDepositPaid } from '@/lib/payment'
+import { isDepositPaid, manualRefundStatus } from '@/lib/payment'
 import { getDeliveryCharges, planDeliveryRefund, type RefundOrderRow } from '@/lib/delivery-fee'
 import { applySiblingDeliveryRefunds, REFUND_ORDER_COLS } from '@/lib/delivery-refund'
 import { notifyOrderCancelled } from '@/lib/orderNotify'
@@ -177,8 +177,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
   } else if (paidByOther) {
     // Not paid through Cashfree (UPI/manual/legacy Razorpay): flag for manual refund, recording the
-    // amount owed so whoever settles it knows the figure.
-    update.refund_status = 'initiated'
+    // amount owed so whoever settles it knows the figure. A payment the buyer
+    // only CLAIMED is 'verify_payment': check your UPI first (2026-12-18 audit).
+    update.refund_status = manualRefundStatus(order.payment_status)
     if (currentRefund > 0) update.refund_amount = Math.round(currentRefund)
   }
   // Record how much of this row's delivery fee has now been given back, so a

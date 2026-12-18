@@ -12,7 +12,7 @@
  * Labels come in both languages; the page picks one with the app language.
  */
 
-import { isDepositPaid, isGatewayMethod, isOrderPaid, isPaymentClaimed } from '@/lib/payment'
+import { isDepositPaid, isGatewayMethod, isOrderPaid, isPaymentClaimed, VERIFY_PAYMENT } from '@/lib/payment'
 import { isHandedOver, type DeliveryStatus } from '@/lib/delivery'
 import { formatQty } from '@/lib/saleStep'
 
@@ -207,7 +207,9 @@ export function buildOrderReceipt(o: ReceiptOrder, seller: ReceiptSeller | null)
     payment.push({
       label: o.refund_status === 'processed'
         ? { en: 'Refunded to buyer', te: 'కొనుగోలుదారుకు రీఫండ్' }
-        : { en: 'Refund started', te: 'రీఫండ్ ప్రారంభమైంది' },
+        : o.refund_status === VERIFY_PAYMENT
+          ? { en: 'Refund after payment check', te: 'చెల్లింపు తనిఖీ తర్వాత రీఫండ్' }
+          : { en: 'Refund started', te: 'రీఫండ్ ప్రారంభమైంది' },
       value: amt,
     })
   }

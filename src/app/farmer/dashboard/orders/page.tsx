@@ -56,7 +56,7 @@ function OrdersPageInner() {
   const [processingPaidId, setProcessingPaidId] = useState<string | null>(null)
   const [decliningOrder, setDecliningOrder] = useState<Order | null>(null)
   const [declineResult, setDeclineResult] = useState<
-    { buyerName: string | null; amount: number | null; refundInitiated: boolean } | null
+    { buyerName: string | null; amount: number | null; refundInitiated: boolean; needsCheck?: boolean } | null
   >(null)
 
   // Honour ?status=<bucket> and ?time=<window> deep links from the dashboard
@@ -304,7 +304,7 @@ function OrdersPageInner() {
                 ...o,
                 status: 'declined',
                 decline_reason: reason,
-                refund_status: refundInitiated ? (o.refund_status ?? 'initiated') : o.refund_status,
+                refund_status: refundInitiated ? (json.refundStatus ?? o.refund_status ?? 'initiated') : o.refund_status,
                 refund_amount: refundInitiated ? (refundAmount ?? o.refund_amount ?? null) : o.refund_amount,
               }
             : o,
@@ -314,6 +314,7 @@ function OrdersPageInner() {
         buyerName: declined?.buyer_name ?? null,
         amount: refundInitiated ? refundAmount : null,
         refundInitiated,
+        needsCheck: json.refundStatus === 'verify_payment',
       })
       setDecliningOrder(null)
     } catch (e) {

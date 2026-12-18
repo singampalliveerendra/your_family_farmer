@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { useLang } from '@/lib/LanguageContext'
-import { isGatewayMethod, isOrderPaid, isPaymentClaimed } from '@/lib/payment'
+import { isGatewayMethod, isOrderPaid, isPaymentClaimed, refundStatusLabel } from '@/lib/payment'
 import { harvestClock } from '@/lib/harvest'
 import { requireFarmerSession } from '@/lib/farmer-auth-client'
 import { useFarmerRiders } from '@/lib/farmer-riders'
@@ -366,7 +366,7 @@ export default function FarmerOrderDetailPage() {
                 {order.refund_status && order.refund_status !== 'failed' && (
                   <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100">
                     <span className="text-gray-500">
-                      {order.refund_status === 'processed' ? L('Refunded to buyer', 'కొనుగోలుదారుకు రీఫండ్ అయింది') : L('Refund initiated', 'రీఫండ్ ప్రారంభమైంది')}
+                      {L(refundStatusLabel(order.refund_status, 'farmer').en, refundStatusLabel(order.refund_status, 'farmer').te)}
                     </span>
                     <span className="font-semibold text-purple-700">₹{order.refund_amount ?? order.total_price ?? 0}</span>
                   </div>
