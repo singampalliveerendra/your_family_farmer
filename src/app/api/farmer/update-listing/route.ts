@@ -10,6 +10,7 @@ import { checkSellerStatusChange, sellerListingPayload } from '@/lib/sellerWrite
 import { COURIER_NOT_READY, isCourierColumnMissing, withoutCourier, sendsByCargo } from '@/lib/courierOptions'
 import { applyProfileCourier, isCargoProfileError, CARGO_SETTINGS_MISSING } from '@/lib/deliverySettings'
 import { PACKS_NOT_READY, applyRetailPackColumns, isPackColumnMissing } from '@/lib/packPricing'
+import { syncHarvestUnit } from '@/lib/harvestUnit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -161,6 +162,12 @@ export async function POST(request: NextRequest) {
   }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!updated?.length) return NextResponse.json({ error: 'Update failed' }, { status: 500 })
+
+  // A unit change reaches the harvests too (they keep their own copy, which
+  // the buyer's card reads first) — "piece" fixed to "kg" now shows as kg.
+  if (typeof cleanPayload.unit === 'string' && cleanPayload.unit !== existing.unit) {
+    await syncHarvestUnit(supabaseAdmin, listingId, cleanPayload.unit)
+  }
 
   // New or changed name / texts get English + Telugu copies in the background.
   if (touchesTranslatedText(cleanPayload)) translateListingAfterSave(listingId)
