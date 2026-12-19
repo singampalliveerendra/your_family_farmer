@@ -44,9 +44,10 @@ describe('syncHarvestUnit', () => {
 })
 
 describe('both edit routes sync the harvests (farmer / moderator parity)', () => {
-  it('farmer: when the unit changes', () => {
+  it('farmer: on every save that sends a unit — so Edit → Save repairs an old mismatch', () => {
     const src = readFileSync('src/app/api/farmer/update-listing/route.ts', 'utf8')
-    expect(src).toContain("if (typeof cleanPayload.unit === 'string' && cleanPayload.unit !== existing.unit) {")
+    expect(src).toContain("if (typeof cleanPayload.unit === 'string') {")
+    expect(src).not.toContain('cleanPayload.unit !== existing.unit')
     expect(src).toContain('await syncHarvestUnit(supabaseAdmin, listingId, cleanPayload.unit)')
   })
   it('moderator: on every save, after the produce is saved', () => {
