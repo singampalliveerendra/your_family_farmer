@@ -306,3 +306,17 @@ export function packTierLines(l: PackListing | null | undefined, L: (en: string,
     ...pack.tiers.map((t) => ({ label: L(`${t.min_packs}+ packs`, `${t.min_packs}+ ప్యాక్‌లు`), price: t.price })),
   ]
 }
+
+/**
+ * The price line for a seller's or moderator's own list (2026-12-19). These
+ * lists printed price_tier_1_price — for a pack that is the DERIVED ₹/kg
+ * (100 g for ₹100 → "₹1000/kg"), so the farmer thought buyers saw ₹1000/kg.
+ * Buyers never did; now the farmer sees what buyers see: "₹100" + "/100 g pack".
+ */
+export function listPriceLabel(l: (PackListing & { price_tier_1_price?: number | string | null }) | null | undefined): { price: string; per: string } | null {
+  const tag = packPriceTag(l)
+  if (tag) return { price: `₹${formatQty(tag.price)}`, per: `/${tag.pack} pack` }
+  const p = Number(l?.price_tier_1_price)
+  if (l?.price_tier_1_price == null || !Number.isFinite(p)) return null
+  return { price: `₹${formatQty(p)}`, per: `/${l?.unit || 'kg'}` }
+}

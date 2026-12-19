@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { listPriceLabel } from '@/lib/packPricing'
 import { useRouter } from 'next/navigation'
 import ModeratorShell, { useModeratorAuth } from '../ModeratorShell'
 import { harvestClock, freshnessLabel } from '@/lib/harvest'
@@ -18,6 +19,9 @@ type Listing = {
   stock_qty: number | null
   brix: number | null
   price_tier_1_price: number | null
+  /** Sold in packs: one pack's size (in the unit) and price. */
+  retail_pack_size?: number | string | null
+  retail_pack_price?: number | string | null
   status: string
   rejection_reason: string | null
   created_at: string
@@ -238,7 +242,7 @@ export default function ModeratorListingsPage() {
               </div>
 
               <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-600">
-                {l.price_tier_1_price != null && <span>Price: <b>₹{l.price_tier_1_price}/{l.unit || 'kg'}</b></span>}
+                {listPriceLabel(l) && <span>Price: <b>{listPriceLabel(l)!.price}{listPriceLabel(l)!.per}</b></span>}
                 {l.stock_qty != null && <span>Stock: <b>{l.stock_qty} {l.unit || 'kg'}</b></span>}
                 {l.method && <span>Method: <b>{METHOD_LABEL[l.method] ?? l.method}</b></span>}
                 {l.brix != null && <span>BRIX: <b>{l.brix}</b></span>}

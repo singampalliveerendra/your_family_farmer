@@ -62,12 +62,18 @@ export async function GET(req: NextRequest) {
 
   // Pending oldest-first (act on the longest-waiting first); others newest-first.
   const ascending = tab === 'pending'
-  const { data: listings, error } = await supabase
+  // Pack size + price, so a 100 g pack reads "₹100/100 g pack", not the derived
+  // ₹/kg (2026-12-19). A database without the pack columns loads as before.
+  const LIST_COLS = 'id, farmer_id, name, variety, method, unit, stock_qty, brix, price_tier_1_price, status, rejection_reason, created_at, harvest_date, shelf_life_days, rating_avg, review_count'
+  const query = (cols: string) => supabase
     .from('produce_listings')
-    .select('id, farmer_id, name, variety, method, unit, stock_qty, brix, price_tier_1_price, status, rejection_reason, created_at, harvest_date, shelf_life_days, rating_avg, review_count')
+    .select(cols)
     .in('farmer_id', farmerIds)
     .in('status', statuses)
     .order('created_at', { ascending })
+    .returns<Array<Record<string, unknown> & { id: string; farmer_id: string }>>()
+  let { data: listings, error } = await query(`${LIST_COLS}, retail_pack_size, retail_pack_price`)
+  if (error && isPackColumnMissing(error.message)) ({ data: listings, error } = await query(LIST_COLS))
   if (error) {
     console.error('[YFF moderator/listings] listings query failed:', error.message)
     return NextResponse.json({ error: error.message }, { status: 500 })

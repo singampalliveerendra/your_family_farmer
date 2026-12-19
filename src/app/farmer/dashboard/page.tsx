@@ -24,7 +24,7 @@ import { ExtraCard, ProducePicker, ReviewRow, WizardNav, WizardProgress } from '
 import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardSteps, PHOTO_REQUIRED, type WizardStep } from '@/lib/produceWizard'
 import type { CatalogItem } from '@/lib/produceCatalog'
 import SellHowFields, { perUnitPriceRow, type RetailSellForm } from '@/components/SellHowFields'
-import { PACKS_NOT_READY, isPackColumnMissing, legacyColumnsForPack, resolveRetailPack, retailPackFormFromRow, unitAllowsRetailPacks, type PackTierForm } from '@/lib/packPricing'
+import { PACKS_NOT_READY, isPackColumnMissing, legacyColumnsForPack, listPriceLabel, resolveRetailPack, retailPackFormFromRow, unitAllowsRetailPacks, type PackTierForm } from '@/lib/packPricing'
 import LocationSearch from '@/components/LocationSearch'
 import {
   normalizePickupSchedule, emptyPickupSlot, normalizePickupPhones,
@@ -4287,10 +4287,12 @@ function ListingRowCard({
             </span>
           </div>
           <div className="flex items-center gap-3 mt-2 text-xs text-gray-600 flex-wrap">
-            {row.price_tier_1_price != null && (
+            {/* A pack shows its own price ("₹100/100 g pack"), as buyers see
+                it — not the derived ₹/kg (2026-12-19). */}
+            {listPriceLabel(row) && (
               <span className="font-bold text-green-700 text-sm">
-                ₹{row.price_tier_1_price}
-                <span className="text-gray-400 font-normal text-xs">/{row.unit || 'kg'}</span>
+                {listPriceLabel(row)!.price}
+                <span className="text-gray-400 font-normal text-xs">{listPriceLabel(row)!.per}</span>
               </span>
             )}
             {row.stock_qty != null && (
