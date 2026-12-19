@@ -41,9 +41,21 @@ export function retailOnly<T extends { sale_mode?: unknown }>(rows: readonly T[]
  * response that goes to household buyers (the web feed and the Android app):
  * a "both" produce is shown at its retail price, and its wholesale price and
  * minimum are not theirs to see.
+ *
+ * Columns in BUYER_HIDDEN_COLUMNS are dropped too: they are for the farmer and
+ * moderator only (e.g. the moderator's reason for rejecting a produce).
  */
 export function retailRows<T extends Record<string, unknown>>(rows: readonly T[] | null | undefined): T[] {
-  return retailOnly(rows as ReadonlyArray<T & { sale_mode?: unknown }>).map((r) => withoutWholesale(r))
+  return retailOnly(rows as ReadonlyArray<T & { sale_mode?: unknown }>).map((r) => withoutBuyerHidden(withoutWholesale(r)))
+}
+
+/** Produce columns a household buyer must never receive. */
+export const BUYER_HIDDEN_COLUMNS = ['rejection_reason'] as const
+
+function withoutBuyerHidden<T extends Record<string, unknown>>(row: T): T {
+  const out: Record<string, unknown> = { ...row }
+  for (const c of BUYER_HIDDEN_COLUMNS) delete out[c]
+  return out as T
 }
 
 type QueryResult<T> = { data: T | null; error: { message: string } | null }
