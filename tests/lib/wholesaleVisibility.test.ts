@@ -9,6 +9,7 @@ import {
   lowStockChoicePayload,
   readWithSaleMode,
   retailOnly,
+  retailRows,
   stockShortfall,
   suggestedMinimum,
   wholesaleStock,
@@ -278,5 +279,22 @@ describe('lowStockAlertParams', () => {
     const p = lowStockAlertParams('x'.repeat(100), null, 1, 2)
     expect(p[0]).toHaveLength(60)
     expect(p[1]).toBe('1 kg')
+  })
+})
+
+describe('retailRows hides farmer/moderator-only columns from buyers', () => {
+  it('drops rejection_reason and keeps the rest', () => {
+    const rows = retailRows([{ id: 'a', name: 'Tomato', sale_mode: 'retail', rejection_reason: 'Blurry photo' }])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).not.toHaveProperty('rejection_reason')
+    expect(rows[0]).toMatchObject({ id: 'a', name: 'Tomato' })
+  })
+  it('does not change the rows it was given', () => {
+    const row = { id: 'a', sale_mode: 'retail', rejection_reason: 'x' }
+    retailRows([row])
+    expect(row.rejection_reason).toBe('x')
+  })
+  it('still drops wholesale-only produce', () => {
+    expect(retailRows([{ id: 'w', sale_mode: 'wholesale', rejection_reason: null }])).toEqual([])
   })
 })
