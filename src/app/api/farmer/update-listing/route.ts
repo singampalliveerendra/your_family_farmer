@@ -163,9 +163,12 @@ export async function POST(request: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!updated?.length) return NextResponse.json({ error: 'Update failed' }, { status: 500 })
 
-  // A unit change reaches the harvests too (they keep their own copy, which
-  // the buyer's card reads first) — "piece" fixed to "kg" now shows as kg.
-  if (typeof cleanPayload.unit === 'string' && cleanPayload.unit !== existing.unit) {
+  // The harvests take the produce's unit (they keep their own copy, which the
+  // buyer's card reads first) — "piece" fixed to "kg" now shows as kg. On every
+  // save that sends a unit, not only a change: a produce already out of step
+  // (Turmeric showing "₹450/gram", 2026-12-19) is put right by opening Edit and
+  // saving once. Only harvests with a different unit are touched.
+  if (typeof cleanPayload.unit === 'string') {
     await syncHarvestUnit(supabaseAdmin, listingId, cleanPayload.unit)
   }
 
