@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js'
 import { applyRetailReach } from '@/lib/retailReach'
 import { NextRequest, NextResponse } from 'next/server'
 import { unitAllowsFractions } from '@/lib/saleStep'
+import { syncHarvestUnit } from '@/lib/harvestUnit'
 import { isModeratorRequest, getModeratorZone } from '@/lib/moderator-session'
 import { normalizeUrl } from '@/lib/links'
 import { bothPricesError, resolveWholesaleBody, isWholesaleColumnMissing, withoutWholesale, WHOLESALE_NOT_READY } from '@/lib/wholesale'
@@ -338,6 +339,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       : await supabase.from('harvests').insert({ produce_listing_id: id, farmer_id: updated.farmer_id, ...harvestFields })
     if (hErr) console.error('[YFF moderator/listings PUT] harvest sync failed:', hErr.message)
   }
+
+  // Every harvest takes the produce's unit — not just the latest one above,
+  // and also when no harvest date was sent (2026-12-19, same as the farmer's).
+  await syncHarvestUnit(supabase, id, unit)
 
   // English + Telugu copies of the edited name and texts, in the background.
   translateListingAfterSave(updated.id as string)
