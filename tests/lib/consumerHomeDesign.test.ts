@@ -100,3 +100,10 @@ describe('owner changes, 2026-12-21 (second round)', () => {
     expect(src('src/components/produce/ViewProfilePill.tsx')).toMatch(/👨‍🌾/)
   })
 })
+
+describe('header background (owner, 2026-12-21)', () => {
+  it('the farm drawing sits behind the buyer header, and the file exists', () => {
+    expect(src('src/components/consumer/GlobalNav.tsx')).toMatch(/bg-\[url\('\/banners\/header-farm\.webp'\)\]/)
+    expect(() => readFileSync(join(__dirname, '../..', 'public/banners/header-farm.webp'))).not.toThrow()
+  })
+})
