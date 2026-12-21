@@ -51,7 +51,7 @@ export default function GlobalNav({
 
       {/* Location row — only the buyer home passes it. */}
       {location ? (
-        <div className="flex items-center justify-between gap-2 px-4 pb-2.5">
+        <div className="flex items-center gap-2 px-4 pb-2.5">
           <button
             onClick={location.onClick}
             aria-label={L('Set location', 'లొకేషన్ పెట్టండి')}
@@ -65,7 +65,6 @@ export default function GlobalNav({
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
-          <span className="flex-shrink-0 text-[11px] text-gg-muted">{L('Tap to change', 'మార్చడానికి నొక్కండి')}</span>
         </div>
       ) : null}
 

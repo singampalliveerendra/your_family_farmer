@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { pickHarvestSlides, firstPhoto, type SlideListing, type SlideHarvest, type SlideReach } from '@/lib/harvestSlides'
+import { pickHarvestSlides, firstPhoto, anyPickedToday, type SlideListing, type SlideHarvest, type SlideReach, type SlideView } from '@/lib/harvestSlides'
 
 // The photo slider on the buyer home (2026-12-18): which 4–5 photos it shows.
 
@@ -136,5 +136,66 @@ describe('one photo cannot slide: the slider is filled up to 5', () => {
     const r = run([item('a'), item('b'), item('c')], {})
     expect(r.mode).toBe('more')
     expect(r.slides).toHaveLength(3)
+  })
+})
+
+// Owner, 2026-12-21: the Fresh from farms / Remote / Both switch drives the slider.
+const runView = (view: SlideView, items: SlideListing[], harvests: Record<string, SlideHarvest[]>, reach: Record<string, SlideReach> = {}) =>
+  pickHarvestSlides({ items, harvestsByListing: harvests, reachOf: (i) => reach[i.id] ?? 'local', view })
+
+describe('Fresh from farms (view: local)', () => {
+  it('only local produce: fresh picks first, then the newest other local picks; never far-away or best-sellers from afar', () => {
+    const r = runView('local',
+      [item('mango'), item('rice'), item('dal'), item('far', { purchase_count: 99 })],
+      { mango: [pick('m1', 3)], rice: [pick('r1', 24 * 5)], dal: [pick('d1', 24 * 3)], far: [pick('f1', 1)] },
+      { far: 'transport' },
+    )
+    expect(r.mode).toBe('fresh')
+    expect(r.slides.map((s) => [s.harvestId, s.kind])).toEqual([['m1', 'fresh'], ['d1', 'near'], ['r1', 'near']])
+  })
+  it('nothing fresh in 2 days: the newest local picks, titled "near you"', () => {
+    const r = runView('local', [item('rice'), item('dal')], { rice: [pick('r1', 24 * 5)], dal: [pick('d1', 24 * 3)] })
+    expect(r.mode).toBe('near')
+    expect(r.slides.map((s) => s.harvestId)).toEqual(['d1', 'r1'])
+  })
+  it('no local farmer has anything: falls back to the Both order, so the slider is not empty', () => {
+    const r = runView('local', [item('far', { purchase_count: 3 })], { far: [pick('f1', 1)] }, { far: 'transport' })
+    expect(r.mode).toBe('most_bought')
+    expect(r.slides).toHaveLength(1)
+  })
+})
+
+describe('Remote (view: far)', () => {
+  it('far-away produce that can be sent, newest first; local and out-of-range left out', () => {
+    const r = runView('far',
+      [item('near'), item('f-old'), item('f-new'), item('nope')],
+      { near: [pick('n1', 1)], 'f-old': [pick('fo', 24 * 4)], 'f-new': [pick('fn', 5)], nope: [pick('x', 1)] },
+      { 'f-old': 'transport', 'f-new': 'transport', nope: 'out_of_range' },
+    )
+    expect(r.mode).toBe('far')
+    expect(r.slides.map((s) => s.harvestId)).toEqual(['fn', 'fo'])
+  })
+  it('no far-away produce: falls back to the Both order', () => {
+    expect(runView('far', [item('mango')], { mango: [pick('m1', 2)] }).mode).toBe('fresh')
+  })
+})
+
+describe('Both (view: all) is the old behaviour', () => {
+  it('same slides as with no view at all', () => {
+    const items = [item('mango'), item('far', { purchase_count: 2 })]
+    const h = { mango: [pick('m1', 2)], far: [pick('f1', 24 * 4)] }
+    const reach: Record<string, SlideReach> = { far: 'transport' }
+    expect(runView('all', items, h, reach)).toEqual(run(items, h, reach))
+  })
+})
+
+describe('anyPickedToday (the banner\'s "Harvested today" pill)', () => {
+  it('true only for a pick made today by calendar date', () => {
+    const slide = (at: string | null) => ({ key: 'k', item: item('x'), harvestId: 'h', harvestedAt: at, harvest: null, image: null, kind: 'fresh' as const })
+    expect(anyPickedToday([slide(hoursAgo(3))])).toBe(true)          // 09:00 today
+    expect(anyPickedToday([slide(hoursAgo(20))])).toBe(false)        // yesterday
+    expect(anyPickedToday([slide(null)])).toBe(false)
+    expect(anyPickedToday([slide(new Date(NOW.getTime() + 3_600_000).toISOString())])).toBe(false) // future
+    expect(anyPickedToday([])).toBe(false)
   })
 })
