@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import ViewProfilePill from '@/components/produce/ViewProfilePill'
 import { useLang } from '@/lib/LanguageContext'
 import { useCart } from '@/components/consumer/Cart'
 import { useAddHarvestToCart } from '@/components/consumer/FreshHarvestsTable'
@@ -233,9 +234,10 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
                         <Link
                           href={`/farmer/${farmer.slug}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="flex-shrink-0 text-[11px] font-semibold text-gg-primary underline"
+                          aria-label={L('View profile', 'ప్రొఫైల్ చూడండి')}
+                          className="flex-shrink-0 active:opacity-70"
                         >
-                          {L('View profile', 'ప్రొఫైల్ చూడండి')}
+                          <ViewProfilePill />
                         </Link>
                       )}
                     </p>

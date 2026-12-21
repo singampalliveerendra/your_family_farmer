@@ -82,16 +82,21 @@ describe('owner changes, 2026-12-21 (second round)', () => {
   it('the slider follows the Fresh from farms / Remote / Both switch', () => {
     expect(home).toMatch(/view: distanceFilter,/)
   })
-  it('the welcome banner opens Fresh from farms only, and its image exists', () => {
-    expect(home).toMatch(/if \(distanceFilter !== 'local'\) return null/)
+  it('the welcome banner shows for every buyer and every filter, and its image exists', () => {
+    const intro = home.slice(home.indexOf('const sliderIntro = useMemo('), home.indexOf('}, [harvestSlides, buyer, L])'))
+    expect(intro).not.toMatch(/return null/)
+    expect(home).toMatch(/<HarvestSlider \{\.\.\.harvestSlides\} intro=\{sliderIntro\} \/>/)
     expect(() => readFileSync(join(__dirname, '../..', 'public/banners/fresh-local-farmers-en.webp'))).not.toThrow()
   })
   it('"Harvested today" is never baked in: shown only when a pick on the slider is from today', () => {
     expect(home).toMatch(/todayPill: pickedToday \?/)
   })
-  it('banner has Explore farmers; slides and cards have View profile', () => {
+  it('banner has Explore farmers; slides, cards and both details pages use the 👨‍🌾 View profile pill', () => {
     expect(slider).toMatch(/href="\/consumer\/farmers"/)
     expect(slider).toMatch(/href=\{`\/farmer\/\$\{farmer\.slug\}`\}/)
-    expect(tile).toMatch(/\{p\.seller\.linkText\}/)
+    for (const f of [slider, tile, src('src/app/consumer/produce/[id]/page.tsx'), src('src/app/consumer/harvest/[harvestId]/page.tsx')]) {
+      expect(f).toMatch(/<ViewProfilePill\b/)
+    }
+    expect(src('src/components/produce/ViewProfilePill.tsx')).toMatch(/👨‍🌾/)
   })
 })

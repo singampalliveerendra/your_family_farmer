@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRef, useState, type ReactNode } from 'react'
+import ViewProfilePill from '@/components/produce/ViewProfilePill'
 
 /* One product tile in a 2-column grid — the look of the consumer home grid,
  * shared with the aggregators' bulk market (2026-11-05: "the bulk market should
@@ -183,8 +184,8 @@ export default function ProduceTile(p: ProduceTileProps) {
               </p>
             )}
             {p.seller.href && p.seller.linkText && (
-              <Link href={p.seller.href} className="inline-block text-[11px] font-semibold text-gg-primary underline active:opacity-70">
-                {p.seller.linkText}
+              <Link href={p.seller.href} aria-label={p.seller.linkText} className="inline-block mt-1 active:opacity-70">
+                <ViewProfilePill />
               </Link>
             )}
           </div>

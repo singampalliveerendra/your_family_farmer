@@ -7,6 +7,7 @@ import { readSavedBuyer } from '@/lib/savedBuyer'
 import { farmerCoords } from '@/lib/location'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import Link from 'next/link'
+import ViewProfilePill from '@/components/produce/ViewProfilePill'
 import Image from 'next/image'
 import { useParams } from 'next/navigation'
 import { useLang } from '@/lib/LanguageContext'
@@ -489,7 +490,7 @@ export default function HarvestDetailPage() {
               <p className="text-sm font-bold text-gray-900 truncate">{isAggregator ? '🤝' : '👨‍🌾'} {farmer.name}</p>
               <p className="text-xs text-gray-500 truncate">{farmer.village}</p>
             </div>
-            <span className="text-green-700 text-sm font-semibold whitespace-nowrap">{L('View profile', 'ప్రొఫైల్ చూడండి')} ›</span>
+            <span className="flex-shrink-0"><ViewProfilePill size="md" /></span>
           </Link>
         )}
 
