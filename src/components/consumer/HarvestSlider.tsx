@@ -108,7 +108,7 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
     fresh: { lead: L('Fresh harvests', 'మీ దగ్గర'), accent: L('near you', 'తాజా కోతలు') },
     near: { lead: L('Harvests', 'మీ దగ్గర'), accent: L('near you', 'కోతలు') },
     far: { lead: L('From farms', 'దూర ప్రాంత'), accent: L('far away', 'పొలాల నుండి') },
-    most_bought: { lead: L('Most', 'ఎక్కువ'), accent: L('bought', 'కొన్నవి') },
+    most_bought: { lead: L('🔥 Most', '🔥 ఎక్కువ'), accent: L('bought', 'కొన్నవి') },
     more: { lead: L('From our', 'మా రైతుల'), accent: L('farmers', 'నుండి') },
   } as const
   // Only the banner (no harvests to show): named after the banner itself.
@@ -121,7 +121,9 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
     <section className="self-start" aria-roledescription="carousel" aria-label={title}>
       <div className="flex items-baseline justify-between gap-2 mb-3">
         <h2 className="gg-serif text-[18px] font-bold text-gg-primary leading-snug">
-          {lead} <em className="italic font-normal">{accent}</em>
+          {lead}{' '}
+          {/* Most bought is highlighted (owner, 2026-12-21). */}
+          <em className={`italic font-normal ${mode === 'most_bought' ? 'not-italic font-bold rounded-md bg-gg-warn-bg text-gg-on-warn-bg px-1.5' : ''}`}>{accent}</em>
         </h2>
         {/* Dots: where you are, and a tap target to jump. */}
         {count > 1 && (
@@ -160,7 +162,7 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
             aria-label={`1 / ${count}: ${intro.alt}`}
             className="relative shrink-0 w-full snap-center rounded-2xl overflow-hidden bg-white border border-gg-line flex flex-col"
           >
-            <div className="relative w-full aspect-[2/1] bg-gg-primary">
+            <div className="relative w-full aspect-[5/2] bg-gg-primary">
               <Image src={intro.image} alt={intro.alt} fill sizes="(max-width: 640px) 100vw, 360px" className="object-cover" priority />
               {intro.todayPill && (
                 <span className="absolute left-[5%] bottom-[9%] rounded-full bg-gg-success-bg text-gg-on-success-bg text-[10px] font-semibold px-2 py-0.5">
@@ -206,7 +208,7 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
               className="relative shrink-0 w-full snap-center rounded-2xl overflow-hidden bg-white border border-gg-line cursor-pointer active:opacity-95"
             >
               <div
-                className="relative w-full aspect-[2/1] bg-gray-100"
+                className="relative w-full aspect-[5/2] bg-gray-100"
                 style={s.image ? undefined : { background: PRODUCE_BG[s.item.emoji ?? ''] ?? DEFAULT_PRODUCE_BG }}
               >
                 {s.image ? (
@@ -214,6 +216,11 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
                 ) : (
                   <span className="absolute inset-0 flex items-center justify-center text-7xl" aria-hidden>
                     {s.item.emoji || '🌿'}
+                  </span>
+                )}
+                {s.kind === 'most_bought' && (
+                  <span className="absolute top-2 left-2 rounded-full bg-gg-warn-bg text-gg-on-warn-bg text-[11px] font-bold px-2 py-0.5 shadow-sm">
+                    🔥 {L('Most bought', 'ఎక్కువ కొన్నవి')}
                   </span>
                 )}
               </div>
