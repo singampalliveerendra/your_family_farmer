@@ -5,9 +5,15 @@ export default function StagingBanner() {
   if (process.env.NEXT_PUBLIC_VERCEL_ENV !== 'preview') return null
 
   return (
-    <div className="sticky top-0 z-[100] flex items-center justify-center gap-2 bg-amber-500 px-3 py-1.5 text-center text-xs font-semibold text-amber-950">
-      <span aria-hidden>⚠️</span>
-      <span>TEST SITE — Test data, test payments. Not the real Go Grameen.</span>
+    // A small floating pill, not a full-width bar (owner, 2026-12-21): it
+    // still says "test" on every screen without taking a row off the page.
+    // Bottom-left, above the bottom menu bar; taps pass through it.
+    <div
+      role="status"
+      title="Test site — test data, test payments. Not the real Go Grameen."
+      className="pointer-events-none fixed left-2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[100] rounded-full bg-amber-400/95 px-2.5 py-1 text-[10px] font-bold text-amber-950 shadow-md"
+    >
+      ⚠️ TEST SITE
     </div>
   )
 }

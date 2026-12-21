@@ -107,3 +107,34 @@ describe('header background (owner, 2026-12-21)', () => {
     expect(() => readFileSync(join(__dirname, '../..', 'public/banners/header-farm.webp'))).not.toThrow()
   })
 })
+
+describe('owner changes, 2026-12-21 (fourth round)', () => {
+  const tile = src('src/components/produce/ProduceTile.tsx')
+  const slider = src('src/components/consumer/HarvestSlider.tsx')
+  const staging = src('src/components/StagingBanner.tsx')
+
+  it('the test-site notice is a small floating pill, not a full-width bar, and taps pass through it', () => {
+    expect(staging).toMatch(/fixed left-2/)
+    expect(staging).toMatch(/pointer-events-none/)
+    expect(staging).not.toMatch(/sticky top-0/)
+    expect(staging).toMatch(/NEXT_PUBLIC_VERCEL_ENV !== 'preview'\) return null/)
+  })
+  it('categories have a heading, glass chips with no box, and a tap scrolls to the harvests', () => {
+    expect(home).toMatch(/L\('Categories', 'వర్గాలు'\)/)
+    expect(home).toMatch(/<ProduceChipRow glass /)
+    expect(home).not.toMatch(/rounded-2xl bg-gg-sage border border-gg-line px-2 py-2/)
+    expect(home).toMatch(/onClick: \(\) => pickCategory\(chip\.key\)/)
+    expect(home).toMatch(/id="fresh-harvests"/)
+    expect(home).toMatch(/getElementById\('fresh-harvests'\)\?\.scrollIntoView/)
+    expect(tile).toMatch(/backdrop-blur/)
+  })
+  it('slider photos are shorter, and Most bought is highlighted with 🔥', () => {
+    expect(slider).not.toMatch(/aspect-\[2\/1\]/)
+    expect(slider).toMatch(/aspect-\[5\/2\]/)
+    expect(slider).toMatch(/🔥 \{L\('Most bought'/)
+  })
+  it('the search box suggests products as you type, each opening its product page', () => {
+    expect(home).toMatch(/pickSearchSuggestions\(available, search\)/)
+    expect(home).toMatch(/href=\{`\/consumer\/produce\/\$\{s\.id\}`\}/)
+  })
+})

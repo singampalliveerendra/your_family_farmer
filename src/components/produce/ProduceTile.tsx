@@ -279,7 +279,10 @@ export function ProduceSearchBox({ value, onChange, placeholder }: { value: stri
 /** The scrolling row of small chips (categories; the bulk market adds seller /
  *  state). Small on purpose — one line, never the main thing on screen. A chip
  *  may carry a tiny round photo (`img`). */
-export function ProduceChipRow({ chips }: { chips: { key: string; label: string; img?: string; on: boolean; onClick: () => void }[] }) {
+export function ProduceChipRow({ chips, glass = false }: { chips: { key: string; label: string; img?: string; on: boolean; onClick: () => void }[]; glass?: boolean }) {
+  // glass: the buyer home's categories (owner, 2026-12-21) — no box behind
+  // them, a little bigger, frosted white chips.
+  const big = glass
   return (
     <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
       {chips.map((chip) => (
@@ -288,17 +291,21 @@ export function ProduceChipRow({ chips }: { chips: { key: string; label: string;
           type="button"
           aria-pressed={chip.on}
           onClick={chip.onClick}
-          className={`flex-shrink-0 inline-flex items-center gap-1.5 h-8 rounded-full text-[12px] font-semibold border whitespace-nowrap transition-colors ${
-            chip.img ? 'pl-1 pr-3' : 'px-3.5'
+          className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full font-semibold border whitespace-nowrap transition-colors ${
+            big ? 'h-10 text-[13px]' : 'h-8 text-[12px]'
+          } ${
+            chip.img ? (big ? 'pl-1 pr-3.5' : 'pl-1 pr-3') : (big ? 'px-4' : 'px-3.5')
           } ${
             chip.on
               ? 'bg-gg-primary text-white border-gg-primary'
-              : 'bg-white text-gray-900 border-gg-line'
+              : glass
+                ? 'bg-white/60 backdrop-blur-md text-gray-900 border-white/80 shadow-[0_1px_6px_rgba(18,48,0,0.08)]'
+                : 'bg-white text-gray-900 border-gg-line'
           }`}
         >
           {chip.img && (
             // eslint-disable-next-line @next/next/no-img-element -- 3 KB local icon; nothing to optimise
-            <img src={chip.img} alt="" width={24} height={24} className="w-6 h-6 rounded-full bg-white object-cover" />
+            <img src={chip.img} alt="" width={big ? 32 : 24} height={big ? 32 : 24} className={`${big ? 'w-8 h-8' : 'w-6 h-6'} rounded-full bg-white object-cover`} />
           )}
           {chip.label}
         </button>

@@ -22,7 +22,7 @@ import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
 import { todayInIndia, isPastDate } from '@/lib/date'
 import LocationSearch from '@/components/LocationSearch'
 import { DEFAULT_FEED_LOCATION_FILTER, FEED_LOCATION_FILTERS, FEED_LOCATION_LABELS, loadFeedLocationFilter, passesLocationFilter, saveFeedLocationFilter, sessionStore, type FeedLocationFilter } from '@/lib/feedLocation'
-import { matchesProduceQuery, matchesCategoryKeywords } from '@/lib/produceSearch'
+import { matchesProduceQuery, matchesCategoryKeywords, pickSearchSuggestions } from '@/lib/produceSearch'
 import { normalizeStep, stepUp, stepDown, formatQty } from '@/lib/saleStep'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { useLang } from '@/lib/LanguageContext'
@@ -235,6 +235,16 @@ export default function ConsumerPage() {
   // restored pick of it falls back to All.
   const [method, setMethod]           = useState(() => (restored?.filters.method === 'chemical' ? 'all' : restored?.filters.method) ?? 'all')
   const [category, setCategory]       = useState(() => restored?.filters.category ?? 'all')
+  const [suggestOpen, setSuggestOpen] = useState(false)
+  // A category tap filters AND scrolls down to the harvests (owner,
+  // 2026-12-21). "All" only clears the filter — no jump.
+  const pickCategory = useCallback((key: string) => {
+    setCategory(key)
+    if (key === 'all') return
+    requestAnimationFrame(() => {
+      document.getElementById('fresh-harvests')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }, [])
   // Harvest-list sort + farmer filter (Trello: sort/filter the harvests list).
   const [sortBy, setSortBy]           = useState<'fresh' | 'rating' | 'purchases'>(() => restored?.filters.sortBy ?? 'fresh')
   const [farmerFilter, setFarmerFilter] = useState(() => restored?.filters.farmerFilter ?? 'all')
@@ -440,6 +450,10 @@ export default function ConsumerPage() {
       todayPill: pickedToday ? (town ? L(`Harvested today · ${town}`, `ఈరోజు కోసినవి · ${town}`) : L('Harvested today', 'ఈరోజు కోసినవి')) : null,
     }
   }, [harvestSlides, buyer, L])
+
+  // Search-box suggestions from the whole feed (name / variety, both
+  // languages), not the filtered list — so a category pick never hides one.
+  const suggestions = useMemo(() => pickSearchSuggestions(available, search), [available, search])
 
   // Filter (farmer + distance), expand each produce into one card PER harvest,
   // then sort (harvest date / rating / purchases).
@@ -696,7 +710,42 @@ export default function ConsumerPage() {
           row. Local / Far need a location, so without one a tap opens the
           location sheet. Categories are small chips right under the switch. */}
       <div className="max-w-3xl mx-auto px-4 pt-3 space-y-3">
-        <ProduceSearchBox value={search} onChange={setSearch} placeholder={L('Search harvests…', 'కోతలు వెతకండి…')} />
+        {/* Suggestions as the buyer types (owner, 2026-12-21): "water" →
+            Watermelon; a tap opens that product. The list still filters
+            below as before. */}
+        <div
+          className="relative"
+          onFocus={() => setSuggestOpen(true)}
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSuggestOpen(false) }}
+        >
+          <ProduceSearchBox value={search} onChange={(v) => { setSearch(v); setSuggestOpen(true) }} placeholder={L('Search harvests…', 'కోతలు వెతకండి…')} />
+          {suggestOpen && suggestions.length > 0 && (
+            <ul className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-80 overflow-y-auto rounded-2xl border border-gg-line bg-white shadow-lg py-1" aria-label={L('Suggestions', 'సూచనలు')}>
+              {suggestions.map((s) => {
+                const photo = s.image_urls?.[0] || s.image_url
+                return (
+                  <li key={s.id}>
+                    <Link
+                      href={`/consumer/produce/${s.id}`}
+                      onClick={() => setSuggestOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2 active:bg-gg-surface-low hover:bg-gg-surface-low"
+                    >
+                      <span className="relative w-9 h-9 flex-shrink-0 rounded-lg overflow-hidden bg-gg-sage flex items-center justify-center text-lg">
+                        {photo ? <Image src={photo} alt="" fill sizes="36px" className="object-cover" /> : (s.emoji || '🌿')}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-semibold text-gg-primary truncate">
+                          {s.name}{s.variety ? <span className="font-normal text-gg-muted"> · {s.variety}</span> : null}
+                        </span>
+                        {s.farmer?.name && <span className="block text-[12px] text-gg-muted truncate">{s.farmer.name}</span>}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
 
         <div className="grid grid-cols-[1.45fr_1fr_1fr] gap-1 rounded-full bg-gg-surface-mid border border-gg-line p-1" role="group" aria-label={L('Show harvests from', 'ఎక్కడి కోతలు చూపించాలి')}>
           {FEED_LOCATION_FILTERS.map((f) => (
@@ -717,10 +766,12 @@ export default function ConsumerPage() {
           ))}
         </div>
 
-        {/* Categories, highlighted in their own soft box, each with a tiny
-            round photo (owner, 2026-12-21). */}
-        <div className="rounded-2xl bg-gg-sage border border-gg-line px-2 py-2">
-          <ProduceChipRow chips={CATEGORIES.map((chip) => ({ key: chip.key, label: L(chip.en, chip.te), img: CATEGORY_IMAGE[chip.key], on: category === chip.key, onClick: () => setCategory(chip.key) }))} />
+        {/* Categories (owner, 2026-12-21): a heading, frosted chips with a
+            small round photo and no box behind them; picking one scrolls
+            down to the harvests it shows. */}
+        <div>
+          <h2 className="text-[13px] font-bold text-gg-primary mb-1.5 px-0.5">{L('Categories', 'వర్గాలు')}</h2>
+          <ProduceChipRow glass chips={CATEGORIES.map((chip) => ({ key: chip.key, label: L(chip.en, chip.te), img: CATEGORY_IMAGE[chip.key], on: category === chip.key, onClick: () => pickCategory(chip.key) }))} />
         </div>
       </div>
 
@@ -772,7 +823,7 @@ export default function ConsumerPage() {
 
       {/* ── Available now ────────────────────── */}
       <div className="max-w-3xl mx-auto px-3 mt-6">
-        <div className="flex items-baseline justify-between mb-3 px-1">
+        <div id="fresh-harvests" className="flex items-baseline justify-between mb-3 px-1 scroll-mt-28">
           <h2 className="gg-serif text-[22px] font-bold text-gg-primary">{L('Fresh Harvests', 'తాజా కోతలు')}</h2>
           {!loading && (
             <span className="text-[12px] font-semibold text-gg-muted tabular-nums">
