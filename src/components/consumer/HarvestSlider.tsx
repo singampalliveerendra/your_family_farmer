@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { useLang } from '@/lib/LanguageContext'
 import { useCart } from '@/components/consumer/Cart'
 import { useAddHarvestToCart } from '@/components/consumer/FreshHarvestsTable'
@@ -26,7 +27,18 @@ export const AUTO_SLIDE_MS = 3500
 /** After the buyer's finger leaves, wait this long before sliding again. */
 export const RESUME_AFTER_TOUCH_MS = 4000
 
-export default function HarvestSlider<T extends SlideListing>({ mode, slides }: HarvestSlides<T>) {
+/** The welcome banner shown before the harvests (owner, 2026-12-21). The
+ *  photo carries its own headline; the app adds what must stay true or be
+ *  tappable: "Harvested today · town" only when a pick really is from today,
+ *  and the Explore farmers button. */
+export type SliderIntro = {
+  image: string
+  alt: string
+  /** "Harvested today · Tadepalligudem" — null when nothing was picked today. */
+  todayPill?: string | null
+}
+
+export default function HarvestSlider<T extends SlideListing>({ mode, slides, intro }: HarvestSlides<T> & { intro?: SliderIntro | null }) {
   const { lang, L } = useLang()
   const router = useRouter()
   const { cart, setQty } = useCart()
@@ -67,16 +79,18 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
   // Automatic sliding: next slide every AUTO_SLIDE_MS, back to the first after
   // the last. Skipped while touched, just after a touch, in a hidden tab, and
   // for reduced motion.
+  // Every slide on the track: the banner (when there is one) and the harvests.
+  const count = slides.length + (intro ? 1 : 0)
   useEffect(() => {
-    if (slides.length < 2) return
+    if (count < 2) return
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     const timer = setInterval(() => {
       if (touching.current || Date.now() < resumeAt.current) return
       if (document.visibilityState !== 'visible') return
-      goTo((activeRef.current + 1) % slides.length)
+      goTo((activeRef.current + 1) % count)
     }, AUTO_SLIDE_MS)
     return () => clearInterval(timer)
-  }, [slides.length, goTo])
+  }, [count, goTo])
 
   const hold = useCallback(() => { touching.current = true }, [])
   // Event handler only (touch / dot tap), never during render.
@@ -85,16 +99,21 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
     resumeAt.current = Date.now() + RESUME_AFTER_TOUCH_MS
   }, [])
 
-  if (mode === 'none' || slides.length === 0) return null
+  if (count === 0) return null
 
   // The box is named by its first slide. Stitch design (2026-12-21): serif
   // title with an italic second half, dots on the right.
   const HEAD = {
     fresh: { lead: L('Fresh harvests', 'మీ దగ్గర'), accent: L('near you', 'తాజా కోతలు') },
+    near: { lead: L('Harvests', 'మీ దగ్గర'), accent: L('near you', 'కోతలు') },
+    far: { lead: L('From farms', 'దూర ప్రాంత'), accent: L('far away', 'పొలాల నుండి') },
     most_bought: { lead: L('Most', 'ఎక్కువ'), accent: L('bought', 'కొన్నవి') },
     more: { lead: L('From our', 'మా రైతుల'), accent: L('farmers', 'నుండి') },
   } as const
-  const { lead, accent } = HEAD[mode]
+  // Only the banner (no harvests to show): named after the banner itself.
+  const { lead, accent } = mode === 'none'
+    ? { lead: L('Fresh from', 'మీ స్థానిక'), accent: L('local farmers', 'రైతుల నుండి') }
+    : HEAD[mode]
   const title = `${lead} ${accent}`
 
   return (
@@ -104,11 +123,11 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
           {lead} <em className="italic font-normal">{accent}</em>
         </h2>
         {/* Dots: where you are, and a tap target to jump. */}
-        {slides.length > 1 && (
+        {count > 1 && (
           <div className="flex items-center gap-0.5 flex-shrink-0">
-            {slides.map((s, i) => (
+            {Array.from({ length: count }, (_, i) => (
               <button
-                key={s.key}
+                key={i}
                 type="button"
                 onClick={() => { release(); goTo(i) }}
                 aria-label={L(`Show slide ${i + 1}`, `${i + 1}వ ఫోటో చూపు`)}
@@ -133,7 +152,38 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
         onPointerCancel={release}
         className="relative flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {slides.map((s, i) => {
+        {intro && (
+          <div
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`1 / ${count}: ${intro.alt}`}
+            className="relative shrink-0 w-full snap-center rounded-2xl overflow-hidden bg-white border border-gg-line flex flex-col"
+          >
+            <div className="relative w-full aspect-[2/1] bg-gg-primary">
+              <Image src={intro.image} alt={intro.alt} fill sizes="(max-width: 640px) 100vw, 360px" className="object-cover" priority />
+              {intro.todayPill && (
+                <span className="absolute left-[5%] bottom-[9%] rounded-full bg-gg-success-bg text-gg-on-success-bg text-[10px] font-semibold px-2 py-0.5">
+                  {intro.todayPill}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-1 items-center justify-between gap-2 p-3">
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-gg-primary truncate">{L('Meet your farmers', 'మీ రైతులను కలవండి')}</p>
+                <p className="text-[12px] text-gg-muted truncate">{L('Who grows your food', 'మీ ఆహారం పండించేవారు')}</p>
+              </div>
+              <Link
+                href="/consumer/farmers"
+                className="flex-shrink-0 inline-flex items-center gap-1 rounded-full bg-gg-primary text-white text-[12px] font-semibold px-3 py-2 active:bg-gg-primary-2"
+              >
+                {L('Explore farmers', 'రైతులను చూడండి')} <span aria-hidden>→</span>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {slides.map((s, j) => {
+          const i = j + (intro ? 1 : 0)
           const name = localizeName(s.item.name, lang, s.item.translations)
           const inCart = s.harvestId ? cart[s.harvestId] : undefined
           const open = () => router.push(s.harvestId ? `/consumer/harvest/${s.harvestId}` : `/consumer/produce/${s.item.id}`)
@@ -144,18 +194,18 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
             ? `₹${pack.price}/${pack.pack}`
             : s.item.price_tier_1_price ? `₹${s.item.price_tier_1_price}/${localizeUnit(s.item.unit || 'kg', lang)}` : null
           const farmer = s.item.farmer
-          const meta = [farmer?.name, farmer?.village, s.harvestedAt ? harvestClock(s.harvestedAt, L) : null].filter(Boolean).join(' · ')
+          const grower = [farmer?.name, farmer?.village].filter(Boolean).join(' · ')
           return (
             <div
               key={s.key}
               role="group"
               aria-roledescription="slide"
-              aria-label={`${i + 1} / ${slides.length}: ${name}`}
+              aria-label={`${i + 1} / ${count}: ${name}`}
               onClick={open}
               className="relative shrink-0 w-full snap-center rounded-2xl overflow-hidden bg-white border border-gg-line cursor-pointer active:opacity-95"
             >
               <div
-                className="relative w-full h-44 bg-gray-100"
+                className="relative w-full aspect-[2/1] bg-gray-100"
                 style={s.image ? undefined : { background: PRODUCE_BG[s.item.emoji ?? ''] ?? DEFAULT_PRODUCE_BG }}
               >
                 {s.image ? (
@@ -172,7 +222,24 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides }: 
                   <p className="text-[14px] font-semibold text-gg-primary truncate">
                     {name}{price ? ` · ${price}` : ''}
                   </p>
-                  {meta && <p className="text-[12px] text-gg-muted truncate">{meta}</p>}
+                  {s.harvestedAt && (
+                    <p className="text-[11px] font-semibold text-gg-success truncate">🕒 {harvestClock(s.harvestedAt, L)}</p>
+                  )}
+                  {grower && (
+                    <p className="flex items-center gap-1.5 min-w-0 text-[12px] text-gg-muted">
+                      <span className="truncate">{grower}</span>
+                      {/* The farmer's page, without also opening the product. */}
+                      {farmer?.slug && (
+                        <Link
+                          href={`/farmer/${farmer.slug}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex-shrink-0 text-[11px] font-semibold text-gg-primary underline"
+                        >
+                          {L('View profile', 'ప్రొఫైల్ చూడండి')}
+                        </Link>
+                      )}
+                    </p>
+                  )}
                 </div>
 
               {/* The cart button the box always had: + adds this pick; once in

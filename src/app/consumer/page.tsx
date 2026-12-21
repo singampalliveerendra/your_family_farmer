@@ -14,7 +14,7 @@ import ShareButton from '@/components/consumer/ShareButton'
 import { coverImageUrl } from '@/lib/productShare'
 import { UpcomingHarvestsTable } from '@/components/consumer/FreshHarvestsTable'
 import HarvestSlider from '@/components/consumer/HarvestSlider'
-import { pickHarvestSlides } from '@/lib/harvestSlides'
+import { pickHarvestSlides, anyPickedToday } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
 import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
 import { haversineKm, nearestTown, nearestPlace, farmerCoords, townByName } from '@/lib/location'
@@ -193,6 +193,16 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
 const CATEGORIES = (['all', 'vegetables', 'fruits', 'grains', 'leafy', 'spices', 'other'] as const)
   .map((key) => ({ key, ...CATEGORY_LABEL[key] }))
 
+// Tiny round photo per category chip (public/categories/, ~3 KB each). All and
+// Other have none.
+const CATEGORY_IMAGE: Record<string, string | undefined> = {
+  vegetables: '/categories/vegetables.webp',
+  fruits: '/categories/fruits.webp',
+  grains: '/categories/grains.webp',
+  leafy: '/categories/leafy.webp',
+  spices: '/categories/spices.webp',
+}
+
 // The three filter dropdowns under the slider (Stitch design, 2026-12-21).
 const FILTER_SELECT = 'w-full min-w-0 truncate px-2 py-1.5 rounded-xl border border-gg-line bg-white text-[12px] text-gray-900 focus:border-gg-primary focus:outline-none'
 const FILTER_LABEL = 'text-[11px] font-semibold text-gg-muted'
@@ -221,7 +231,9 @@ export default function ConsumerPage() {
   // from the `harvests` table.
   const [harvestsByListing, setHarvestsByListing] = useState<Record<string, GridHarvest[]>>(() => restored?.data.harvestsByListing ?? {})
   const [search, setSearch]           = useState(() => restored?.filters.search ?? '')
-  const [method, setMethod]           = useState(() => restored?.filters.method ?? 'all')
+  // 'chemical' is no longer offered in the filter (owner, 2026-12-21); an old
+  // restored pick of it falls back to All.
+  const [method, setMethod]           = useState(() => (restored?.filters.method === 'chemical' ? 'all' : restored?.filters.method) ?? 'all')
   const [category, setCategory]       = useState(() => restored?.filters.category ?? 'all')
   // Harvest-list sort + farmer filter (Trello: sort/filter the harvests list).
   const [sortBy, setSortBy]           = useState<'fresh' | 'rating' | 'purchases'>(() => restored?.filters.sortBy ?? 'fresh')
@@ -406,11 +418,28 @@ export default function ConsumerPage() {
   // farmers LOCAL to this buyer, else the most-bought produce that reaches them
   // (src/lib/harvestSlides.ts). Built from the whole feed, not the search/filter
   // result, so typing in the search box doesn't reshuffle it.
+  // The Fresh from farms / Remote / Both switch picks what it shows (owner,
+  // 2026-12-21).
   const harvestSlides = useMemo(() => pickHarvestSlides({
     items: available,
     harvestsByListing,
     reachOf: (item) => reachFor(item, item.farmer ? (item.farmer.area ?? farmerCoords(item.farmer)) : null, buyer).kind,
-  }), [available, harvestsByListing, buyer])
+    view: distanceFilter,
+  }), [available, harvestsByListing, buyer, distanceFilter])
+
+  // Fresh from farms opens with the welcome banner. Its "Harvested today" pill
+  // shows only when a local pick on the slider really is from today, with the
+  // buyer's own town.
+  const sliderIntro = useMemo(() => {
+    if (distanceFilter !== 'local') return null
+    const pickedToday = anyPickedToday(harvestSlides.slides.filter((sl) => sl.kind === 'fresh'))
+    const town = buyer ? nearestPlace(buyer.lat, buyer.lng).name : null
+    return {
+      image: '/banners/fresh-local-farmers-en.webp',
+      alt: L('Fresh from your local farmers. Straight from the farm. No middlemen.', 'మీ స్థానిక రైతుల నుండి తాజా ఆహారం. నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు.'),
+      todayPill: pickedToday ? (town ? L(`Harvested today · ${town}`, `ఈరోజు కోసినవి · ${town}`) : L('Harvested today', 'ఈరోజు కోసినవి')) : null,
+    }
+  }, [distanceFilter, harvestSlides, buyer, L])
 
   // Filter (farmer + distance), expand each produce into one card PER harvest,
   // then sort (harvest date / rating / purchases).
@@ -688,16 +717,20 @@ export default function ConsumerPage() {
           ))}
         </div>
 
-        <ProduceChipRow chips={CATEGORIES.map((chip) => ({ key: chip.key, label: L(chip.en, chip.te), on: category === chip.key, onClick: () => setCategory(chip.key) }))} />
+        {/* Categories, highlighted in their own soft box, each with a tiny
+            round photo (owner, 2026-12-21). */}
+        <div className="rounded-2xl bg-gg-sage border border-gg-line px-2 py-2">
+          <ProduceChipRow chips={CATEGORIES.map((chip) => ({ key: chip.key, label: L(chip.en, chip.te), img: CATEGORY_IMAGE[chip.key], on: category === chip.key, onClick: () => setCategory(chip.key) }))} />
+        </div>
       </div>
 
       {/* ── Photo slider (and upcoming harvests) on a sage band ── The band
           is drawn only when there are slides; the upcoming table renders
           nothing when it has nothing to show. */}
-      {harvestSlides.mode !== 'none' && harvestSlides.slides.length > 0 ? (
+      {sliderIntro || (harvestSlides.mode !== 'none' && harvestSlides.slides.length > 0) ? (
         <section className="mt-5 bg-gg-sage border-y border-gg-line py-4">
           <div className="max-w-3xl mx-auto px-4 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-            <HarvestSlider {...harvestSlides} />
+            <HarvestSlider {...harvestSlides} intro={sliderIntro} />
             <UpcomingHarvestsTable />
           </div>
         </section>
@@ -716,7 +749,6 @@ export default function ConsumerPage() {
             <option value="natural">{L('Natural', 'సహజం')}</option>
             <option value="organic">{L('Organic', 'సేంద్రీయ')}</option>
             <option value="low_chemical">{L('Semi organic', 'సెమీ ఆర్గానిక్')}</option>
-            <option value="chemical">{L('Chemical', 'రసాయన')}</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 min-w-0">

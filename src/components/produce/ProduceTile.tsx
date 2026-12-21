@@ -168,23 +168,26 @@ export default function ProduceTile(p: ProduceTileProps) {
           </p>
         )}
 
-        {/* Seller + village. The name itself opens the profile: a separate
-            "View profile" link left no room for the name in a 2-column grid. */}
+        {/* Seller + village, then a small "View profile" (owner, 2026-12-21).
+            Both open the profile; the link sits on its own line so the name
+            is never squeezed out in a 2-column grid. */}
         {p.seller && (
-          p.seller.href ? (
-            <Link
-              href={p.seller.href}
-              aria-label={p.seller.linkText ? `${p.seller.text} · ${p.seller.linkText}` : p.seller.text}
-              className="flex items-center gap-0.5 mt-1 min-w-0 text-[12px] font-medium text-gray-900 active:opacity-70"
-            >
-              <span className="truncate">{p.seller.icon ? `${p.seller.icon} ` : ''}{p.seller.text}</span>
-              <span aria-hidden className="flex-shrink-0 text-gg-primary font-bold">›</span>
-            </Link>
-          ) : (
-            <p className="mt-1 text-[12px] font-medium text-gray-900 truncate">
-              {p.seller.icon ? `${p.seller.icon} ` : ''}{p.seller.text}
-            </p>
-          )
+          <div className="mt-1 min-w-0">
+            {p.seller.href ? (
+              <Link href={p.seller.href} className="block truncate text-[12px] font-medium text-gray-900 active:opacity-70">
+                {p.seller.icon ? `${p.seller.icon} ` : ''}{p.seller.text}
+              </Link>
+            ) : (
+              <p className="truncate text-[12px] font-medium text-gray-900">
+                {p.seller.icon ? `${p.seller.icon} ` : ''}{p.seller.text}
+              </p>
+            )}
+            {p.seller.href && p.seller.linkText && (
+              <Link href={p.seller.href} className="inline-block text-[11px] font-semibold text-gg-primary underline active:opacity-70">
+                {p.seller.linkText}
+              </Link>
+            )}
+          </div>
         )}
 
         {p.meta}
@@ -273,8 +276,9 @@ export function ProduceSearchBox({ value, onChange, placeholder }: { value: stri
 }
 
 /** The scrolling row of small chips (categories; the bulk market adds seller /
- *  state). Small on purpose — one line, never the main thing on screen. */
-export function ProduceChipRow({ chips }: { chips: { key: string; label: string; on: boolean; onClick: () => void }[] }) {
+ *  state). Small on purpose — one line, never the main thing on screen. A chip
+ *  may carry a tiny round photo (`img`). */
+export function ProduceChipRow({ chips }: { chips: { key: string; label: string; img?: string; on: boolean; onClick: () => void }[] }) {
   return (
     <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
       {chips.map((chip) => (
@@ -283,12 +287,18 @@ export function ProduceChipRow({ chips }: { chips: { key: string; label: string;
           type="button"
           aria-pressed={chip.on}
           onClick={chip.onClick}
-          className={`flex-shrink-0 px-3.5 py-1 rounded-full text-[12px] font-semibold border whitespace-nowrap transition-colors ${
+          className={`flex-shrink-0 inline-flex items-center gap-1.5 h-8 rounded-full text-[12px] font-semibold border whitespace-nowrap transition-colors ${
+            chip.img ? 'pl-1 pr-3' : 'px-3.5'
+          } ${
             chip.on
               ? 'bg-gg-primary text-white border-gg-primary'
               : 'bg-white text-gray-900 border-gg-line'
           }`}
         >
+          {chip.img && (
+            // eslint-disable-next-line @next/next/no-img-element -- 3 KB local icon; nothing to optimise
+            <img src={chip.img} alt="" width={24} height={24} className="w-6 h-6 rounded-full bg-white object-cover" />
+          )}
           {chip.label}
         </button>
       ))}

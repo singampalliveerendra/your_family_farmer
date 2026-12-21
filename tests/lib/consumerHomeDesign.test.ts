@@ -60,3 +60,38 @@ describe('method badge colours', () => {
     expect(DEFAULT_METHOD_PILL).toBe(METHOD_PILL.natural)
   })
 })
+
+describe('owner changes, 2026-12-21 (second round)', () => {
+  const nav = src('src/components/consumer/GlobalNav.tsx')
+  const tile = src('src/components/produce/ProduceTile.tsx')
+  const slider = src('src/components/consumer/HarvestSlider.tsx')
+
+  it('Method filter has no Chemical option; an old restored Chemical pick falls back to All', () => {
+    expect(home).not.toMatch(/<option value="chemical">/)
+    expect(home).toMatch(/restored\?\.filters\.method === 'chemical' \? 'all'/)
+  })
+  it('no "Tap to change" in the header', () => {
+    expect(nav).not.toMatch(/Tap to change/)
+  })
+  it('category chips carry a tiny photo, and every image file exists', () => {
+    expect(home).toMatch(/img: CATEGORY_IMAGE\[chip\.key\]/)
+    for (const k of ['vegetables', 'fruits', 'grains', 'leafy', 'spices']) {
+      expect(() => readFileSync(join(__dirname, '../..', `public/categories/${k}.webp`))).not.toThrow()
+    }
+  })
+  it('the slider follows the Fresh from farms / Remote / Both switch', () => {
+    expect(home).toMatch(/view: distanceFilter,/)
+  })
+  it('the welcome banner opens Fresh from farms only, and its image exists', () => {
+    expect(home).toMatch(/if \(distanceFilter !== 'local'\) return null/)
+    expect(() => readFileSync(join(__dirname, '../..', 'public/banners/fresh-local-farmers-en.webp'))).not.toThrow()
+  })
+  it('"Harvested today" is never baked in: shown only when a pick on the slider is from today', () => {
+    expect(home).toMatch(/todayPill: pickedToday \?/)
+  })
+  it('banner has Explore farmers; slides and cards have View profile', () => {
+    expect(slider).toMatch(/href="\/consumer\/farmers"/)
+    expect(slider).toMatch(/href=\{`\/farmer\/\$\{farmer\.slug\}`\}/)
+    expect(tile).toMatch(/\{p\.seller\.linkText\}/)
+  })
+})
