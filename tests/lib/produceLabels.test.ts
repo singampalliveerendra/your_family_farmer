@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   METHOD_SHORT,
   CATEGORY_LABEL,
+  CATEGORY_ICON,
   methodLabel,
   categoryLabel,
 } from '@/lib/produceLabels'
@@ -89,6 +90,20 @@ describe('label maps', () => {
   it('covers every category the consumer filter row offers', () => {
     for (const key of ['all', 'vegetables', 'fruits', 'grains', 'leafy', 'spices', 'other']) {
       expect(CATEGORY_LABEL[key], `filter row key "${key}" has no label`).toBeDefined()
+    }
+  })
+})
+
+describe('CATEGORY_ICON (home category tiles)', () => {
+  it('gives every labelled category an icon, so no tile is blank', () => {
+    for (const key of Object.keys(CATEGORY_LABEL)) {
+      expect(CATEGORY_ICON[key], `category "${key}" has no icon`).toBeTruthy()
+    }
+  })
+
+  it('has no icon for a category that has no label', () => {
+    for (const key of Object.keys(CATEGORY_ICON)) {
+      expect(CATEGORY_LABEL[key], `icon "${key}" has no label`).toBeDefined()
     }
   })
 })
