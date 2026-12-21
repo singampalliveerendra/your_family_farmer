@@ -59,19 +59,14 @@ describe('Back closes the overlay on top', () => {
 })
 
 describe('the bulk market reuses the consumer grid', () => {
-  it('both pages render the shared tile, grid and search box', () => {
+  it('both pages render the shared tile, grid, search box and chip row', () => {
     for (const p of ['src/app/consumer/page.tsx', 'src/app/aggregator/market/page.tsx']) {
       const s = src(p)
       expect(s).toMatch(/<ProduceTile\b/)
       expect(s).toMatch(/PRODUCE_GRID_CLASS/)
       expect(s).toMatch(/<ProduceSearchBox\b/)
+      expect(s).toMatch(/<ProduceChipRow\b/)
     }
-  })
-  it('the bulk market keeps the chip row; the buyer home uses category tiles (2026-12-21)', () => {
-    expect(src('src/app/aggregator/market/page.tsx')).toMatch(/<ProduceChipRow\b/)
-    const home = src('src/app/consumer/page.tsx')
-    expect(home).toMatch(/CATEGORY_ICON\[chip\.key\]/)
-    expect(home).toMatch(/<HarvestSlider\b/)
   })
 })
 

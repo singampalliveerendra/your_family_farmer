@@ -23,46 +23,51 @@ export default function GlobalNav({
   const { state, consumer, openAuth, suspendedReason, dismissSuspension } = useConsumerAuth()
 
   return (
-    <nav className="sticky top-0 z-50 bg-green-900 shadow-lg">
-      {/* Logo row */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-green-800 gap-1.5">
+    <nav className="sticky top-0 z-50 bg-gg-surface border-b border-gg-line">
+      {/* Logo row — cream header, deep-green logo (Stitch design, 2026-12-21). */}
+      <div className="flex items-center justify-between px-4 pt-3 pb-2 gap-1.5">
         {/* Brand never shrinks: at 390px it must always read in full. */}
         <Link href="/consumer" className="flex items-center gap-2.5 flex-shrink-0">
-          <BrandLogo />
+          <BrandLogo variant="light" />
         </Link>
 
-        {/* gap-1.5 rather than gap-2: the Telugu brand is ~30px wider than the
-            English one, and the tighter gaps are what keep the row inside
-            390px when it is rendered. */}
         <div className="flex items-center gap-1.5 min-w-0">
-          {/* Location. Compact so the top bar stays tidy
-              on 390px; the name truncates. */}
-          {location && (
-            <button
-              onClick={location.onClick}
-              aria-label={L('Set location', 'లొకేషన్ పెట్టండి')}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-green-100 bg-green-800 active:bg-green-700 rounded-full px-2.5 py-1.5 leading-tight max-w-[104px] min-w-0"
-            >
-              <span aria-hidden>📍</span>
-              <span className="truncate">{location.name || L('Set location', 'లొకేషన్ పెట్టండి')}</span>
-            </button>
-          )}
+          <div className="flex-shrink-0">
+            <LanguageToggle variant="light" />
+          </div>
           {/* Logged-out users get a Login button. Once signed in, the account
               links (orders, address, complaints, log out, switch role) live on
               the bottom bar's Settings tab — no second menu up here. */}
           {state.status === 'loading' || consumer ? null : (
             <button
               onClick={openAuth}
-              className="text-[11px] font-bold text-green-100 bg-green-800 active:bg-green-700 rounded-full px-3 py-1.5 leading-tight flex-shrink-0"
+              className="text-[12px] font-semibold text-white bg-gg-primary active:bg-gg-primary-2 rounded-full px-3.5 py-1.5 leading-tight flex-shrink-0"
             >
               {L('Login', 'లాగిన్')}
             </button>
           )}
-          <div className="flex-shrink-0">
-            <LanguageToggle />
-          </div>
         </div>
       </div>
+
+      {/* Location row — only the buyer home passes it. */}
+      {location ? (
+        <div className="flex items-center justify-between gap-2 px-4 pb-2.5">
+          <button
+            onClick={location.onClick}
+            aria-label={L('Set location', 'లొకేషన్ పెట్టండి')}
+            className="inline-flex items-center gap-1 min-w-0 text-gg-primary active:opacity-70"
+          >
+            <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="flex-shrink-0 text-gg-tertiary">
+              <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" />
+            </svg>
+            <span className="truncate text-[13px] font-semibold">{location.name || L('Set your location', 'మీ లొకేషన్ పెట్టండి')}</span>
+            <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-gg-muted">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <span className="flex-shrink-0 text-[11px] text-gg-muted">{L('Tap to change', 'మార్చడానికి నొక్కండి')}</span>
+        </div>
+      ) : null}
 
       {/* Suspension banner — shown when this account has been suspended by a
           moderator, surfacing the reason they gave. */}

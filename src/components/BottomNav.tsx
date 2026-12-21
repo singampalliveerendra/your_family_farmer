@@ -35,7 +35,7 @@ function BarShell({ children }: { children: ReactNode }) {
     <>
       <div aria-hidden className="h-[calc(72px+env(safe-area-inset-bottom,0px))]" />
       <nav
-        className="bottom-nav-in fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200/80 shadow-[0_-6px_24px_rgba(0,0,0,0.06)]"
+        className="bottom-nav-in fixed inset-x-0 bottom-0 z-40 bg-white border-t border-gg-line"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <div className="max-w-lg mx-auto grid grid-cols-5 h-16 px-1">{children}</div>
@@ -55,8 +55,8 @@ type TabProps = {
 }
 
 function TabBody({ label, icon, active, badge, dot, tone = 'green', busy }: TabProps) {
-  const on = tone === 'amber' ? 'text-amber-700' : 'text-green-800'
-  const pill = tone === 'amber' ? 'bg-amber-100' : 'bg-green-100'
+  const on = tone === 'amber' ? 'text-amber-700' : 'text-gg-primary'
+  const pill = tone === 'amber' ? 'bg-amber-100' : 'bg-gg-sage'
   return (
     <>
       <span className="relative flex items-center justify-center w-14 h-8">
@@ -67,11 +67,11 @@ function TabBody({ label, icon, active, badge, dot, tone = 'green', busy }: TabP
             active ? 'opacity-100 scale-100' : 'opacity-0 scale-50'
           }`}
         />
-        <span className={`relative transition-transform duration-300 ${active ? `${on} -translate-y-px` : 'text-gray-500'} ${busy ? 'animate-pulse' : ''}`}>
+        <span className={`relative transition-transform duration-300 ${active ? `${on} -translate-y-px` : 'text-gg-muted'} ${busy ? 'animate-pulse' : ''}`}>
           {icon}
         </span>
         {badge && (
-          <span className="absolute -top-1 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center leading-none ring-2 ring-white">
+          <span className="absolute -top-1 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gg-tertiary text-white text-[10px] font-bold flex items-center justify-center leading-none ring-2 ring-white tabular-nums">
             {badge}
           </span>
         )}
@@ -79,7 +79,7 @@ function TabBody({ label, icon, active, badge, dot, tone = 'green', busy }: TabP
           <span aria-hidden className="absolute top-0.5 right-3 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" />
         )}
       </span>
-      <span className={`mt-0.5 text-[10.5px] leading-none whitespace-nowrap transition-colors duration-300 ${active ? `${on} font-extrabold` : 'text-gray-500 font-semibold'}`}>
+      <span className={`mt-0.5 text-[10.5px] leading-none whitespace-nowrap transition-colors duration-300 ${active ? `${on} font-bold` : 'text-gg-muted font-semibold'}`}>
         {label}
       </span>
     </>
@@ -190,41 +190,35 @@ function CartButton({ cart, label }: { cart: Record<string, { qty: number }>; la
     requireAuth(() => router.push('/consumer/cart'))
   }
 
+  // Stitch design (2026-12-21): the cart is a green pill in the bar — basket
+  // and count — not a raised disc. Items still fly into it and it still
+  // bounces when they land; while there is something new to look at it bobs
+  // and wears a small amber dot.
   return (
-    <div className="relative flex flex-col items-center justify-end pb-1.5">
-      <button
-        type="button"
-        onClick={open}
-        aria-label={lines > 0 ? `${label}, ${lines}` : label}
-        className="absolute -top-6 left-1/2 -translate-x-1/2 w-[62px] h-[62px] rounded-full active:scale-90 transition-transform duration-150 [-webkit-tap-highlight-color:transparent]"
+    <button
+      type="button"
+      onClick={open}
+      aria-label={lines > 0 ? `${label}, ${lines}` : label}
+      className={tabClass}
+    >
+      <span
+        key={bump}
+        className={`relative inline-flex items-center gap-1 h-8 rounded-full bg-gg-primary text-white px-3 ${
+          bump > 0 ? 'nav-cart-land' : glowing ? 'nav-cart-bob' : ''
+        }`}
       >
-        {/* Turning colour ring — only while there is something new to look at. */}
-        <span
-          aria-hidden
-          className={`absolute inset-0 rounded-full transition-opacity duration-500 ${glowing ? 'nav-cart-ring opacity-100' : 'opacity-0'}`}
-        />
-        {glowing && <span aria-hidden className="nav-cart-halo absolute inset-0 rounded-full" />}
-        {/* White collar, then the green disc. */}
-        <span className="absolute inset-[3px] rounded-full bg-white shadow-[0_4px_14px_rgba(0,0,0,0.18)]" />
-        <span
-          key={bump}
-          className={`absolute inset-[7px] rounded-full bg-gradient-to-br from-green-600 to-green-800 text-white flex items-center justify-center ${
-            bump > 0 ? 'nav-cart-land' : glowing ? 'nav-cart-bob' : ''
-          }`}
-        >
-          <span ref={iconRef} className="scale-110"><CartIcon /></span>
-        </span>
+        <span ref={iconRef} className="flex"><CartIcon /></span>
         {lines > 0 && (
-          <span
-            key={`b${bump}`}
-            className={`absolute top-0 right-0 min-w-[20px] h-5 px-1 rounded-full bg-amber-400 text-green-950 text-[11px] font-extrabold flex items-center justify-center leading-none ring-2 ring-white ${bump > 0 ? 'cart-bump' : ''}`}
-          >
+          <span key={`b${bump}`} className={`text-[12px] font-bold tabular-nums leading-none ${bump > 0 ? 'cart-bump' : ''}`}>
             {badgeText(lines)}
           </span>
         )}
-      </button>
-      <span className={`text-[10.5px] leading-none ${glowing ? 'text-green-800 font-extrabold' : 'text-gray-500 font-semibold'}`}>{label}</span>
-    </div>
+        {glowing && (
+          <span aria-hidden className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white" />
+        )}
+      </span>
+      <span className="mt-0.5 text-[10.5px] leading-none text-gg-primary font-bold">{label}</span>
+    </button>
   )
 }
 
