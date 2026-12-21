@@ -37,6 +37,10 @@ export type SliderIntro = {
   alt: string
   /** "Harvested today · Tadepalligudem" — null when nothing was picked today. */
   todayPill?: string | null
+  /** Words drawn ON the picture by the app (so they follow the language
+   *  switch), for a background with no text of its own. */
+  headline?: string
+  sub?: string
 }
 
 export default function HarvestSlider<T extends SlideListing>({ mode, slides, intro }: HarvestSlides<T> & { intro?: SliderIntro | null }) {
@@ -162,9 +166,23 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
             aria-label={`1 / ${count}: ${intro.alt}`}
             className="relative shrink-0 w-full snap-center rounded-2xl overflow-hidden bg-white border border-gg-line flex flex-col"
           >
-            <div className="relative w-full aspect-[5/2] bg-gg-primary">
-              <Image src={intro.image} alt={intro.alt} fill sizes="(max-width: 640px) 100vw, 360px" className="object-cover" priority />
-              {intro.todayPill && (
+            <div className="relative w-full aspect-[5/2] bg-gg-sage">
+              {/* Pinned right: the basket and fields stay in view, the plain
+                  green on the left carries the words. */}
+              <Image src={intro.image} alt={intro.alt} fill sizes="(max-width: 640px) 100vw, 360px" className="object-cover object-right" priority />
+              {intro.headline ? (
+                // Top-left: the basket sits low in the middle, so the words
+                // stay above it in both languages.
+                <div className="absolute top-0 left-0 w-[68%] flex flex-col gap-0.5 pl-[5%] pt-[4.5%] pr-1">
+                  <p className="gg-serif text-[17px] font-bold leading-[1.15] text-gg-primary">{intro.headline}</p>
+                  {intro.sub && <p className="text-[10.5px] font-medium text-gg-muted leading-snug">{intro.sub}</p>}
+                  {intro.todayPill && (
+                    <span className="self-start mt-1 rounded-full bg-gg-primary text-white text-[10px] font-semibold px-2 py-0.5">
+                      {intro.todayPill}
+                    </span>
+                  )}
+                </div>
+              ) : intro.todayPill && (
                 <span className="absolute left-[5%] bottom-[9%] rounded-full bg-gg-success-bg text-gg-on-success-bg text-[10px] font-semibold px-2 py-0.5">
                   {intro.todayPill}
                 </span>

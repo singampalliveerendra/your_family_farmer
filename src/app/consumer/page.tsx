@@ -445,7 +445,11 @@ export default function ConsumerPage() {
     const pickedToday = anyPickedToday(harvestSlides.slides.filter((sl) => sl.kind === 'fresh'))
     const town = buyer ? nearestPlace(buyer.lat, buyer.lng).name : null
     return {
-      image: '/banners/fresh-local-farmers-en.webp',
+      // Owner's green farm drawing (2026-12-21); the words are drawn by the
+      // app, so Telugu buyers read them in Telugu.
+      image: '/banners/welcome-farm-green.webp',
+      headline: L('Fresh from your local farmers', 'మీ స్థానిక రైతుల నుండి తాజాగా'),
+      sub: L('Straight from the farm. No middlemen.', 'నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు.'),
       alt: L('Fresh from your local farmers. Straight from the farm. No middlemen.', 'మీ స్థానిక రైతుల నుండి తాజా ఆహారం. నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు.'),
       todayPill: pickedToday ? (town ? L(`Harvested today · ${town}`, `ఈరోజు కోసినవి · ${town}`) : L('Harvested today', 'ఈరోజు కోసినవి')) : null,
     }
