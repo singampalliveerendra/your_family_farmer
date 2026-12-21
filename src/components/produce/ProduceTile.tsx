@@ -14,11 +14,13 @@ import { useRef, useState, type ReactNode } from 'react'
 
 // Solid pill colour for the method badge over the image (natural=green,
 // organic=blue). White text sits on a solid colour so it reads over any photo.
+// Minimal redesign (2026-12-21): a white pill with coloured text, so the badge
+// reads over any photo without shouting.
 export const METHOD_PILL: Record<string, string> = {
-  natural:      'bg-green-600 text-white',
-  organic:      'bg-blue-600 text-white',
-  low_chemical: 'bg-amber-500 text-white',
-  chemical:     'bg-red-500 text-white',
+  natural:      'bg-white/95 text-green-800',
+  organic:      'bg-white/95 text-blue-700',
+  low_chemical: 'bg-white/95 text-amber-700',
+  chemical:     'bg-white/95 text-red-600',
 }
 
 // Image-area background tint by produce type, used only for the emoji
@@ -30,8 +32,10 @@ export const PRODUCE_BG: Record<string, string> = {
 }
 export const DEFAULT_PRODUCE_BG = '#f5f5f5'
 
-/** The grid both pages use: two columns, equal-height rows. */
-export const PRODUCE_GRID_CLASS = 'grid grid-cols-2 gap-2 auto-rows-fr'
+/** The grid both pages use: two columns. Cards in one row match height; rows
+ *  are no longer forced to the tallest card in the whole grid, which left big
+ *  empty gaps above the Add button (minimal redesign, 2026-12-21). */
+export const PRODUCE_GRID_CLASS = 'grid grid-cols-2 gap-2.5'
 
 const CHIP_TONE = {
   green: 'text-green-700 bg-green-50',
@@ -83,7 +87,7 @@ export default function ProduceTile(p: ProduceTileProps) {
   const chips = p.chips ?? []
 
   return (
-    <div data-feed-key={p.anchorKey} className="bg-white rounded-xl overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.08)] flex flex-col h-full">
+    <div data-feed-key={p.anchorKey} className="bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col h-full">
       {/* Image — fixed 160px. Multiple photos become a swipe gallery; method
           pill top-right, dots bottom-centre. */}
       <div className="relative h-40 w-full flex-shrink-0">
@@ -116,7 +120,7 @@ export default function ProduceTile(p: ProduceTileProps) {
         )}
         {p.method && (
           <span
-            className={`absolute top-2 right-2 ${p.method.className} text-[10px] font-bold rounded-full px-1.5 py-0.5 shadow-sm`}
+            className={`absolute top-2 right-2 ${p.method.className} text-[10px] font-bold rounded-full px-2 py-0.5 shadow-sm`}
           >
             {p.method.label}
           </span>
@@ -158,8 +162,11 @@ export default function ProduceTile(p: ProduceTileProps) {
         {chips.length > 0 && (
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             {chips.map((c) => (
-              <span key={c.key} className={`inline-flex items-center gap-1 text-[11px] font-bold ${CHIP_TONE[c.tone]} rounded-full px-2 py-0.5`}>
-                {c.icon} {c.text}
+              // Wraps instead of cutting off: "Harvested 2 days ago" must be
+              // read whole. Soft corners so a two-line chip still looks tidy.
+              <span key={c.key} className={`inline-flex max-w-full items-start gap-1 text-[11px] font-bold leading-snug ${CHIP_TONE[c.tone]} rounded-lg px-2 py-0.5`}>
+                <span aria-hidden className="flex-shrink-0">{c.icon}</span>
+                <span>{c.text}</span>
               </span>
             ))}
           </div>
@@ -186,7 +193,7 @@ export default function ProduceTile(p: ProduceTileProps) {
 
         {/* Price */}
         <div className="mt-1.5">
-          <span className="font-extrabold text-[18px] text-[#1a5c2a]">
+          <span className="font-extrabold text-[18px] text-gray-900">
             {p.price.main}
             <span className="text-[12px] font-medium text-[#666]">/{p.price.unit}</span>
           </span>
@@ -234,7 +241,7 @@ export function ProduceSearchBox({ value, onChange, placeholder }: { value: stri
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full pl-10 pr-4 py-3 border-2 border-gray-200 rounded-xl text-base focus:border-green-500 focus:outline-none"
+        className="w-full pl-10 pr-4 py-3 border border-gray-200 bg-white rounded-full text-base placeholder:text-gray-400 focus:border-green-600 focus:outline-none focus:ring-2 focus:ring-green-600/20"
       />
     </div>
   )
@@ -248,9 +255,9 @@ export function ProduceChipRow({ chips }: { chips: { key: string; label: string;
         <button
           key={chip.key}
           onClick={chip.onClick}
-          className={`flex-shrink-0 px-4 py-2.5 rounded-full text-sm font-semibold border transition-all ${
+          className={`flex-shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition-colors ${
             chip.on
-              ? 'bg-green-700 text-white border-green-700'
+              ? 'bg-green-800 text-white border-green-800'
               : 'bg-white text-gray-700 border-gray-200'
           }`}
         >

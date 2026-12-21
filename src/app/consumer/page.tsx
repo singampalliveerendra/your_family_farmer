@@ -15,7 +15,7 @@ import { UpcomingHarvestsTable } from '@/components/consumer/FreshHarvestsTable'
 import HarvestSlider from '@/components/consumer/HarvestSlider'
 import { pickHarvestSlides } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
-import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
+import { METHOD_SHORT, CATEGORY_LABEL, CATEGORY_ICON } from '@/lib/produceLabels'
 import { haversineKm, nearestTown, nearestPlace, formatDistance, farmerCoords, townByName } from '@/lib/location'
 import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
 import { todayInIndia, isPastDate } from '@/lib/date'
@@ -31,7 +31,7 @@ import { isSoldOutListing, splitFeed } from '@/lib/produceStatus'
 import { formatHarvestDate, nextHarvestDate } from '@/lib/harvestSchedule'
 import PreorderConfirm from '@/components/consumer/PreorderConfirm'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
-import ProduceTile, { METHOD_PILL, PRODUCE_BG, DEFAULT_PRODUCE_BG, PRODUCE_GRID_CLASS, ProduceSearchBox, ProduceChipRow, type TileChip } from '@/components/produce/ProduceTile'
+import ProduceTile, { METHOD_PILL, PRODUCE_BG, DEFAULT_PRODUCE_BG, PRODUCE_GRID_CLASS, ProduceSearchBox, type TileChip } from '@/components/produce/ProduceTile'
 import { FEED_PAGE_SIZE, FEED_PREFETCH_MARGIN, nextVisibleCount, nextBatchCoverUrls } from '@/lib/feedPaging'
 import { readFeedSnapshot, saveFeedSnapshot, updateFeedSnapshot, pickAnchor, scrollDeltaFor, snapshotIsStale, feedViewKey, type FeedAnchor } from '@/lib/feedRestore'
 
@@ -191,6 +191,9 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
 // come from the shared map so this page and the two detail pages cannot drift.
 const CATEGORIES = (['all', 'vegetables', 'fruits', 'grains', 'leafy', 'spices', 'other'] as const)
   .map((key) => ({ key, ...CATEGORY_LABEL[key] }))
+
+// The three filter dropdowns under the categories (minimal redesign 2026-12-21).
+const FILTER_SELECT = 'w-full min-w-0 truncate px-2.5 py-2 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 focus:border-green-600 focus:outline-none'
 
 // Method pill colours, emoji tints and the grid live in the shared tile
 // (src/components/produce/ProduceTile.tsx), also used by the bulk market.
@@ -653,126 +656,160 @@ export default function ConsumerPage() {
   }, [restored])
 
   return (
-    <main className="min-h-screen bg-[#f8f8f8] pb-12">
+    <main className="min-h-screen bg-[#faf8f3] pb-12">
       <RoleGateModal />
       <GlobalNav activeTab="consumer" />
 
-      {/* ── Hero ─────────────────────────────── */}
-      <div className="bg-green-900">
-        <div className="max-w-3xl mx-auto px-4 pt-8 pb-14">
-          {/* Page title — its own full-width place in the hero, where it is
-              always fully visible. (The top-bar logo keeps the "Go Grameen"
-              brand; this marketing title lives here, not squeezed into the nav.) */}
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-white leading-snug">
-            {L('Fresh from your local farmers', 'మీ స్థానిక రైతుల నుండి తాజా ఆహారం')}
-          </h1>
-          <p className="text-green-400 text-sm mt-1">
-            {L('Straight from the farm. No Middlemen', 'నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు')}
-          </p>
+      {/* ── Top: title, search, location, Local/Far/All ──
+          Minimal redesign (2026-12-21): one calm green band with the search
+          right under the title, then the buyer's location and the three
+          location chips. Everything below sits on a soft cream page. */}
+      <div className="bg-green-900 rounded-b-[28px]">
+        <div className="max-w-3xl mx-auto px-4 pt-4 pb-5 space-y-3">
+          <div>
+            <h1 className="text-xl sm:text-3xl font-extrabold text-white leading-snug">
+              {L('Fresh from your local farmers', 'మీ స్థానిక రైతుల నుండి తాజా ఆహారం')}
+            </h1>
+            <p className="text-green-300 text-xs mt-0.5">
+              {L('Straight from the farm. No Middlemen', 'నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు')}
+            </p>
+          </div>
 
-          {/* Fresh from farms · Remote · Both (local / far / all), then Location below. My orders
-              lives on the bottom bar's Orders tab (with its badge), so there
-              is no second link up here. Fresh from farms / Remote need a location, so
-              without one a tap opens the location sheet. Location sits on its
-              own line under the chips, so on a narrow phone it can never land
-              on top of (or squeeze into) Both. */}
-          <div className="mt-5 space-y-2">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label={L('Show harvests from', 'ఎక్కడి కోతలు చూపించాలి')}>
-              {FEED_LOCATION_FILTERS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={distanceFilter === f}
-                  onClick={() => {
-                    setDistanceFilter(f)
-                    if (f !== 'all' && !(consumerLat && consumerLng)) setShowLocationSheet(true)
-                  }}
-                  className={`flex-shrink-0 rounded-full px-3 py-2 text-xs font-bold leading-tight border transition-colors ${
-                    distanceFilter === f
-                      ? 'bg-white text-green-800 border-white'
-                      : 'bg-green-800 text-green-100 border-green-700 active:bg-green-700'
-                  }`}
-                >
-                  {L(FEED_LOCATION_LABELS[f].en, FEED_LOCATION_LABELS[f].te)}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => setShowLocationSheet(true)}
-              aria-label={L('Set location', 'లొకేషన్ పెట్టండి')}
-              className="flex w-fit max-w-full min-w-0 items-center gap-1 text-xs font-bold text-green-100 bg-green-800 active:bg-green-700 rounded-full px-3 py-2 leading-tight"
-            >
-              <span aria-hidden>📍</span>
-              <span className="truncate">{consumerLocationName || L('Set location', 'లొకేషన్ పెట్టండి')}</span>
-            </button>
+          <ProduceSearchBox value={search} onChange={setSearch} placeholder={L('Search fresh, natural produce…', 'తాజా, సహజ ఉత్పత్తులు వెతకండి…')} />
+
+          {/* Location on its own full-width line, so on a narrow phone it
+              never squeezes into the chips. My orders lives on the bottom
+              bar's Orders tab. Local / Far need a location, so without one a
+              tap opens the location sheet. */}
+          <button
+            onClick={() => setShowLocationSheet(true)}
+            aria-label={L('Set location', 'లొకేషన్ పెట్టండి')}
+            className="flex w-full min-w-0 items-center gap-2 rounded-full bg-green-800/70 active:bg-green-800 px-4 py-2.5 text-left"
+          >
+            <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-green-300">
+              <path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" />
+            </svg>
+            <span className="truncate flex-1 text-sm font-semibold text-white">
+              {consumerLocationName || L('Set your location', 'మీ లొకేషన్ పెట్టండి')}
+            </span>
+            <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-green-300">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          <div className="flex flex-wrap gap-2" role="group" aria-label={L('Show harvests from', 'ఎక్కడి కోతలు చూపించాలి')}>
+            {FEED_LOCATION_FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={distanceFilter === f}
+                onClick={() => {
+                  setDistanceFilter(f)
+                  if (f !== 'all' && !(consumerLat && consumerLng)) setShowLocationSheet(true)
+                }}
+                className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold leading-tight border transition-colors ${
+                  distanceFilter === f
+                    ? 'bg-white text-green-900 border-white'
+                    : 'bg-transparent text-green-100 border-green-600 active:bg-green-800'
+                }`}
+              >
+                {L(FEED_LOCATION_LABELS[f].en, FEED_LOCATION_LABELS[f].te)}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* ── Fresh Harvests table + Search card (float over hero) ────── */}
-      <div className="max-w-3xl mx-auto px-4 -mt-7 space-y-3">
-        {/* Fresh + upcoming harvests near you, above the search box. Sit side by
-            side on larger screens, stacked on mobile. Each renders nothing when
-            it has no matching harvests / the harvests table isn't present yet. */}
+      <div className="max-w-3xl mx-auto px-4 mt-4 space-y-5">
+        {/* The photo slider and upcoming harvests, as before (side by side on
+            larger screens, stacked on mobile). Each renders nothing when it
+            has nothing to show. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
           <HarvestSlider {...harvestSlides} />
           <UpcomingHarvestsTable />
         </div>
-        <div className="bg-white rounded-2xl shadow-xl p-4 space-y-3">
-          <ProduceSearchBox value={search} onChange={setSearch} placeholder={L('Search harvests...', 'కోతలు వెతకండి...')} />
+
+        {/* ── Categories ── round icon tiles, one tap filters the grid. */}
+        <section aria-label={L('Categories', 'వర్గాలు')}>
+          <h2 className="text-base font-extrabold text-gray-900 mb-2">{L('Categories', 'వర్గాలు')}</h2>
+          <div className="flex gap-3 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-1">
+            {CATEGORIES.map((chip) => {
+              const on = category === chip.key
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setCategory(chip.key)}
+                  className="flex-shrink-0 w-[68px] flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
+                >
+                  <span
+                    aria-hidden
+                    className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl border transition-colors ${
+                      on ? 'bg-green-50 border-green-700 ring-1 ring-green-700' : 'bg-white border-gray-200'
+                    }`}
+                  >
+                    {CATEGORY_ICON[chip.key] ?? '🌿'}
+                  </span>
+                  <span className={`text-[11px] leading-tight text-center line-clamp-2 ${on ? 'font-extrabold text-green-900' : 'font-semibold text-gray-600'}`}>
+                    {L(chip.en, chip.te)}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        {/* ── Method · sort · farmer ── three quiet dropdowns in one row
+            instead of three full-width boxes. */}
+        <div className="grid grid-cols-3 gap-2">
           <select
             value={method}
             onChange={(e) => setMethod(e.target.value)}
-            className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-base bg-white focus:border-green-500 focus:outline-none"
+            aria-label={L('Farming method', 'సాగు పద్ధతి')}
+            className={FILTER_SELECT}
           >
-            <option value="all">{L('🌿 All methods', 'అన్ని పద్ధతులు')}</option>
-            <option value="natural">{L('🌱 Natural', 'సహజం')}</option>
-            <option value="organic">{L('🍃 Organic', 'సేంద్రీయ')}</option>
-            <option value="low_chemical">{L('⚡ Semi Organic', 'సెమీ ఆర్గానిక్')}</option>
-            <option value="chemical">{L('🧪 Chemical', 'రసాయన')}</option>
+            <option value="all">{L('All methods', 'అన్ని పద్ధతులు')}</option>
+            <option value="natural">{L('Natural', 'సహజం')}</option>
+            <option value="organic">{L('Organic', 'సేంద్రీయ')}</option>
+            <option value="low_chemical">{L('Semi Organic', 'సెమీ ఆర్గానిక్')}</option>
+            <option value="chemical">{L('Chemical', 'రసాయన')}</option>
           </select>
-
-          {/* Sort + farmer filter for the harvest list. */}
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'fresh' | 'rating' | 'purchases')}
-              className="w-full px-3 py-3 border-2 border-gray-200 rounded-xl text-sm bg-white focus:border-green-500 focus:outline-none"
-            >
-              <option value="fresh">{L('⏱ Freshest first', 'తాజావి ముందు')}</option>
-              <option value="rating">{L('⭐ Top rated', 'టాప్ రేటెడ్')}</option>
-              <option value="purchases">{L('🔥 Most bought', 'ఎక్కువ కొన్నవి')}</option>
-            </select>
-            <select
-              value={farmerFilter}
-              onChange={(e) => setFarmerFilter(e.target.value)}
-              className="w-full px-3 py-3 border-2 border-gray-200 rounded-xl text-sm bg-white focus:border-green-500 focus:outline-none"
-            >
-              <option value="all">{L('🧑‍🌾 All farmers', 'రైతులందరూ')}</option>
-              {farmerOptions.map((f) => (
-                <option key={f.id} value={f.id}>{f.name}</option>
-              ))}
-            </select>
-          </div>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'fresh' | 'rating' | 'purchases')}
+            aria-label={L('Sort', 'క్రమం')}
+            className={FILTER_SELECT}
+          >
+            <option value="fresh">{L('Freshest', 'తాజావి ముందు')}</option>
+            <option value="rating">{L('Top rated', 'టాప్ రేటెడ్')}</option>
+            <option value="purchases">{L('Most bought', 'ఎక్కువ కొన్నవి')}</option>
+          </select>
+          <select
+            value={farmerFilter}
+            onChange={(e) => setFarmerFilter(e.target.value)}
+            aria-label={L('Farmer', 'రైతు')}
+            className={FILTER_SELECT}
+          >
+            <option value="all">{L('All farmers', 'రైతులందరూ')}</option>
+            {farmerOptions.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
         </div>
-      </div>
-
-      {/* ── Category chips ───────────────────── */}
-      <div className="max-w-3xl mx-auto mt-4 px-4">
-        <ProduceChipRow chips={CATEGORIES.map((chip) => ({ key: chip.key, label: L(chip.en, chip.te), on: category === chip.key, onClick: () => setCategory(chip.key) }))} />
       </div>
 
       {/* ── Available now ────────────────────── */}
       <div className="max-w-3xl mx-auto px-3 mt-6">
-        <div className="flex items-end justify-between mb-4">
+        <div className="flex items-end justify-between mb-3 px-1">
           <div>
-            <h2 className="text-xl font-extrabold text-gray-900">{L('Fresh Harvests', 'తాజా కోతలు')}</h2>
-            <p className="text-green-700 font-semibold text-sm leading-tight">
+            <h2 className="text-lg font-extrabold text-gray-900">{L('Fresh Harvests', 'తాజా కోతలు')}</h2>
+            <p className="text-gray-500 font-medium text-xs leading-tight">
               {L('Fresh from farms nearby', 'దగ్గర్లోని ఫామ్‌ల నుండి తాజాగా')}
             </p>
           </div>
           {!loading && (
-            <span className="text-sm font-bold text-gray-400">
+            <span className="text-xs font-semibold text-gray-400">
               {displayItems.length} {L('items', 'వస్తువులు')}
             </span>
           )}
@@ -1123,7 +1160,7 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
       cta={!canAdd ? (
         <Link
           href={farmerHref}
-          className="flex items-center justify-center w-full h-10 bg-[#1a5c2a] text-white font-bold rounded-xl text-sm"
+          className="flex items-center justify-center w-full h-10 bg-[#1a5c2a] text-white font-bold rounded-full text-sm"
         >
           {L('View', 'చూడండి')}
         </Link>
@@ -1131,7 +1168,7 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
         <button
           onClick={handleAdd}
           disabled={adding}
-          className={`w-full h-10 active:opacity-90 text-white font-bold rounded-xl text-sm disabled:opacity-60 whitespace-nowrap ${
+          className={`w-full h-10 active:scale-[0.97] transition-transform text-white font-bold rounded-full text-sm disabled:opacity-60 whitespace-nowrap ${
             isOutOfStock ? 'bg-amber-700' : 'bg-[#1a5c2a]'
           }`}
         >
@@ -1142,10 +1179,10 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
               : L('+ Add', 'చేర్చు')}
         </button>
       ) : (
-        <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl h-10 px-2">
+        <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-full h-10 px-1.5">
           <button
             onClick={() => { setQty(cartKey, stepDown(inCart.qty, saleStep)); setStockMsg('') }}
-            className="w-7 h-7 rounded-lg bg-white border border-green-300 text-green-800 text-lg font-bold leading-none"
+            className="w-7 h-7 rounded-full bg-white border border-green-300 text-green-800 text-lg font-bold leading-none"
             aria-label={L('Decrease', 'తగ్గించు')}
           >
             −
@@ -1162,7 +1199,7 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
           <button
             onClick={handleInc}
             disabled={atMax}
-            className={`w-7 h-7 rounded-lg text-lg font-bold leading-none transition-colors ${
+            className={`w-7 h-7 rounded-full text-lg font-bold leading-none transition-colors ${
               atMax
                 ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
                 : 'bg-green-700 text-white'
@@ -1203,7 +1240,7 @@ function ComingSoonCard({ item }: { item: ProduceListing }) {
   const farmerHref = farmer ? `/farmer/${farmer.slug}` : '#'
 
   return (
-    <div className="bg-white rounded-xl overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-dashed border-amber-200 flex flex-col h-full">
+    <div className="bg-white rounded-2xl overflow-hidden border border-dashed border-amber-300 flex flex-col h-full">
       <Link href={farmerHref} className="relative block h-40 w-full flex-shrink-0">
         <div
           className="w-full h-full flex items-center justify-center"
@@ -1233,7 +1270,7 @@ function ComingSoonCard({ item }: { item: ProduceListing }) {
           <div className="mt-auto pt-2.5">
             <Link
               href={farmerHref}
-              className="flex items-center justify-center w-full h-10 border-2 border-[#1a5c2a] text-[#1a5c2a] font-bold rounded-xl text-sm"
+              className="flex items-center justify-center w-full h-10 border-2 border-[#1a5c2a] text-[#1a5c2a] font-bold rounded-full text-sm"
             >
               {L('View', 'చూడండి')}
             </Link>
@@ -1249,13 +1286,13 @@ function LoadingSkeleton() {
   return (
     <div className={PRODUCE_GRID_CLASS}>
       {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="bg-white rounded-xl overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.08)] animate-pulse">
+        <div key={i} className="bg-white rounded-2xl overflow-hidden border border-gray-100 animate-pulse">
           <div className="h-40 bg-gray-100" />
           <div className="p-3 space-y-2">
             <div className="h-4 bg-gray-100 rounded w-3/4" />
             <div className="h-3 bg-gray-100 rounded w-1/2" />
             <div className="h-3 bg-gray-100 rounded w-2/3" />
-            <div className="h-10 bg-gray-100 rounded-xl mt-3" />
+            <div className="h-10 bg-gray-100 rounded-full mt-3" />
           </div>
         </div>
       ))}
@@ -1279,7 +1316,7 @@ function DistanceEmptyState({ filter, area, onClear }: { filter: 'local' | 'far'
       </p>
       <button
         onClick={onClear}
-        className="mt-5 bg-green-700 text-white font-bold px-6 py-3 rounded-xl text-sm"
+        className="mt-5 bg-green-700 text-white font-bold px-6 py-3 rounded-full text-sm"
       >
         {L('Show all harvests', 'అన్ని కోతలు చూపించు')}
       </button>
