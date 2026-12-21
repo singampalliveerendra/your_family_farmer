@@ -36,12 +36,17 @@ export function SproutMark({ className = '' }: { className?: string }) {
 
 /* Header lockup: tile + stacked wordmark. Sized for the 390px top bar — the
    splash screen draws its own, larger lockup from SproutMark directly. */
-export default function BrandLogo() {
+export default function BrandLogo({ variant = 'dark' }: { variant?: 'dark' | 'light' }) {
   const { L } = useLang()
+  // 'light' = the cream buyer header (Stitch design, 2026-12-21): a deep-green
+  // tile and green type instead of white on green.
+  const light = variant === 'light'
 
   return (
     <>
-      <div className="w-9 h-9 rounded-[14px] flex items-center justify-center flex-shrink-0 bg-gradient-to-br from-green-500 to-green-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-white/15">
+      <div className={light
+        ? 'w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 bg-gg-primary'
+        : 'w-9 h-9 rounded-[14px] flex items-center justify-center flex-shrink-0 bg-gradient-to-br from-green-500 to-green-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-white/15'}>
         <SproutMark className="w-5 h-5 text-[#f4f7ec]" />
       </div>
       {/* Hard cap so the lockup can never push the right-hand controls off the
@@ -50,7 +55,7 @@ export default function BrandLogo() {
           back on — the name itself is what must always read in full. */}
       <div className="leading-tight min-w-0 max-w-[172px]">
         <span
-          className="brand-wordmark text-white block whitespace-nowrap text-[15px]"
+          className={`brand-wordmark block whitespace-nowrap text-[15px] ${light ? 'text-gg-primary' : 'text-white'}`}
           style={{ fontWeight: 700 }}
         >
           {L('Go Grameen', 'గో గ్రామీణ్')}
@@ -59,7 +64,7 @@ export default function BrandLogo() {
           /* Tracked-out caps, but only just: this line is the widest thing in
              the lockup, and every extra em of tracking comes straight out of
              the Login pill on the right. */
-          className="text-green-300/90 block uppercase font-semibold text-[9px] tracking-[0.04em] truncate"
+          className={`block uppercase font-semibold text-[9px] tracking-[0.04em] truncate ${light ? 'text-gg-muted' : 'text-green-300/90'}`}
         >
           {L('Your Family Farmer', 'యువర్ ఫ్యామిలీ ఫార్మర్')}
         </span>

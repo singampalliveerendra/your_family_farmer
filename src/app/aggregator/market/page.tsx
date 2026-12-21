@@ -9,7 +9,7 @@ import LanguageToggle from '@/components/LanguageToggle'
 import BackButton from '@/components/BackButton'
 import Icon from '@/components/home/Icon'
 import { LockedNote, SLATE, quantityText, transportText } from '@/components/aggregator/MarketParts'
-import ProduceTile, { METHOD_PILL, PRODUCE_GRID_CLASS, ProduceChipRow, ProduceSearchBox, type TileChip } from '@/components/produce/ProduceTile'
+import ProduceTile, { METHOD_PILL, DEFAULT_METHOD_PILL, PRODUCE_GRID_CLASS, ProduceChipRow, ProduceSearchBox, type TileChip } from '@/components/produce/ProduceTile'
 import { filterMarket, type MarketFilter, type MarketItem } from '@/lib/bulkMarket'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
 import { METHOD_SHORT, categoryLabel } from '@/lib/produceLabels'
@@ -158,7 +158,7 @@ function BulkTile({ it, buying, priority }: { it: MarketItem; buying: boolean; p
       growerLine={it.grower ? `${L('from', 'నుండి')} ${it.grower.name}${it.grower.village ? `, ${it.grower.village}` : ''}` : null}
       images={it.images.length ? it.images : it.image ? [it.image] : []}
       emoji={it.emoji ?? '🌾'}
-      method={method && methodShort ? { className: METHOD_PILL[method] ?? 'bg-green-600 text-white', label: L(methodShort.en, methodShort.te) } : null}
+      method={method && methodShort ? { className: METHOD_PILL[method] ?? DEFAULT_METHOD_PILL, label: L(methodShort.en, methodShort.te) } : null}
       priority={priority}
       chips={chips}
       seller={{ icon: it.seller.type === 'aggregator' ? '🤝' : '👨‍🌾', text: place ? `${it.seller.name} · ${place}` : it.seller.name }}

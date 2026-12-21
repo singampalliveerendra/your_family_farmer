@@ -19,6 +19,24 @@
 @theme {
   --text-xs: 0.78125rem;  /* 12.5px, was 12 */
   --text-sm: 0.90625rem;  /* 14.5px, was 14 */
+
+  /* Buyer look (Stitch design, 2026-12-21): deep green on warm cream, thin
+     sage borders. Used as bg-gg-*, text-gg-*, border-gg-*. */
+  --color-gg-primary: #123000;
+  --color-gg-primary-2: #1f4800;
+  --color-gg-surface: #fbf9f1;
+  --color-gg-surface-low: #f6f4ec;
+  --color-gg-surface-mid: #f0eee6;
+  --color-gg-line: #c2c9b8;
+  --color-gg-muted: #43493c;
+  --color-gg-sage: #ebf1ec;
+  --color-gg-linen: #f0edde;
+  --color-gg-success: #1f6e3d;
+  --color-gg-success-bg: #d3f4df;
+  --color-gg-on-success-bg: #0b3b1e;
+  --color-gg-warn-bg: #ffe4c8;
+  --color-gg-on-warn-bg: #4d2500;
+  --color-gg-tertiary: #4c1900;
 }
 @media (max-width: 639px) {
   :root {
@@ -53,6 +71,14 @@ body {
   font-family: var(--font-brand), var(--font-brand-te), Georgia, serif;
   font-variation-settings: "SOFT" 40, "WONK" 1, "opsz" 60;
   letter-spacing: -0.015em;
+}
+
+/* Serif headings on the buyer pages — the brand face, already loaded for the
+   wordmark, so no extra font download on 4G. */
+.gg-serif {
+  font-family: var(--font-brand), var(--font-brand-te), Georgia, serif;
+  font-variation-settings: "SOFT" 40, "opsz" 36;
+  letter-spacing: -0.01em;
 }
 
 /* Hide scrollbar for chip strips */

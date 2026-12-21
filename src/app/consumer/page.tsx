@@ -4,6 +4,7 @@ import { cartCargoFields } from '@/lib/courierOptions'
 import { cartPackFields, packPriceTag } from '@/lib/packPricing'
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, startTransition } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import GlobalNav from '@/components/consumer/GlobalNav'
 import { CartFab, useCart, EditableQty } from '@/components/consumer/Cart'
 import { canDeliver, normalizeDeliveryMode } from '@/lib/fulfillment'
@@ -15,8 +16,8 @@ import { UpcomingHarvestsTable } from '@/components/consumer/FreshHarvestsTable'
 import HarvestSlider from '@/components/consumer/HarvestSlider'
 import { pickHarvestSlides } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
-import { METHOD_SHORT, CATEGORY_LABEL, CATEGORY_ICON } from '@/lib/produceLabels'
-import { haversineKm, nearestTown, nearestPlace, formatDistance, farmerCoords, townByName } from '@/lib/location'
+import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
+import { haversineKm, nearestTown, nearestPlace, farmerCoords, townByName } from '@/lib/location'
 import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
 import { todayInIndia, isPastDate } from '@/lib/date'
 import LocationSearch from '@/components/LocationSearch'
@@ -31,7 +32,7 @@ import { isSoldOutListing, splitFeed } from '@/lib/produceStatus'
 import { formatHarvestDate, nextHarvestDate } from '@/lib/harvestSchedule'
 import PreorderConfirm from '@/components/consumer/PreorderConfirm'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
-import ProduceTile, { METHOD_PILL, PRODUCE_BG, DEFAULT_PRODUCE_BG, PRODUCE_GRID_CLASS, ProduceSearchBox, type TileChip } from '@/components/produce/ProduceTile'
+import ProduceTile, { METHOD_PILL, DEFAULT_METHOD_PILL, PRODUCE_BG, DEFAULT_PRODUCE_BG, PRODUCE_GRID_CLASS, ProduceSearchBox, ProduceChipRow, type TileChip } from '@/components/produce/ProduceTile'
 import { FEED_PAGE_SIZE, FEED_PREFETCH_MARGIN, nextVisibleCount, nextBatchCoverUrls } from '@/lib/feedPaging'
 import { readFeedSnapshot, saveFeedSnapshot, updateFeedSnapshot, pickAnchor, scrollDeltaFor, snapshotIsStale, feedViewKey, type FeedAnchor } from '@/lib/feedRestore'
 
@@ -192,8 +193,9 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
 const CATEGORIES = (['all', 'vegetables', 'fruits', 'grains', 'leafy', 'spices', 'other'] as const)
   .map((key) => ({ key, ...CATEGORY_LABEL[key] }))
 
-// The three filter dropdowns under the categories (minimal redesign 2026-12-21).
-const FILTER_SELECT = 'w-full min-w-0 truncate px-2.5 py-2 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 focus:border-green-600 focus:outline-none'
+// The three filter dropdowns under the slider (Stitch design, 2026-12-21).
+const FILTER_SELECT = 'w-full min-w-0 truncate px-2 py-1.5 rounded-xl border border-gg-line bg-white text-[12px] text-gray-900 focus:border-gg-primary focus:outline-none'
+const FILTER_LABEL = 'text-[11px] font-semibold text-gg-muted'
 
 // Method pill colours, emoji tints and the grid live in the shared tile
 // (src/components/produce/ProduceTile.tsx), also used by the bulk market.
@@ -656,160 +658,92 @@ export default function ConsumerPage() {
   }, [restored])
 
   return (
-    <main className="min-h-screen bg-[#faf8f3] pb-12">
+    <main className="min-h-screen bg-gg-surface pb-12">
       <RoleGateModal />
-      <GlobalNav activeTab="consumer" />
+      <GlobalNav activeTab="consumer" location={{ name: consumerLocationName, onClick: () => setShowLocationSheet(true) }} />
 
-      {/* ── Top: title, search, location, Local/Far/All ──
-          Minimal redesign (2026-12-21): one calm green band with the search
-          right under the title, then the buyer's location and the three
-          location chips. Everything below sits on a soft cream page. */}
-      <div className="bg-green-900 rounded-b-[28px]">
-        <div className="max-w-3xl mx-auto px-4 pt-4 pb-5 space-y-3">
-          <div>
-            <h1 className="text-xl sm:text-3xl font-extrabold text-white leading-snug">
-              {L('Fresh from your local farmers', 'మీ స్థానిక రైతుల నుండి తాజా ఆహారం')}
-            </h1>
-            <p className="text-green-300 text-xs mt-0.5">
-              {L('Straight from the farm. No Middlemen', 'నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు')}
-            </p>
-          </div>
+      {/* ── Search · Fresh from farms / Remote / Both · categories ──
+          Stitch design (2026-12-21). Location lives in the header's second
+          row. Local / Far need a location, so without one a tap opens the
+          location sheet. Categories are small chips right under the switch. */}
+      <div className="max-w-3xl mx-auto px-4 pt-3 space-y-3">
+        <ProduceSearchBox value={search} onChange={setSearch} placeholder={L('Search harvests…', 'కోతలు వెతకండి…')} />
 
-          <ProduceSearchBox value={search} onChange={setSearch} placeholder={L('Search fresh, natural produce…', 'తాజా, సహజ ఉత్పత్తులు వెతకండి…')} />
-
-          {/* Location on its own full-width line, so on a narrow phone it
-              never squeezes into the chips. My orders lives on the bottom
-              bar's Orders tab. Local / Far need a location, so without one a
-              tap opens the location sheet. */}
-          <button
-            onClick={() => setShowLocationSheet(true)}
-            aria-label={L('Set location', 'లొకేషన్ పెట్టండి')}
-            className="flex w-full min-w-0 items-center gap-2 rounded-full bg-green-800/70 active:bg-green-800 px-4 py-2.5 text-left"
-          >
-            <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-green-300">
-              <path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" />
-            </svg>
-            <span className="truncate flex-1 text-sm font-semibold text-white">
-              {consumerLocationName || L('Set your location', 'మీ లొకేషన్ పెట్టండి')}
-            </span>
-            <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-green-300">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-
-          <div className="flex flex-wrap gap-2" role="group" aria-label={L('Show harvests from', 'ఎక్కడి కోతలు చూపించాలి')}>
-            {FEED_LOCATION_FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={distanceFilter === f}
-                onClick={() => {
-                  setDistanceFilter(f)
-                  if (f !== 'all' && !(consumerLat && consumerLng)) setShowLocationSheet(true)
-                }}
-                className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold leading-tight border transition-colors ${
-                  distanceFilter === f
-                    ? 'bg-white text-green-900 border-white'
-                    : 'bg-transparent text-green-100 border-green-600 active:bg-green-800'
-                }`}
-              >
-                {L(FEED_LOCATION_LABELS[f].en, FEED_LOCATION_LABELS[f].te)}
-              </button>
-            ))}
-          </div>
+        <div className="grid grid-cols-[1.45fr_1fr_1fr] gap-1 rounded-full bg-gg-surface-mid border border-gg-line p-1" role="group" aria-label={L('Show harvests from', 'ఎక్కడి కోతలు చూపించాలి')}>
+          {FEED_LOCATION_FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={distanceFilter === f}
+              onClick={() => {
+                setDistanceFilter(f)
+                if (f !== 'all' && !(consumerLat && consumerLng)) setShowLocationSheet(true)
+              }}
+              className={`min-w-0 truncate rounded-full px-1.5 py-1.5 text-[12px] font-semibold leading-tight whitespace-nowrap transition-colors ${
+                distanceFilter === f ? 'bg-gg-primary text-white' : 'text-gg-muted active:text-gg-primary'
+              }`}
+            >
+              {L(FEED_LOCATION_LABELS[f].en, FEED_LOCATION_LABELS[f].te)}
+            </button>
+          ))}
         </div>
+
+        <ProduceChipRow chips={CATEGORIES.map((chip) => ({ key: chip.key, label: L(chip.en, chip.te), on: category === chip.key, onClick: () => setCategory(chip.key) }))} />
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 mt-4 space-y-5">
-        {/* The photo slider and upcoming harvests, as before (side by side on
-            larger screens, stacked on mobile). Each renders nothing when it
-            has nothing to show. */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-          <HarvestSlider {...harvestSlides} />
-          <UpcomingHarvestsTable />
-        </div>
-
-        {/* ── Categories ── round icon tiles, one tap filters the grid. */}
-        <section aria-label={L('Categories', 'వర్గాలు')}>
-          <h2 className="text-base font-extrabold text-gray-900 mb-2">{L('Categories', 'వర్గాలు')}</h2>
-          <div className="flex gap-3 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-1">
-            {CATEGORIES.map((chip) => {
-              const on = category === chip.key
-              return (
-                <button
-                  key={chip.key}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setCategory(chip.key)}
-                  className="flex-shrink-0 w-[68px] flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
-                >
-                  <span
-                    aria-hidden
-                    className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl border transition-colors ${
-                      on ? 'bg-green-50 border-green-700 ring-1 ring-green-700' : 'bg-white border-gray-200'
-                    }`}
-                  >
-                    {CATEGORY_ICON[chip.key] ?? '🌿'}
-                  </span>
-                  <span className={`text-[11px] leading-tight text-center line-clamp-2 ${on ? 'font-extrabold text-green-900' : 'font-semibold text-gray-600'}`}>
-                    {L(chip.en, chip.te)}
-                  </span>
-                </button>
-              )
-            })}
+      {/* ── Photo slider (and upcoming harvests) on a sage band ── The band
+          is drawn only when there are slides; the upcoming table renders
+          nothing when it has nothing to show. */}
+      {harvestSlides.mode !== 'none' && harvestSlides.slides.length > 0 ? (
+        <section className="mt-5 bg-gg-sage border-y border-gg-line py-4">
+          <div className="max-w-3xl mx-auto px-4 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+            <HarvestSlider {...harvestSlides} />
+            <UpcomingHarvestsTable />
           </div>
         </section>
+      ) : (
+        <div className="max-w-3xl mx-auto px-4 mt-4">
+          <UpcomingHarvestsTable />
+        </div>
+      )}
 
-        {/* ── Method · sort · farmer ── three quiet dropdowns in one row
-            instead of three full-width boxes. */}
-        <div className="grid grid-cols-3 gap-2">
-          <select
-            value={method}
-            onChange={(e) => setMethod(e.target.value)}
-            aria-label={L('Farming method', 'సాగు పద్ధతి')}
-            className={FILTER_SELECT}
-          >
-            <option value="all">{L('All methods', 'అన్ని పద్ధతులు')}</option>
+      {/* ── Method · sort · farmer ── three small labelled dropdowns. */}
+      <div className="max-w-3xl mx-auto px-4 mt-5 grid grid-cols-3 gap-2">
+        <label className="flex flex-col gap-1 min-w-0">
+          <span className={FILTER_LABEL}>{L('Method', 'పద్ధతి')}</span>
+          <select value={method} onChange={(e) => setMethod(e.target.value)} className={FILTER_SELECT}>
+            <option value="all">{L('All', 'అన్నీ')}</option>
             <option value="natural">{L('Natural', 'సహజం')}</option>
             <option value="organic">{L('Organic', 'సేంద్రీయ')}</option>
-            <option value="low_chemical">{L('Semi Organic', 'సెమీ ఆర్గానిక్')}</option>
+            <option value="low_chemical">{L('Semi organic', 'సెమీ ఆర్గానిక్')}</option>
             <option value="chemical">{L('Chemical', 'రసాయన')}</option>
           </select>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'fresh' | 'rating' | 'purchases')}
-            aria-label={L('Sort', 'క్రమం')}
-            className={FILTER_SELECT}
-          >
-            <option value="fresh">{L('Freshest', 'తాజావి ముందు')}</option>
+        </label>
+        <label className="flex flex-col gap-1 min-w-0">
+          <span className={FILTER_LABEL}>{L('Sort', 'క్రమం')}</span>
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as 'fresh' | 'rating' | 'purchases')} className={FILTER_SELECT}>
+            <option value="fresh">{L('Freshest first', 'తాజావి ముందు')}</option>
             <option value="rating">{L('Top rated', 'టాప్ రేటెడ్')}</option>
             <option value="purchases">{L('Most bought', 'ఎక్కువ కొన్నవి')}</option>
           </select>
-          <select
-            value={farmerFilter}
-            onChange={(e) => setFarmerFilter(e.target.value)}
-            aria-label={L('Farmer', 'రైతు')}
-            className={FILTER_SELECT}
-          >
+        </label>
+        <label className="flex flex-col gap-1 min-w-0">
+          <span className={FILTER_LABEL}>{L('Farmer', 'రైతు')}</span>
+          <select value={farmerFilter} onChange={(e) => setFarmerFilter(e.target.value)} className={FILTER_SELECT}>
             <option value="all">{L('All farmers', 'రైతులందరూ')}</option>
             {farmerOptions.map((f) => (
               <option key={f.id} value={f.id}>{f.name}</option>
             ))}
           </select>
-        </div>
+        </label>
       </div>
 
       {/* ── Available now ────────────────────── */}
       <div className="max-w-3xl mx-auto px-3 mt-6">
-        <div className="flex items-end justify-between mb-3 px-1">
-          <div>
-            <h2 className="text-lg font-extrabold text-gray-900">{L('Fresh Harvests', 'తాజా కోతలు')}</h2>
-            <p className="text-gray-500 font-medium text-xs leading-tight">
-              {L('Fresh from farms nearby', 'దగ్గర్లోని ఫామ్‌ల నుండి తాజాగా')}
-            </p>
-          </div>
+        <div className="flex items-baseline justify-between mb-3 px-1">
+          <h2 className="gg-serif text-[22px] font-bold text-gg-primary">{L('Fresh Harvests', 'తాజా కోతలు')}</h2>
           {!loading && (
-            <span className="text-xs font-semibold text-gray-400">
+            <span className="text-[12px] font-semibold text-gg-muted tabular-nums">
               {displayItems.length} {L('items', 'వస్తువులు')}
             </span>
           )}
@@ -836,8 +770,6 @@ export default function ConsumerPage() {
                 item={card.item}
                 harvest={card.harvest}
                 soldOut={card.soldOut}
-                distanceKm={card.item.distKm}
-                distanceApprox={card.item.distApprox}
                 transport={card.item.reach.kind === 'transport' && buyer?.state ? { charge: card.item.reach.charge, state: buyer.state } : null}
                 priority={i < 4}
               />
@@ -847,26 +779,26 @@ export default function ConsumerPage() {
         {!loading && hasMore && (
           // Load-more sentinel: scrolling near it draws the next batch.
           <div ref={sentinelRef} className="flex justify-center py-4" aria-hidden="true">
-            <span className="h-5 w-5 rounded-full border-2 border-green-700 border-t-transparent animate-spin" />
+            <span className="h-5 w-5 rounded-full border-2 border-gg-primary border-t-transparent animate-spin" />
           </div>
         )}
       </div>
 
       {/* ── Coming soon ──────────────────────── */}
       {!loading && comingSoon.length > 0 && (
-        <div className="max-w-3xl mx-auto px-3 mt-10">
-          <div className="mb-4">
-            <h2 className="text-xl font-extrabold text-gray-900">{L('Coming soon', 'త్వరలో వస్తుంది')}</h2>
-            <p className="text-amber-600 font-semibold text-sm">
-              {L('Reserve early', 'ముందుగానే రిజర్వ్')}
+        <section className="mt-10 bg-gg-linen border-y border-gg-line py-6">
+          <div className="max-w-3xl mx-auto px-4">
+            <h2 className="gg-serif text-[18px] font-bold text-gg-primary">{L('Coming soon – reserve early', 'త్వరలో – ముందే రిజర్వ్ చేయండి')}</h2>
+            <p className="text-[12px] text-gg-muted mt-0.5">
+              {L('Produce ripening on local farms — reserve before harvest day.', 'స్థానిక పొలాల్లో సిద్ధమవుతున్న పంటలు — కోతకు ముందే బుక్ చేయండి.')}
             </p>
+            <div className="flex gap-3 overflow-x-auto scrollbar-hide mt-3 -mx-4 px-4 pb-1">
+              {comingSoon.map((item) => (
+                <ComingSoonCard key={item.id} item={item} />
+              ))}
+            </div>
           </div>
-          <div className={PRODUCE_GRID_CLASS}>
-            {comingSoon.map((item) => (
-              <ComingSoonCard key={item.id} item={item} />
-            ))}
-          </div>
-        </div>
+        </section>
       )}
 
       {/* ── Demand intent banner ─────────────── */}
@@ -901,10 +833,10 @@ export default function ConsumerPage() {
 // come from there for the collapsed tile: nothing decrements the template's
 // stock_qty when a harvest sells out, so the listing's own number would still
 // claim kilos that are gone.
-function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, transport, priority, anchorKey }: { item: ProduceListing; harvest?: GridHarvest; soldOut?: boolean; distanceKm?: number | null; distanceApprox?: boolean; transport?: { charge: number; state: 'AP' | 'TG' } | null; priority?: boolean; anchorKey?: string }) {
+function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }: { item: ProduceListing; harvest?: GridHarvest; soldOut?: boolean; transport?: { charge: number; state: 'AP' | 'TG' } | null; priority?: boolean; anchorKey?: string }) {
   const emoji       = item.emoji ?? '🌿'
   const method      = item.method?.toLowerCase() ?? 'natural'
-  const methodPill  = METHOD_PILL[method]  ?? 'bg-green-600 text-white'
+  const methodPill  = METHOD_PILL[method]  ?? DEFAULT_METHOD_PILL
   const methodShort = METHOD_SHORT[method] ?? METHOD_SHORT.natural
   const farmer      = item.farmer
   const farmerHref  = farmer ? `/farmer/${farmer.slug}` : '#'
@@ -1075,13 +1007,12 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
     setQty(cartKey, stepUp(inCart.qty, saleStep, stockCap))
   }
 
+  // Owner, 2026-12-21: no "Aggregator", "Delivers to you · transport" or
+  // "N km away" text on the card. The grower line still names who grew it,
+  // and the transport charge still reaches the cart (see doAdd).
   const chips: TileChip[] = []
-  if (clockAt) chips.push({ key: 'clock', icon: '⏱', text: harvestClock(clockAt, L), tone: 'green' })
-  if (isAggregator) chips.push({ key: 'agg', icon: '🤝', text: L('Aggregator', 'సమీకరణదారు'), tone: 'amber' })
   // Told up front, so it isn't a surprise in the cart.
-  if (pickupOnly) chips.push({ key: 'pickup', icon: '🚶', text: L('Pickup only', 'పికప్ మాత్రమే'), tone: 'gray' })
-  // From further away, sent by the farmer's courier (2026-11-05).
-  if (transport) chips.push({ key: 'transport', icon: '🚚', text: transport.charge > 0 ? L(`Delivers to you · ₹${transport.charge} transport`, `మీకు డెలివరీ · రవాణా ₹${transport.charge}`) : L('Delivers to you · free transport', 'మీకు డెలివరీ · రవాణా ఉచితం'), tone: 'blue' })
+  if (pickupOnly) chips.push({ key: 'pickup', icon: '', text: L('Pickup only', 'పికప్ మాత్రమే'), tone: 'gray' })
 
   return (
     <ProduceTile
@@ -1096,7 +1027,8 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
       emoji={emoji}
       method={{ className: methodPill, label: L(methodShort.en, methodShort.te) }}
       priority={priority}
-      topLeft={
+      fresh={clockAt ? harvestClock(clockAt, L) : null}
+      topRight={
         <ShareButton
           info={{
             id: item.id,
@@ -1116,15 +1048,9 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
       // Harvest clock only — the freshness countdown is gone from every
       // consumer surface (it read as an expiry warning on good produce).
       chips={chips}
-      seller={farmer ? { icon: isAggregator ? '🤝' : '👨‍🌾', text: `${farmer.name} · ${farmer.village}`, href: farmerHref, linkText: tx.viewProfile } : null}
+      seller={farmer ? { text: `${farmer.name} · ${farmer.village}`, href: farmerHref, linkText: tx.viewProfile } : null}
       meta={
         <>
-          {/* Distance (only when location set) */}
-          {distanceKm != null && (
-            <p className="text-[11px] font-semibold text-blue-700 truncate mt-0.5">
-              📍 {distanceApprox ? '~' : ''}{formatDistance(distanceKm, L)} {L('away', 'దూరంలో')}
-            </p>
-          )}
           {/* Buyer rating — tap to read reviews. Only when at least one exists. */}
           {(item.review_count ?? 0) > 0 && item.rating_avg != null && (
             <button
@@ -1132,10 +1058,10 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
               onClick={() => setShowReviews(true)}
               className="flex items-center gap-1 mt-1 active:opacity-70"
             >
-              <span className="inline-flex items-center gap-0.5 bg-green-700 text-white text-[11px] font-bold rounded px-1.5 py-0.5">
+              <span className="text-[11px] font-semibold text-gray-900 tabular-nums">
                 {item.rating_avg.toFixed(1)} ★
               </span>
-              <span className="text-[11px] text-[#666] underline">
+              <span className="text-[11px] text-gg-muted underline">
                 {item.review_count} {item.review_count === 1 ? L('review', 'సమీక్ష') : L('reviews', 'సమీక్షలు')}
               </span>
             </button>
@@ -1160,7 +1086,7 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
       cta={!canAdd ? (
         <Link
           href={farmerHref}
-          className="flex items-center justify-center w-full h-10 bg-[#1a5c2a] text-white font-bold rounded-full text-sm"
+          className="flex items-center justify-center w-full h-9 bg-gg-primary text-white font-semibold rounded-full text-[13px]"
         >
           {L('View', 'చూడండి')}
         </Link>
@@ -1168,8 +1094,8 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
         <button
           onClick={handleAdd}
           disabled={adding}
-          className={`w-full h-10 active:scale-[0.97] transition-transform text-white font-bold rounded-full text-sm disabled:opacity-60 whitespace-nowrap ${
-            isOutOfStock ? 'bg-amber-700' : 'bg-[#1a5c2a]'
+          className={`w-full h-9 active:scale-[0.97] transition-transform font-semibold rounded-full text-[13px] disabled:opacity-60 whitespace-nowrap ${
+            isOutOfStock ? 'bg-gg-warn-bg text-gg-on-warn-bg border border-gg-tertiary/40' : 'bg-gg-primary text-white'
           }`}
         >
           {adding
@@ -1179,10 +1105,10 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
               : L('+ Add', 'చేర్చు')}
         </button>
       ) : (
-        <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-full h-10 px-1.5">
+        <div className="flex items-center justify-between bg-gg-primary text-white rounded-full h-9 px-1">
           <button
             onClick={() => { setQty(cartKey, stepDown(inCart.qty, saleStep)); setStockMsg('') }}
-            className="w-7 h-7 rounded-full bg-white border border-green-300 text-green-800 text-lg font-bold leading-none"
+            className="w-7 h-7 rounded-full text-white text-lg font-bold leading-none active:bg-gg-primary-2"
             aria-label={L('Decrease', 'తగ్గించు')}
           >
             −
@@ -1193,16 +1119,16 @@ function ProduceCard({ item, harvest, soldOut, distanceKm, distanceApprox, trans
             max={stockCap}
             step={saleStep}
             onChange={(n) => { setQty(cartKey, n); setStockMsg('') }}
-            inputClassName="font-extrabold text-green-900 text-sm"
-            unitClassName="font-extrabold text-green-900 text-sm"
+            inputClassName="font-semibold text-white text-[13px] bg-transparent"
+            unitClassName="font-semibold text-white text-[13px]"
           />
           <button
             onClick={handleInc}
             disabled={atMax}
             className={`w-7 h-7 rounded-full text-lg font-bold leading-none transition-colors ${
               atMax
-                ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                : 'bg-green-700 text-white'
+                ? 'text-white/40 cursor-not-allowed'
+                : 'text-white active:bg-gg-primary-2'
             }`}
             aria-label={L('Increase', 'పెంచు')}
           >
@@ -1238,45 +1164,36 @@ function ComingSoonCard({ item }: { item: ProduceListing }) {
   const produceBg = PRODUCE_BG[emoji] ?? DEFAULT_PRODUCE_BG
   const farmer    = item.farmer
   const farmerHref = farmer ? `/farmer/${farmer.slug}` : '#'
+  const photo     = coverImageUrl(item)
 
   return (
-    <div className="bg-white rounded-2xl overflow-hidden border border-dashed border-amber-300 flex flex-col h-full">
-      <Link href={farmerHref} className="relative block h-40 w-full flex-shrink-0">
-        <div
-          className="w-full h-full flex items-center justify-center"
-          style={{ backgroundColor: produceBg }}
-        >
-          <span className="text-5xl">{emoji}</span>
-        </div>
-        <span className="absolute top-2 right-2 bg-amber-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 shadow-sm">
-          {L('Soon', 'త్వరలో')}
-        </span>
+    <div className="w-60 shrink-0 bg-white rounded-2xl border border-gg-line p-3 flex flex-col gap-2">
+      <Link href={farmerHref} className="relative block h-28 w-full rounded-xl overflow-hidden" style={photo ? undefined : { backgroundColor: produceBg }}>
+        {photo ? (
+          <Image src={photo} alt={localizeName(item.name, lang, item.translations)} fill sizes="240px" className="object-cover" />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-5xl" aria-hidden>{emoji}</span>
+        )}
       </Link>
-
-      <div className="p-3 flex flex-col flex-1 min-w-0">
-        <h3 className="font-bold text-[15px] leading-[1.2] text-gray-700 truncate">{localizeName(item.name, lang, item.translations)}</h3>
-        {item.variety && (
-          <p className="text-[12px] text-[#666] truncate mt-0.5">{localizeName(item.variety, lang, item.translations, 'variety')}</p>
-        )}
-        {farmer && (
-          <p className="text-[11px] text-[#666] truncate mt-1">👨‍🌾 {farmer.name} · {farmer.village}</p>
-        )}
+      <div className="min-w-0">
         {item.available_to && (
-          <p className="text-[11px] text-amber-600 font-semibold truncate mt-1">
+          <span className="inline-block rounded-full bg-gg-warn-bg text-gg-on-warn-bg text-[11px] font-semibold px-2 py-0.5 tabular-nums">
             {L('Ready', 'సిద్ధం')}: {new Date(item.available_to).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-          </p>
+          </span>
         )}
+        <h3 className="font-bold text-[14px] leading-tight text-gg-primary truncate mt-1.5">{localizeName(item.name, lang, item.translations)}</h3>
         {farmer && (
-          <div className="mt-auto pt-2.5">
-            <Link
-              href={farmerHref}
-              className="flex items-center justify-center w-full h-10 border-2 border-[#1a5c2a] text-[#1a5c2a] font-bold rounded-full text-sm"
-            >
-              {L('View', 'చూడండి')}
-            </Link>
-          </div>
+          <p className="text-[12px] text-gg-muted truncate">{farmer.name} · {farmer.village}</p>
         )}
       </div>
+      {farmer && (
+        <Link
+          href={farmerHref}
+          className="mt-auto flex items-center justify-center w-full h-8 border border-gg-primary text-gg-primary font-semibold rounded-full text-[13px]"
+        >
+          {L('View', 'చూడండి')}
+        </Link>
+      )}
     </div>
   )
 }
@@ -1286,7 +1203,7 @@ function LoadingSkeleton() {
   return (
     <div className={PRODUCE_GRID_CLASS}>
       {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="bg-white rounded-2xl overflow-hidden border border-gray-100 animate-pulse">
+        <div key={i} className="bg-white rounded-2xl overflow-hidden border border-gg-line animate-pulse">
           <div className="h-40 bg-gray-100" />
           <div className="p-3 space-y-2">
             <div className="h-4 bg-gray-100 rounded w-3/4" />
@@ -1316,7 +1233,7 @@ function DistanceEmptyState({ filter, area, onClear }: { filter: 'local' | 'far'
       </p>
       <button
         onClick={onClear}
-        className="mt-5 bg-green-700 text-white font-bold px-6 py-3 rounded-full text-sm"
+        className="mt-5 bg-gg-primary text-white font-semibold px-6 py-3 rounded-full text-sm"
       >
         {L('Show all harvests', 'అన్ని కోతలు చూపించు')}
       </button>
@@ -1510,35 +1427,31 @@ function DemandIntentBanner() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 mt-10 mb-4">
-      <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4">
-        <div className="flex items-start gap-3">
-          <span className="text-2xl">📣</span>
-          <div className="flex-1 min-w-0">
-            <h3 className="font-extrabold text-amber-900 text-base leading-tight">
-              {L('Raise a Demand Intent', 'డిమాండ్ నమోదు')}
-            </h3>
-            <p className="text-amber-700 text-sm mt-1 leading-snug">
-              {L("Let local farmers know what you need — they'll reach out when available.", 'స్థానిక రైతులకు మీకు ఏమి కావాలో తెలియజేయండి')}
-            </p>
-          </div>
+    <div className="max-w-3xl mx-auto px-4 mt-8 mb-4">
+      <div className="bg-gg-surface-low border border-gg-line rounded-2xl p-4">
+        <div className="min-w-0">
+          <h3 className="gg-serif font-bold text-gg-primary text-[18px] leading-snug">
+            {L("Can't find what you want? Request it", 'మీకు కావాల్సింది దొరకలేదా? అడగండి')}
+          </h3>
+          <p className="text-gg-muted text-[13px] mt-1 leading-snug">
+            {L("Let local farmers know what you need — they'll reach out when available.", 'స్థానిక రైతులకు మీకు ఏమి కావాలో తెలియజేయండి')}
+          </p>
         </div>
 
         {!open && !submitted && (
           <div className="mt-4 space-y-2">
             <button
               onClick={() => setOpen(true)}
-              className="w-full bg-amber-600 text-white font-bold py-3.5 rounded-xl text-sm flex items-center justify-center gap-2"
+              className="w-full bg-gg-primary text-white font-semibold py-3 rounded-full text-sm flex items-center justify-center gap-2"
             >
-              <span className="text-lg leading-none">+</span>
-              {L('Raise Intent', 'డిమాండ్ నమోదు')}
+              {L('Request it from farmers', 'రైతులను అడగండి')}
             </button>
             {consumer && (
               <Link
                 href="/consumer/intents"
-                className="w-full block text-center text-amber-800 font-semibold text-sm py-2.5 rounded-xl border-2 border-amber-300 active:bg-amber-100"
+                className="w-full block text-center text-gg-primary font-semibold text-sm py-2.5 rounded-full border border-gg-line bg-white active:bg-gg-surface-mid"
               >
-                📋 {L('My raised intents', 'నా డిమాండ్‌లు')}
+                {L('My requests', 'నా డిమాండ్‌లు')}
               </Link>
             )}
           </div>
@@ -1546,11 +1459,11 @@ function DemandIntentBanner() {
 
         {submitted && (
           <div className="mt-4 text-center py-3">
-            <p className="text-green-700 font-bold text-base">{L('✓ Intent raised!', 'నమోదైంది!')}</p>
+            <p className="text-gg-success font-bold text-base">{L('✓ Request sent!', 'నమోదైంది!')}</p>
             <p className="text-green-600 text-sm mt-1">
               {L('Farmers in your area will be notified.', 'మీ ప్రాంతంలోని రైతులకు తెలియజేస్తాము.')}
             </p>
-            <Link href="/consumer/intents" className="inline-block mt-2 text-amber-800 font-semibold text-sm underline">
+            <Link href="/consumer/intents" className="inline-block mt-2 text-gg-muted font-semibold text-sm underline">
               {L('View my intents →', 'నా డిమాండ్‌లు చూడండి →')}
             </Link>
           </div>
@@ -1563,11 +1476,11 @@ function DemandIntentBanner() {
               placeholder={L('Crop name * (e.g. Tomato', 'టమాటా)')}
               value={crop}
               onChange={(e) => setCrop(e.target.value)}
-              className="w-full border border-amber-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-amber-500 focus:outline-none"
+              className="w-full border border-gg-line rounded-xl px-4 py-3 text-sm bg-white focus:border-gg-primary focus:outline-none"
             />
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-medium text-amber-800 mb-1 ml-1">
+                <label className="block text-xs font-medium text-gg-muted mb-1 ml-1">
                   {L('Quantity (kg)', 'పరిమాణం')}
                 </label>
                 <input
@@ -1575,11 +1488,11 @@ function DemandIntentBanner() {
                   placeholder={L('e.g. 5', 'ఉదా. 5')}
                   value={qty}
                   onChange={(e) => setQty(e.target.value)}
-                  className="w-full min-w-0 border border-amber-200 rounded-xl px-3 py-3 text-sm text-gray-800 bg-white focus:border-amber-500 focus:outline-none"
+                  className="w-full min-w-0 border border-gg-line rounded-xl px-3 py-3 text-sm text-gray-800 bg-white focus:border-gg-primary focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-amber-800 mb-1 ml-1">
+                <label className="block text-xs font-medium text-gg-muted mb-1 ml-1">
                   {L('Needed by', 'కావలసిన తేదీ')}
                 </label>
                 <input
@@ -1587,7 +1500,7 @@ function DemandIntentBanner() {
                   value={date}
                   min={todayInIndia()}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full min-w-0 border border-amber-200 rounded-xl px-3 py-3 text-sm text-gray-800 bg-white focus:border-amber-500 focus:outline-none"
+                  className="w-full min-w-0 border border-gg-line rounded-xl px-3 py-3 text-sm text-gray-800 bg-white focus:border-gg-primary focus:outline-none"
                 />
               </div>
             </div>
@@ -1596,21 +1509,21 @@ function DemandIntentBanner() {
               placeholder={L('Delivery location', 'డెలివరీ స్థలం')}
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              className="w-full border border-amber-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-amber-500 focus:outline-none"
+              className="w-full border border-gg-line rounded-xl px-4 py-3 text-sm bg-white focus:border-gg-primary focus:outline-none"
             />
             <input
               type="text"
               placeholder={L('Your name *', 'మీ పేరు')}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full border border-amber-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-amber-500 focus:outline-none"
+              className="w-full border border-gg-line rounded-xl px-4 py-3 text-sm bg-white focus:border-gg-primary focus:outline-none"
             />
             <input
               type="tel"
               placeholder={L('Your WhatsApp number *', 'మీ వాట్సాప్ నంబర్')}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full border border-amber-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-amber-500 focus:outline-none"
+              className="w-full border border-gg-line rounded-xl px-4 py-3 text-sm bg-white focus:border-gg-primary focus:outline-none"
             />
 
             {error && (
@@ -1620,14 +1533,14 @@ function DemandIntentBanner() {
             <div className="flex gap-2">
               <button
                 onClick={() => { setOpen(false); setError('') }}
-                className="flex-1 border-2 border-gray-300 text-gray-600 font-semibold py-3 rounded-xl text-sm"
+                className="flex-1 border border-gg-line bg-white text-gg-muted font-semibold py-3 rounded-full text-sm"
               >
                 {L('Cancel', 'రద్దు')}
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={loading}
-                className="flex-1 bg-amber-600 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-50"
+                className="flex-1 bg-gg-primary text-white font-semibold py-3 rounded-full text-sm disabled:opacity-50"
               >
                 {loading ? L('Submitting...', 'నమోదు అవుతోంది') : L('Submit', 'నమోదు')}
               </button>

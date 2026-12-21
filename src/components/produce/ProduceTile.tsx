@@ -12,16 +12,15 @@ import { useRef, useState, type ReactNode } from 'react'
  * aggregators). The markup is the consumer card's, moved here unchanged, so the
  * consumer grid looks exactly as before. */
 
-// Solid pill colour for the method badge over the image (natural=green,
-// organic=blue). White text sits on a solid colour so it reads over any photo.
-// Minimal redesign (2026-12-21): a white pill with coloured text, so the badge
-// reads over any photo without shouting.
+// Method badge over the photo (Stitch design, 2026-12-21): a soft tinted pill
+// with a leaf, readable over any photo without shouting.
 export const METHOD_PILL: Record<string, string> = {
-  natural:      'bg-white/95 text-green-800',
-  organic:      'bg-white/95 text-blue-700',
-  low_chemical: 'bg-white/95 text-amber-700',
-  chemical:     'bg-white/95 text-red-600',
+  natural:      'bg-gg-success-bg text-gg-on-success-bg',
+  organic:      'bg-sky-100 text-sky-900',
+  low_chemical: 'bg-gg-warn-bg text-gg-on-warn-bg',
+  chemical:     'bg-red-100 text-red-900',
 }
+export const DEFAULT_METHOD_PILL = METHOD_PILL.natural
 
 // Image-area background tint by produce type, used only for the emoji
 // fallback (no photo). Fruits=yellow, vegetables=pink, leafy greens=green.
@@ -38,9 +37,9 @@ export const DEFAULT_PRODUCE_BG = '#f5f5f5'
 export const PRODUCE_GRID_CLASS = 'grid grid-cols-2 gap-2.5'
 
 const CHIP_TONE = {
-  green: 'text-green-700 bg-green-50',
-  amber: 'text-amber-800 bg-amber-50',
-  gray: 'text-gray-700 bg-gray-100',
+  green: 'text-gg-on-success-bg bg-gg-success-bg',
+  amber: 'text-gg-on-warn-bg bg-gg-warn-bg',
+  gray: 'text-gg-muted bg-gg-surface-mid',
   blue: 'text-[#27486a] bg-[#e5ecf3]',
 } as const
 export type TileChip = { key: string; icon: string; text: string; tone: keyof typeof CHIP_TONE }
@@ -56,10 +55,12 @@ export type ProduceTileProps = {
   /** The method badge over the photo; null hides it. */
   method?: { className: string; label: string } | null
   priority?: boolean
-  /** Top-left over the photo (the consumer card's Share button). */
-  topLeft?: ReactNode
+  /** Top-right over the photo (the consumer card's Share button). */
+  topRight?: ReactNode
+  /** "Harvested 2 hours ago" — the green clock line under the name. */
+  fresh?: string | null
   chips?: TileChip[]
-  seller?: { icon: string; text: string; href?: string; linkText?: string } | null
+  seller?: { icon?: string; text: string; href?: string; linkText?: string } | null
   /** Extra lines under the seller (distance, rating …). */
   meta?: ReactNode
   price: { main: string; unit: string }
@@ -87,9 +88,9 @@ export default function ProduceTile(p: ProduceTileProps) {
   const chips = p.chips ?? []
 
   return (
-    <div data-feed-key={p.anchorKey} className="bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col h-full">
+    <div data-feed-key={p.anchorKey} className="bg-white rounded-2xl border border-gg-line overflow-hidden flex flex-col h-full">
       {/* Image — fixed 160px. Multiple photos become a swipe gallery; method
-          pill top-right, dots bottom-centre. */}
+          badge top-left, share top-right, dots bottom-centre. */}
       <div className="relative h-40 w-full flex-shrink-0">
         {p.images.length ? (
           <div
@@ -105,7 +106,7 @@ export default function ProduceTile(p: ProduceTileProps) {
               >
                 {/* The first row's covers load eagerly (above the fold); every
                     other photo stays lazy. */}
-                <Image src={url} alt={p.name} fill sizes="(max-width: 640px) 100vw, 400px" className="object-cover" priority={p.priority && gi === 0} />
+                <Image src={url} alt={p.name} fill sizes="(max-width: 640px) 50vw, 400px" className="object-cover" priority={p.priority && gi === 0} />
               </Link>
             ))}
           </div>
@@ -120,19 +121,20 @@ export default function ProduceTile(p: ProduceTileProps) {
         )}
         {p.method && (
           <span
-            className={`absolute top-2 right-2 ${p.method.className} text-[10px] font-bold rounded-full px-2 py-0.5 shadow-sm`}
+            className={`absolute top-2 left-2 ${p.method.className} inline-flex items-center gap-0.5 text-[10px] font-semibold rounded-full pl-1.5 pr-2 py-0.5`}
           >
+            <LeafIcon />
             {p.method.label}
           </span>
         )}
-        {p.topLeft && <div className="absolute top-2 left-2">{p.topLeft}</div>}
+        {p.topRight && <div className="absolute top-2 right-2">{p.topRight}</div>}
         {p.images.length > 1 && (
-          <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
+          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-white/90 rounded-full px-2 py-1 pointer-events-none">
             {p.images.map((_, i) => (
               <span
                 key={i}
-                className={`h-1.5 rounded-full transition-all ${
-                  i === activeImg ? 'w-4 bg-white' : 'w-1.5 bg-white/60'
+                className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                  i === activeImg ? 'bg-gg-primary' : 'bg-gg-line'
                 }`}
               />
             ))}
@@ -146,81 +148,88 @@ export default function ProduceTile(p: ProduceTileProps) {
             gets its own line: "Tomatoes — from Ramesh, Kovvur" would truncate
             to "Tomatoes — from…" in a 390px column. */}
         <Link href={p.href} className="block min-w-0">
-          <h3 className="font-bold text-[15px] leading-[1.2] text-gray-900 truncate">
+          <h3 className="font-bold text-[15px] leading-[1.25] text-gg-primary truncate">
             {p.name}
           </h3>
           {p.variety && (
-            <p className="text-[12px] text-[#666] truncate mt-0.5">{p.variety}</p>
+            <p className="text-[12px] text-gg-muted truncate">{p.variety}</p>
           )}
           {p.growerLine && (
-            <p className="text-[12px] font-semibold text-green-800 truncate mt-0.5">
+            <p className="text-[12px] font-semibold text-gg-success truncate mt-0.5">
               {p.growerLine}
             </p>
           )}
         </Link>
 
+        {p.fresh && (
+          <p className="flex items-start gap-1 mt-1 text-[11px] font-semibold leading-snug text-gg-success">
+            <ClockIcon />
+            <span>{p.fresh}</span>
+          </p>
+        )}
+
+        {/* Seller + village. The name itself opens the profile: a separate
+            "View profile" link left no room for the name in a 2-column grid. */}
+        {p.seller && (
+          p.seller.href ? (
+            <Link
+              href={p.seller.href}
+              aria-label={p.seller.linkText ? `${p.seller.text} · ${p.seller.linkText}` : p.seller.text}
+              className="flex items-center gap-0.5 mt-1 min-w-0 text-[12px] font-medium text-gray-900 active:opacity-70"
+            >
+              <span className="truncate">{p.seller.icon ? `${p.seller.icon} ` : ''}{p.seller.text}</span>
+              <span aria-hidden className="flex-shrink-0 text-gg-primary font-bold">›</span>
+            </Link>
+          ) : (
+            <p className="mt-1 text-[12px] font-medium text-gray-900 truncate">
+              {p.seller.icon ? `${p.seller.icon} ` : ''}{p.seller.text}
+            </p>
+          )
+        )}
+
+        {p.meta}
+
         {chips.length > 0 && (
-          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+          <div className="flex items-center gap-1 mt-1.5 flex-wrap">
             {chips.map((c) => (
-              // Wraps instead of cutting off: "Harvested 2 days ago" must be
-              // read whole. Soft corners so a two-line chip still looks tidy.
-              <span key={c.key} className={`inline-flex max-w-full items-start gap-1 text-[11px] font-bold leading-snug ${CHIP_TONE[c.tone]} rounded-lg px-2 py-0.5`}>
-                <span aria-hidden className="flex-shrink-0">{c.icon}</span>
+              // Wraps instead of cutting off. Soft corners so a two-line chip
+              // still looks tidy.
+              <span key={c.key} className={`inline-flex max-w-full items-start gap-1 text-[11px] font-semibold leading-snug ${CHIP_TONE[c.tone]} rounded-lg px-2 py-0.5`}>
+                {c.icon && <span aria-hidden className="flex-shrink-0">{c.icon}</span>}
                 <span>{c.text}</span>
               </span>
             ))}
           </div>
         )}
 
-        {/* Seller + location, with a small tappable link */}
-        {p.seller && (
-          <div className="flex items-center justify-between gap-1.5 mt-1">
-            <p className="text-[11px] text-[#666] truncate min-w-0">
-              {p.seller.icon} {p.seller.text}
-            </p>
-            {p.seller.href && p.seller.linkText && (
-              <Link
-                href={p.seller.href}
-                className="flex-shrink-0 text-[11px] font-semibold text-[#1a5c2a] whitespace-nowrap active:opacity-70"
-              >
-                {p.seller.linkText} ›
-              </Link>
+        {/* Footer — price and stock over a thin rule, then the button,
+            pinned to the bottom of the card. */}
+        <div className="mt-auto pt-2.5">
+          <div className="border-t border-gg-line pt-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-1.5 min-w-0">
+              <span className="font-bold text-[17px] text-gg-primary tabular-nums whitespace-nowrap">
+                {p.price.main}
+                <span className="text-[12px] font-medium text-gg-muted">/{p.price.unit}</span>
+              </span>
+              {p.badge?.tone === 'gray' && (
+                <span className="text-[11px] text-gg-muted tabular-nums whitespace-nowrap">{p.badge.text}</span>
+              )}
+            </div>
+            {p.priceNote}
+            {p.badge?.tone === 'amber' && (
+              <span className="inline-block mt-1 text-[11px] font-semibold rounded-full px-2 py-0.5 bg-gg-warn-bg text-gg-on-warn-bg">
+                {p.badge.text}
+              </span>
+            )}
+            {p.message && (
+              <p className="text-[11px] text-gg-on-warn-bg bg-gg-warn-bg rounded-lg px-2 py-1 leading-snug text-center mt-1.5">
+                {p.message}
+              </p>
             )}
           </div>
-        )}
-
-        {p.meta}
-
-        {/* Price */}
-        <div className="mt-1.5">
-          <span className="font-extrabold text-[18px] text-gray-900">
-            {p.price.main}
-            <span className="text-[12px] font-medium text-[#666]">/{p.price.unit}</span>
-          </span>
-        </div>
-        {p.priceNote}
-
-        {p.badge && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-            <span
-              className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${
-                p.badge.tone === 'amber' ? 'bg-amber-50 text-amber-800' : 'bg-[#f5f5f5] text-[#666]'
-              }`}
-            >
-              {p.badge.text}
-            </span>
+          <div className="pt-2">
+            {p.cta}
           </div>
-        )}
-
-        {p.message && (
-          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug text-center mt-1.5">
-            {p.message}
-          </p>
-        )}
-
-        {/* CTA — pinned to bottom of card, fixed 40px height */}
-        <div className="mt-auto pt-2.5">
-          {p.cta}
         </div>
       </div>
 
@@ -229,11 +238,27 @@ export default function ProduceTile(p: ProduceTileProps) {
   )
 }
 
+function LeafIcon() {
+  return (
+    <svg aria-hidden width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="flex-shrink-0">
+      <path d="M20 4C11 4 5 8.5 5 15.5c0 1.6.4 3 1.1 4.2C8.2 13.8 12.5 10.5 17 9c-4.2 2.4-7.6 6-9.4 11 1.2.6 2.6 1 4.1 1C18.5 21 21 14 20 4Z" />
+    </svg>
+  )
+}
+
+function ClockIcon() {
+  return (
+    <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" className="flex-shrink-0 mt-[2px]">
+      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+    </svg>
+  )
+}
+
 /** The search box above both grids. */
 export function ProduceSearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <div className="relative">
-      <svg className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+      <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gg-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
         <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35" strokeLinecap="round"/>
       </svg>
       <input
@@ -241,24 +266,27 @@ export function ProduceSearchBox({ value, onChange, placeholder }: { value: stri
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full pl-10 pr-4 py-3 border border-gray-200 bg-white rounded-full text-base placeholder:text-gray-400 focus:border-green-600 focus:outline-none focus:ring-2 focus:ring-green-600/20"
+        className="w-full pl-10 pr-4 py-2.5 border border-gg-line bg-white rounded-full text-[15px] text-gray-900 placeholder:text-gg-muted focus:border-gg-primary focus:outline-none"
       />
     </div>
   )
 }
 
-/** The scrolling chip row under the search (categories; the bulk market adds seller / state). */
+/** The scrolling row of small chips (categories; the bulk market adds seller /
+ *  state). Small on purpose — one line, never the main thing on screen. */
 export function ProduceChipRow({ chips }: { chips: { key: string; label: string; on: boolean; onClick: () => void }[] }) {
   return (
-    <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">
+    <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
       {chips.map((chip) => (
         <button
           key={chip.key}
+          type="button"
+          aria-pressed={chip.on}
           onClick={chip.onClick}
-          className={`flex-shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition-colors ${
+          className={`flex-shrink-0 px-3.5 py-1 rounded-full text-[12px] font-semibold border whitespace-nowrap transition-colors ${
             chip.on
-              ? 'bg-green-800 text-white border-green-800'
-              : 'bg-white text-gray-700 border-gray-200'
+              ? 'bg-gg-primary text-white border-gg-primary'
+              : 'bg-white text-gray-900 border-gg-line'
           }`}
         >
           {chip.label}

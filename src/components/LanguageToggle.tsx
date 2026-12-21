@@ -18,10 +18,10 @@ export default function LanguageToggle({
 }) {
   const { lang, setLang } = useLang()
 
-  const trackCls = variant === 'light' ? 'bg-gray-100' : 'bg-white/10'
+  const trackCls = variant === 'light' ? 'bg-gg-surface-low border border-gg-line' : 'bg-white/10'
   const activeCls =
-    variant === 'light' ? 'bg-green-700 text-white shadow-sm' : 'bg-white text-green-800 shadow-sm'
-  const inactiveCls = variant === 'light' ? 'text-gray-500' : 'text-white/80'
+    variant === 'light' ? 'bg-gg-primary text-white shadow-sm' : 'bg-white text-green-800 shadow-sm'
+  const inactiveCls = variant === 'light' ? 'text-gg-muted' : 'text-white/80'
   const padCls = size === 'sm' ? 'px-2 py-1' : 'px-3 py-1'
 
   return (

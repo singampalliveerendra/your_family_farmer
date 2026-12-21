@@ -33,18 +33,6 @@ export const CATEGORY_LABEL: Record<string, Bilingual> = {
   other: { en: 'Other', te: 'ఇతర' },
 }
 
-// One icon per category for the home page's category tiles (minimal redesign,
-// 2026-12-21). Emoji, not photos: nothing extra to download on 4G.
-export const CATEGORY_ICON: Record<string, string> = {
-  all: '🧺',
-  vegetables: '🍅',
-  fruits: '🥭',
-  grains: '🌾',
-  leafy: '🥬',
-  spices: '🌶️',
-  other: '🫙',
-}
-
 export function pick(label: Bilingual | undefined, lang: Language): string | undefined {
   if (!label) return undefined
   return lang === 'te' ? label.te : label.en
