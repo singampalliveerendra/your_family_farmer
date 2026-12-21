@@ -86,7 +86,10 @@ describe('owner changes, 2026-12-21 (second round)', () => {
     const intro = home.slice(home.indexOf('const sliderIntro = useMemo('), home.indexOf('}, [harvestSlides, buyer, L])'))
     expect(intro).not.toMatch(/return null/)
     expect(home).toMatch(/<HarvestSlider \{\.\.\.harvestSlides\} intro=\{sliderIntro\} \/>/)
-    expect(() => readFileSync(join(__dirname, '../..', 'public/banners/fresh-local-farmers-en.webp'))).not.toThrow()
+    expect(home).toMatch(/image: '\/banners\/welcome-farm-green\.webp'/)
+    expect(() => readFileSync(join(__dirname, '../..', 'public/banners/welcome-farm-green.webp'))).not.toThrow()
+    // Words are drawn by the app in both languages, not baked into the picture.
+    expect(home).toMatch(/headline: L\('Fresh from your local farmers'/)
   })
   it('"Harvested today" is never baked in: shown only when a pick on the slider is from today', () => {
     expect(home).toMatch(/todayPill: pickedToday \?/)
