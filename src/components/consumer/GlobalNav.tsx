@@ -23,7 +23,11 @@ export default function GlobalNav({
   const { state, consumer, openAuth, suspendedReason, dismissSuspension } = useConsumerAuth()
 
   return (
-    <nav className="sticky top-0 z-50 bg-gg-surface border-b border-gg-line">
+    // Farm line-drawing behind the header (owner, 2026-12-21): scaled to the
+    // header's height and pinned right, so the drawing sits behind the
+    // controls and the plain cream behind the logo. #f9f8f3 is the drawing's
+    // own cream, so wider screens show no edge.
+    <nav className="sticky top-0 z-50 border-b border-gg-line bg-[#f9f8f3] bg-[url('/banners/header-farm.webp')] bg-no-repeat bg-right-bottom bg-[length:auto_100%]">
       {/* Logo row — cream header, deep-green logo (Stitch design, 2026-12-21). */}
       <div className="flex items-center justify-between px-4 pt-3 pb-2 gap-1.5">
         {/* Brand never shrinks: at 390px it must always read in full. */}
