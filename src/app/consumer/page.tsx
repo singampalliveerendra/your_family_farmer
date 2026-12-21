@@ -427,11 +427,11 @@ export default function ConsumerPage() {
     view: distanceFilter,
   }), [available, harvestsByListing, buyer, distanceFilter])
 
-  // Fresh from farms opens with the welcome banner. Its "Harvested today" pill
-  // shows only when a local pick on the slider really is from today, with the
+  // The slider always opens with the welcome banner — every buyer, every
+  // region, every filter (owner, 2026-12-21). Its "Harvested today" pill shows
+  // only when a fresh local pick on the slider really is from today, with the
   // buyer's own town.
   const sliderIntro = useMemo(() => {
-    if (distanceFilter !== 'local') return null
     const pickedToday = anyPickedToday(harvestSlides.slides.filter((sl) => sl.kind === 'fresh'))
     const town = buyer ? nearestPlace(buyer.lat, buyer.lng).name : null
     return {
@@ -439,7 +439,7 @@ export default function ConsumerPage() {
       alt: L('Fresh from your local farmers. Straight from the farm. No middlemen.', 'మీ స్థానిక రైతుల నుండి తాజా ఆహారం. నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు.'),
       todayPill: pickedToday ? (town ? L(`Harvested today · ${town}`, `ఈరోజు కోసినవి · ${town}`) : L('Harvested today', 'ఈరోజు కోసినవి')) : null,
     }
-  }, [distanceFilter, harvestSlides, buyer, L])
+  }, [harvestSlides, buyer, L])
 
   // Filter (farmer + distance), expand each produce into one card PER harvest,
   // then sort (harvest date / rating / purchases).
