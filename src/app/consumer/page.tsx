@@ -22,7 +22,7 @@ import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
 import { todayInIndia, isPastDate } from '@/lib/date'
 import LocationSearch from '@/components/LocationSearch'
 import { DEFAULT_FEED_LOCATION_FILTER, FEED_LOCATION_FILTERS, FEED_LOCATION_LABELS, isNearby, loadFeedLocationFilter, reachesBuyer, saveFeedLocationFilter, sessionStore, type FeedLocationFilter } from '@/lib/feedLocation'
-import { matchesCategoryKeywords } from '@/lib/produceSearch'
+import { inCategory } from '@/lib/produceCategory'
 import { searchFeed, suggestSearches } from '@/lib/feedSearch'
 import { normalizeStep, stepUp, stepDown, formatQty } from '@/lib/saleStep'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
@@ -161,41 +161,9 @@ function transportFor(reach: Reachability, buyer: Buyer): FeedTransport {
 // `near`: from a farm near this buyer — first group on Fresh from farms.
 type DisplayCard = { item: WithDist; harvest?: GridHarvest; key: string; sortAt: number; soldOut: boolean; near: boolean }
 
-// Keyword fallback for categorising older listings that don't have an explicit
-// `category` set. Kept in sync with /api/produce/search so the client-side
-// filter (below) matches what the server would have returned — but instantly,
-// with no network round-trip.
-const CATEGORY_KEYWORDS: Record<string, string[]> = {
-  vegetables: [
-    'tomato', 'capsicum', 'brinjal', 'eggplant', 'bean', 'pea', 'pumpkin',
-    'gourd', 'onion', 'potato', 'garlic', 'carrot', 'radish', 'cucumber',
-    'okra', 'ladyfinger', 'drumstick', 'ridge gourd', 'bottle gourd', 'chilli',
-    'pepper', 'bitter gourd', 'cluster bean', 'snake gourd',
-  ],
-  fruits: [
-    'mango', 'banana', 'papaya', 'guava', 'pomegranate', 'orange', 'lime',
-    'lemon', 'coconut', 'tamarind', 'jackfruit', 'sapota', 'fig', 'grapes',
-    'watermelon', 'muskmelon', 'pineapple', 'custard apple',
-  ],
-  grains: [
-    'rice', 'wheat', 'jowar', 'bajra', 'ragi', 'maize', 'corn', 'dal',
-    'lentil', 'chickpea', 'groundnut', 'sesame', 'turmeric', 'ginger',
-    'pulses', 'toor', 'moong', 'urad', 'chana',
-  ],
-  leafy: [
-    'spinach', 'methi', 'fenugreek', 'coriander', 'mint', 'curry',
-    'amaranth', 'sorrel', 'moringa', 'drumstick leaves', 'palak',
-  ],
-  spices: [
-    'turmeric', 'ginger', 'chilli', 'pepper', 'cardamom', 'clove',
-    'cinnamon', 'cumin', 'coriander seed', 'mustard', 'fenugreek seed',
-    'tamarind', 'curry leaf', 'garlic', 'nutmeg', 'fennel', 'asafoetida',
-  ],
-}
-
 // Order matters — this is the filter row, left to right. The labels themselves
 // come from the shared map so this page and the two detail pages cannot drift.
-const CATEGORIES = (['all', 'vegetables', 'fruits', 'grains', 'leafy', 'spices', 'other'] as const)
+const CATEGORIES = (['all', 'vegetables', 'fruits', 'grains', 'oils', 'leafy', 'spices', 'other'] as const)
   .map((key) => ({ key, ...CATEGORY_LABEL[key] }))
 
 // Tiny round photo per category chip (public/categories/, ~3 KB each). All and
@@ -204,6 +172,7 @@ const CATEGORY_IMAGE: Record<string, string | undefined> = {
   vegetables: '/categories/vegetables.webp',
   fruits: '/categories/fruits.webp',
   grains: '/categories/grains.webp',
+  oils: '/categories/oils.webp',
   leafy: '/categories/leafy.webp',
   spices: '/categories/spices.webp',
 }
@@ -397,12 +366,7 @@ export default function ConsumerPage() {
     if (method !== 'all') {
       items = items.filter((p) => p.method?.toLowerCase().includes(method.toLowerCase()))
     }
-    if (category !== 'all') {
-      const keywords = CATEGORY_KEYWORDS[category] ?? []
-      items = items.filter((p) =>
-        p.category ? p.category === category : matchesCategoryKeywords(p, keywords)
-      )
-    }
+    if (category !== 'all') items = items.filter((p) => inCategory(p, category))
     return items
   }, [available, search, method, category])
 

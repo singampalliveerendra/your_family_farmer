@@ -13,6 +13,7 @@ import { useParams } from 'next/navigation'
 import { useLang } from '@/lib/LanguageContext'
 import { localizeText } from '@/lib/textTranslations'
 import { methodLabel, categoryLabel } from '@/lib/produceLabels'
+import { shownCategory } from '@/lib/produceCategory'
 import LanguageToggle from '@/components/LanguageToggle'
 import { useCart, CartFab, EditableQty } from '@/components/consumer/Cart'
 import { BOTTOM_NAV_OFFSET } from '@/lib/bottomNav'
@@ -524,8 +525,8 @@ export default function HarvestDetailPage() {
           <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">{L('Details', 'వివరాలు')}</p>
           <div className="flex flex-wrap gap-1.5">
             <span className="bg-green-100 text-green-800 text-[11px] font-semibold px-2 py-0.5 rounded-full">{methodShort}</span>
-            {categoryLabel(item.category, lang) && (
-              <span className="bg-gray-100 text-gray-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">{categoryLabel(item.category, lang)}</span>
+            {categoryLabel(shownCategory(item), lang) && (
+              <span className="bg-gray-100 text-gray-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">{categoryLabel(shownCategory(item), lang)}</span>
             )}
             {item.pesticide_result && (
               <span className="bg-blue-100 text-blue-800 text-[11px] font-semibold px-2 py-0.5 rounded-full">{item.pesticide_result}</span>

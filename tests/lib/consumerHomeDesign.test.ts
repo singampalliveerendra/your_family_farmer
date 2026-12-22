@@ -75,7 +75,7 @@ describe('owner changes, 2026-12-21 (second round)', () => {
   })
   it('category chips carry a tiny photo, and every image file exists', () => {
     expect(home).toMatch(/img: CATEGORY_IMAGE\[chip\.key\]/)
-    for (const k of ['vegetables', 'fruits', 'grains', 'leafy', 'spices']) {
+    for (const k of ['vegetables', 'fruits', 'grains', 'oils', 'leafy', 'spices']) {
       expect(() => readFileSync(join(__dirname, '../..', `public/categories/${k}.webp`))).not.toThrow()
     }
   })

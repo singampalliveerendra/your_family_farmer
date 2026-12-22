@@ -95,6 +95,16 @@ function nameWords(p: FeedSearchable): string[] {
   return wordsOf(text).map(singular)
 }
 
+// Oils that are not for the kitchen, and things merely made with oil.
+const NOT_FOOD_OIL = new Set(['hair', 'massage', 'pain', 'lamp', 'diya', 'essential', 'body', 'skin', 'soap', 'balm', 'incense', 'cake'])
+
+/** Is this a cooking oil or ghee, going by its name in either language? */
+export function isOilOrGheeName(p: FeedSearchable): boolean {
+  const words = nameWords({ name: p.name, translations: p.translations })
+  return !words.some((w) => NOT_FOOD_OIL.has(w))
+    && KINDS.some((k) => (k.en === 'Oils' || k.en === 'Ghee') && hasTerm(words, { kind: k }))
+}
+
 /** The products for a search, in the order given. Names first; only when no
  *  name matches, the long variety and the description too. */
 export function searchFeed<T extends FeedSearchable>(items: T[], query: string): T[] {

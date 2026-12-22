@@ -13,7 +13,7 @@ import { produceNameToTe } from '@/lib/produceNamesTe'
 export type CatalogItem = {
   name: string
   emoji: string
-  category: 'vegetables' | 'fruits' | 'grains' | 'leafy' | 'spices' | 'other'
+  category: 'vegetables' | 'fruits' | 'grains' | 'oils' | 'leafy' | 'spices' | 'other'
   unit: 'kg' | 'piece' | 'bunch' | 'litre' | 'gram'
   shelfLifeDays: number
 }

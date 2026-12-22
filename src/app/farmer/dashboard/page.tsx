@@ -3400,6 +3400,7 @@ function ProduceListingFormInner({
             <option value="vegetables">{L('Vegetables', 'కూరగాయలు')}</option>
             <option value="fruits">{L('Fruits', 'పళ్ళు')}</option>
             <option value="grains">{L('Grains & Pulses', 'ధాన్యాలు')}</option>
+            <option value="oils">{L('Oils & Ghee', 'నూనె, నెయ్యి')}</option>
             <option value="leafy">{L('Leafy Greens', 'ఆకు కూరలు')}</option>
             <option value="spices">{L('Spices', 'మసాలాలు')}</option>
             <option value="other">{L('Other', 'ఇతర')}</option>
