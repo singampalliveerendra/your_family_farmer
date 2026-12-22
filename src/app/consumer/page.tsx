@@ -1,7 +1,7 @@
 'use client'
 
-import { cartCargoFields } from '@/lib/courierOptions'
-import { cartPackFields, packPriceTag } from '@/lib/packPricing'
+import { feedCartLine, type FeedTransport } from '@/lib/feedCartLine'
+import { packPriceTag } from '@/lib/packPricing'
 import { Fragment, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, startTransition } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -14,7 +14,7 @@ import ShareButton from '@/components/consumer/ShareButton'
 import { coverImageUrl } from '@/lib/productShare'
 import { UpcomingHarvestsTable } from '@/components/consumer/FreshHarvestsTable'
 import HarvestSlider from '@/components/consumer/HarvestSlider'
-import { pickHarvestSlides, anyPickedToday } from '@/lib/harvestSlides'
+import { pickHarvestSlides, anyPickedToday, type HarvestSlide } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
 import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
 import { haversineKm, nearestTown, nearestPlace, farmerCoords, townByName } from '@/lib/location'
@@ -31,7 +31,6 @@ import { harvestClock } from '@/lib/harvest'
 import { isSoldOutListing, splitFeed } from '@/lib/produceStatus'
 import { formatHarvestDate, nextHarvestDate } from '@/lib/harvestSchedule'
 import PreorderConfirm from '@/components/consumer/PreorderConfirm'
-import { normalizePickupSchedule } from '@/lib/pickup-slots'
 import ProduceTile, { METHOD_PILL, DEFAULT_METHOD_PILL, PRODUCE_BG, DEFAULT_PRODUCE_BG, PRODUCE_GRID_CLASS, ProduceSearchBox, ProduceChipRow, type TileChip } from '@/components/produce/ProduceTile'
 import { FEED_PAGE_SIZE, FEED_PREFETCH_MARGIN, nextVisibleCount, nextBatchCoverUrls } from '@/lib/feedPaging'
 import { readFeedSnapshot, saveFeedSnapshot, updateFeedSnapshot, pickAnchor, scrollDeltaFor, snapshotIsStale, feedViewKey, type FeedAnchor } from '@/lib/feedRestore'
@@ -147,6 +146,10 @@ type GridHarvest = {
 
 // A produce listing with its computed distance from the consumer.
 type WithDist = ProduceListing & { distKm: number | null; distApprox: boolean; reach: Reachability }
+
+function transportFor(reach: Reachability, buyer: Buyer): FeedTransport {
+  return reach.kind === 'transport' && buyer?.state ? { charge: reach.charge, state: buyer.state } : null
+}
 
 // One grid tile. `harvest` present → a specific harvest of the produce (own
 // date/shelf/stock, links to the harvest page); absent → the produce template
@@ -438,6 +441,22 @@ export default function ConsumerPage() {
     reachOf: (item) => reachFor(item, item.farmer ? (item.farmer.area ?? farmerCoords(item.farmer)) : null, buyer).kind,
     view: distanceFilter,
   }), [available, harvestsByListing, buyer, distanceFilter])
+
+  // The slider's +: the same live stock check and the same cart line as the
+  // cards, without leaving the screen (owner, 2026-12-22).
+  const { addItem } = useCart()
+  const addFromSlider = useCallback(async ({ item, harvest }: HarvestSlide<ProduceListing>): Promise<boolean> => {
+    if (!item.farmer) return false
+    const { data } = harvest
+      ? await supabase.from('harvests').select('stock_qty').eq('id', harvest.id).single()
+      : await supabase.from('produce_listings').select('stock_qty').eq('id', item.id).single()
+    const stock = data?.stock_qty ?? (harvest ? harvest.stock_qty : item.stock_qty) ?? null
+    if (stock !== null && stock <= 0) return false
+    const pick = harvest ? harvestsByListing[item.id]?.find((h) => h.id === harvest.id) ?? harvest : null
+    const reach = reachFor(item, item.farmer.area ?? farmerCoords(item.farmer), buyer)
+    addItem(feedCartLine({ item, farmer: item.farmer, harvest: pick, stockQty: stock, transport: transportFor(reach, buyer) }))
+    return true
+  }, [addItem, buyer, harvestsByListing])
 
   // The slider always opens with the welcome banner — every buyer, every
   // region, every filter (owner, 2026-12-21). Its "Harvested today" pill shows
@@ -800,7 +819,7 @@ export default function ConsumerPage() {
       {sliderIntro || (harvestSlides.mode !== 'none' && harvestSlides.slides.length > 0) ? (
         <section className="mt-5 bg-gg-sage border-y border-gg-line py-4">
           <div className="max-w-3xl mx-auto px-4 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-            <HarvestSlider {...harvestSlides} intro={sliderIntro} />
+            <HarvestSlider {...harvestSlides} intro={sliderIntro} onAdd={addFromSlider} />
             <UpcomingHarvestsTable />
           </div>
         </section>
@@ -886,7 +905,7 @@ export default function ConsumerPage() {
                   item={card.item}
                   harvest={card.harvest}
                   soldOut={card.soldOut}
-                  transport={card.item.reach.kind === 'transport' && buyer?.state ? { charge: card.item.reach.charge, state: buyer.state } : null}
+                  transport={transportFor(card.item.reach, buyer)}
                   priority={i < 4}
                 />
               </Fragment>
@@ -950,7 +969,7 @@ export default function ConsumerPage() {
 // come from there for the collapsed tile: nothing decrements the template's
 // stock_qty when a harvest sells out, so the listing's own number would still
 // claim kilos that are gone.
-function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }: { item: ProduceListing; harvest?: GridHarvest; soldOut?: boolean; transport?: { charge: number; state: 'AP' | 'TG' } | null; priority?: boolean; anchorKey?: string }) {
+function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }: { item: ProduceListing; harvest?: GridHarvest; soldOut?: boolean; transport?: FeedTransport; priority?: boolean; anchorKey?: string }) {
   const emoji       = item.emoji ?? '🌿'
   const method      = item.method?.toLowerCase() ?? 'natural'
   const methodPill  = METHOD_PILL[method]  ?? DEFAULT_METHOD_PILL
@@ -1065,53 +1084,14 @@ function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }:
       }
     }
 
-    addItem({
-      listingId: item.id,
-      // Harvest card → tie the cart line to this harvest (own date/shelf/stock),
-      // so two harvests of the same produce are separate lines.
-      // The cart keeps keying the line by this harvest, so one pick stays one
-      // line. A pre-order just does not inherit its freshness — it will be
-      // filled from the NEXT pick, so this one's harvest time and shelf life
-      // would be a lie. The order's harvest link is dropped server-side.
-      ...(harvest
-        ? {
-            harvestId: harvest.id,
-            ...(preorder ? {} : {
-              harvestedAt: harvest.harvested_at,
-              shelfLifeDays: harvest.shelf_life_days ?? item.shelf_life_days ?? undefined,
-            }),
-          }
-        : {}),
-      name: item.name,
-      variety: item.variety,
-      emoji: item.emoji,
-      unit,
-      // undefined, not 0, on a pre-order: snapToStep caps a line at stockQty,
-      // so a zero would clamp it to nothing the moment it was added.
-      stockQty: preorder ? undefined : (fresh != null ? fresh : (baseStock ?? undefined)),
-      preorder: preorder || undefined,
-      preorderExpectedDate: preorder ? (nextHarvestAt ?? undefined) : undefined,
-      saleStep: item.sale_step ?? undefined,
-      pricePerKg: item.price_tier_1_price,
-      // Sold in packs (2026-11-10): pack size/price/tiers, and the step = one pack.
-      ...cartPackFields(item),
-      // Cargo produce: its ToPay services, for the checkout's pick (2026-11-10).
-      ...cartCargoFields(item as Parameters<typeof cartCargoFields>[0]),
-      priceTier1Qty: item.price_tier_1_qty,
-      priceTier1Price: item.price_tier_1_price,
-      priceTier2Qty: item.price_tier_2_qty,
-      priceTier2Price: item.price_tier_2_price,
-      priceTier3Price: item.price_tier_3_price,
-      farmerId: farmer.id,
-      farmerName: farmer.name,
-      farmerPhone: '',
-      farmerVillage: farmer.village,
-      farmerSlug: farmer.slug,
-      farmerPickupLocations: farmer.pickup_locations ?? [],
-      farmerPickupSlots: normalizePickupSchedule(farmer.pickup_slots, farmer.pickup_locations ?? []),
-      // Transportable from further away: the cart sends it by courier with this charge.
-      ...(transport ? { transportCharge: transport.charge, transportState: transport.state } : {}),
-    })
+    addItem(feedCartLine({
+      item,
+      farmer,
+      harvest,
+      stockQty: fresh ?? baseStock,
+      transport,
+      preorder: preorder ? { expectedDate: nextHarvestAt } : null,
+    }))
   }
 
   const handleInc = () => {

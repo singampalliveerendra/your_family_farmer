@@ -23,7 +23,7 @@ describe('home card: what the owner asked to remove', () => {
 
   it('still names the grower behind an aggregator, and still sends the transport charge to the cart', () => {
     expect(card).toMatch(/growerLine=\{isAggregator && sourceName/)
-    expect(card).toMatch(/transportCharge: transport\.charge/)
+    expect(card).toMatch(/addItem\(feedCartLine\(\{[\s\S]*?transport,/)
   })
 
   it('the harvest clock is the green "fresh" line, not a chip', () => {
@@ -85,7 +85,7 @@ describe('owner changes, 2026-12-21 (second round)', () => {
   it('the welcome banner shows for every buyer and every filter, and its image exists', () => {
     const intro = home.slice(home.indexOf('const sliderIntro = useMemo('), home.indexOf('}, [harvestSlides, buyer, L])'))
     expect(intro).not.toMatch(/return null/)
-    expect(home).toMatch(/<HarvestSlider \{\.\.\.harvestSlides\} intro=\{sliderIntro\} \/>/)
+    expect(home).toMatch(/<HarvestSlider \{\.\.\.harvestSlides\} intro=\{sliderIntro\} onAdd=\{addFromSlider\} \/>/)
     expect(() => readFileSync(join(__dirname, '../..', 'public/banners/fresh-local-farmers-en.webp'))).not.toThrow()
   })
   it('"Harvested today" is never baked in: shown only when a pick on the slider is from today', () => {
@@ -175,5 +175,21 @@ describe('Fresh from farms / All products tap (owner, 2026-12-22)', () => {
   it('scrolls down to the harvests; with no location it asks for that first', () => {
     const sw = home.slice(home.indexOf('FEED_LOCATION_FILTERS.map('), home.indexOf('<ProduceChipRow'))
     expect(sw).toMatch(/setShowLocationSheet\(true\)\s*else scrollToHarvests\(\)/)
+  })
+})
+
+describe('+ on the slider stays on the screen (owner, 2026-12-22)', () => {
+  const slider = src('src/components/consumer/HarvestSlider.tsx')
+  const controls = slider.slice(slider.indexOf('{/* + adds this produce'))
+  it('the + / − area never opens a page, and stops the slide from moving on', () => {
+    expect(controls).toMatch(/e\.stopPropagation\(\); stay\(i\)/)
+    expect(controls).not.toMatch(/open\(\)|router\.push/)
+    expect(slider).toMatch(/if \(stayOn\.current === activeRef\.current\) return/)
+  })
+  it('puts the same line in the cart as the cards, after a live stock check', () => {
+    const add = home.slice(home.indexOf('const addFromSlider'), home.indexOf('const sliderIntro'))
+    expect(add).toMatch(/select\('stock_qty'\)/)
+    expect(add).toMatch(/addItem\(feedCartLine\(/)
+    expect(add).toMatch(/transport: transportFor\(reach, buyer\)/)
   })
 })
