@@ -190,35 +190,41 @@ function CartButton({ cart, label }: { cart: Record<string, { qty: number }>; la
     requireAuth(() => router.push('/consumer/cart'))
   }
 
-  // Stitch design (2026-12-21): the cart is a green pill in the bar — basket
-  // and count — not a raised disc. Items still fly into it and it still
-  // bounces when they land; while there is something new to look at it bobs
-  // and wears a small amber dot.
   return (
-    <button
-      type="button"
-      onClick={open}
-      aria-label={lines > 0 ? `${label}, ${lines}` : label}
-      className={tabClass}
-    >
-      <span
-        key={bump}
-        className={`relative inline-flex items-center gap-1 h-8 rounded-full bg-gg-primary text-white px-3 ${
-          bump > 0 ? 'nav-cart-land' : glowing ? 'nav-cart-bob' : ''
-        }`}
+    <div className="relative flex flex-col items-center justify-end pb-1.5">
+      <button
+        type="button"
+        onClick={open}
+        aria-label={lines > 0 ? `${label}, ${lines}` : label}
+        className="absolute -top-6 left-1/2 -translate-x-1/2 w-[62px] h-[62px] rounded-full active:scale-90 transition-transform duration-150 [-webkit-tap-highlight-color:transparent]"
       >
-        <span ref={iconRef} className="flex"><CartIcon /></span>
+        {/* Turning colour ring — only while there is something new to look at. */}
+        <span
+          aria-hidden
+          className={`absolute inset-0 rounded-full transition-opacity duration-500 ${glowing ? 'nav-cart-ring opacity-100' : 'opacity-0'}`}
+        />
+        {glowing && <span aria-hidden className="nav-cart-halo absolute inset-0 rounded-full" />}
+        {/* White collar, then the green disc. */}
+        <span className="absolute inset-[3px] rounded-full bg-white shadow-[0_4px_14px_rgba(0,0,0,0.18)]" />
+        <span
+          key={bump}
+          className={`absolute inset-[7px] rounded-full bg-gradient-to-br from-green-600 to-green-800 text-white flex items-center justify-center ${
+            bump > 0 ? 'nav-cart-land' : glowing ? 'nav-cart-bob' : ''
+          }`}
+        >
+          <span ref={iconRef} className="scale-110"><CartIcon /></span>
+        </span>
         {lines > 0 && (
-          <span key={`b${bump}`} className={`text-[12px] font-bold tabular-nums leading-none ${bump > 0 ? 'cart-bump' : ''}`}>
+          <span
+            key={`b${bump}`}
+            className={`absolute top-0 right-0 min-w-[20px] h-5 px-1 rounded-full bg-amber-400 text-green-950 text-[11px] font-extrabold flex items-center justify-center leading-none ring-2 ring-white ${bump > 0 ? 'cart-bump' : ''}`}
+          >
             {badgeText(lines)}
           </span>
         )}
-        {glowing && (
-          <span aria-hidden className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white" />
-        )}
-      </span>
-      <span className="mt-0.5 text-[10.5px] leading-none text-gg-primary font-bold">{label}</span>
-    </button>
+      </button>
+      <span className={`text-[10.5px] leading-none ${glowing ? 'text-green-800 font-extrabold' : 'text-gray-500 font-semibold'}`}>{label}</span>
+    </div>
   )
 }
 

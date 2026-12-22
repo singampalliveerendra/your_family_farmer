@@ -1,10 +1,12 @@
 'use client'
 
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useLang } from '@/lib/LanguageContext'
 import LanguageToggle from '@/components/LanguageToggle'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import BrandLogo from '@/components/BrandLogo'
+import { HEADER_AT_TOP, nextHeaderScroll } from '@/lib/headerHide'
 
 type ActiveTab = 'consumer' | 'farmer' | 'delivery' | 'moderator'
 
@@ -13,21 +15,45 @@ type LocationControl = { name: string; onClick: () => void }
 
 export default function GlobalNav({
   location,
+  hideOnScroll = false,
 }: {
   // Kept for backward-compat with callers that still pass it; it no longer
   // drives any highlight.
   activeTab?: ActiveTab
   location?: LocationControl
+  /** Slide away on scroll down, back on a small scroll up (buyer home). */
+  hideOnScroll?: boolean
 }) {
   const { L } = useLang()
   const { state, consumer, openAuth, suspendedReason, dismissSuspension } = useConsumerAuth()
+
+  const navRef = useRef<HTMLElement>(null)
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    if (!hideOnScroll) return
+    let s = { ...HEADER_AT_TOP, turnY: window.scrollY, lastY: window.scrollY }
+    const onScroll = () => {
+      const maxY = document.documentElement.scrollHeight - window.innerHeight
+      s = nextHeaderScroll(s, window.scrollY, navRef.current?.offsetHeight ?? 0, maxY)
+      setHidden(s.hidden)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [hideOnScroll])
 
   return (
     // Green farm drawing behind the Go Grameen header (owner, 2026-12-21,
     // replaces the cream line-drawing): covers the whole bar, plain green in
     // the middle behind the logo and location. #d5e9c4 is the drawing's own
     // green, shown while it loads.
-    <nav className="sticky top-0 z-50 border-b border-gg-line bg-[#d5e9c4] bg-[url('/banners/header-green.webp')] bg-no-repeat bg-cover bg-center sm:bg-[length:auto_100%] sm:bg-right">
+    <nav
+      ref={navRef}
+      // Tabbing into it from the keyboard brings it back.
+      onFocusCapture={() => setHidden(false)}
+      className={`sticky top-0 z-50 border-b border-gg-line bg-[#d5e9c4] bg-[url('/banners/header-green.webp')] bg-no-repeat bg-cover bg-center sm:bg-[length:auto_100%] sm:bg-right transition-transform duration-200 ease-out motion-reduce:transition-none ${
+        hidden ? '-translate-y-full' : ''
+      }`}
+    >
       {/* Logo row — cream header, deep-green logo (Stitch design, 2026-12-21). */}
       <div className="flex items-center justify-between px-4 pt-3 pb-2 gap-1.5">
         {/* Brand never shrinks: at 390px it must always read in full. */}
