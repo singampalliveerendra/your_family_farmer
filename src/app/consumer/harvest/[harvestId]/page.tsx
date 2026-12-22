@@ -1,7 +1,7 @@
 'use client'
 
 import { cartCargoFields } from '@/lib/courierOptions'
-import { cartPackFields, packPriceTag, packTierLines } from '@/lib/packPricing'
+import { cartPackFields, addPriceTag, packPriceTag, packTierLines } from '@/lib/packPricing'
 import { reachFor } from '@/lib/retailReach'
 import { readSavedBuyer } from '@/lib/savedBuyer'
 import { farmerCoords } from '@/lib/location'
@@ -312,6 +312,7 @@ export default function HarvestDetailPage() {
   // Price tiers shown as a small "buy more, save more" table.
   // Sold in packs (2026-11-10): the price of one pack, and buy-more in packs.
   const packTag = packPriceTag(item)
+  const priceTag = addPriceTag(item, lang)
   const tiers: { label: string; price: number }[] = packTag ? packTierLines(item, L) : []
   if (!packTag) {
   if (item.price_tier_1_price != null) {
@@ -341,8 +342,8 @@ export default function HarvestDetailPage() {
                 variety: item.variety,
                 emoji: item.emoji,
                 method: item.method,
-                pricePerUnit: packTag?.price ?? item.price_tier_1_price,
-                unit: packTag ? `${packTag.pack} pack` : item.unit,
+                pricePerUnit: priceTag?.amount,
+                unit: packTag ? `${packTag.pack} pack` : priceTag?.per ?? unit,
                 farmerName: farmer?.name,
                 farmerVillage: farmer?.village,
                 imageUrl: coverImageUrl(item),
@@ -449,9 +450,11 @@ export default function HarvestDetailPage() {
             </p>
             <div className="mt-0.5 flex items-baseline gap-1">
               <span className="text-3xl font-extrabold text-green-800">
-                {packTag ? `₹${packTag.price}` : item.price_tier_1_price ? `₹${item.price_tier_1_price}` : '—'}
+                {priceTag?.price ?? '—'}
               </span>
-              <span className="text-sm text-gray-500">/{packTag ? `${packTag.pack} ${L('pack', 'ప్యాక్')}` : unitLabel}</span>
+              <span className="text-sm text-gray-500">/{packTag ? `${packTag.pack} ${L('pack', 'ప్యాక్')}` : priceTag?.per ?? unitLabel}</span>
+              {/* Sold by the half kilo: the kilo price stays next to it. */}
+              {priceTag?.perUnit && <span className="text-sm text-gray-500">· {priceTag.perUnit}</span>}
             </div>
           </div>
 

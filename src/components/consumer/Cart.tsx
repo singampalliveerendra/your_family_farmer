@@ -61,7 +61,7 @@ import { formatPickupSlots, type PickupSchedule, type PickupPhones } from '@/lib
 // }
 import { loadCashfreeScript, runCashfreeCheckout } from '@/lib/cashfreeCheckout'
 import { withoutBulkLines } from '@/lib/cartLine'
-import { packLabel, packPerUnit, packsText, type CartPackFields } from '@/lib/packPricing'
+import { cartSumText, packLabel, packPerUnit, packsText, smallUnitOf, type CartPackFields } from '@/lib/packPricing'
 import { cargoMinMessage, cargoNeeded, cargoShortBy, commonCargoServices, localMinMessage, localShortBy, parcelPaidBy, type CartCargoFields } from '@/lib/courierOptions'
 import { useSavedBuyer } from '@/lib/savedBuyer'
 
@@ -2291,7 +2291,7 @@ export function CartSheet({
                                     const pack = packPerUnit(it.qty, it)
                                     return pack && it.retailPackSize
                                       ? `₹${pack.perPack} / ${packLabel(it.retailPackSize, it.unit)} ${L('pack', 'ప్యాక్')} × ${pack.packs}`
-                                      : `₹${it.pricePerKg}/${it.unit || 'kg'} × ${formatQty(it.qty)}`
+                                      : cartSumText(it.qty, it.pricePerKg, it.saleStep, it.unit, lang)
                                   })()}
                                 </p>
                                 <span className="inline-block mt-1 text-sm font-extrabold text-green-800 bg-green-100 px-2 py-0.5 rounded-md">
@@ -2921,6 +2921,13 @@ export function EditableQty({
   const { L } = useLang()
   const [text, setText] = useState(formatQty(qty))
   const focused = useRef(false)
+  // Below a kilo it reads "500 g" (owner, 2026-12-22). While typing it is back
+  // in kg, so "2" means 2 kg and never 2 g.
+  const [editing, setEditing] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (editing) inputRef.current?.select() }, [editing])
+  const small = !editing && qty > 0 && qty < 1 ? smallUnitOf(unit) : null
+  const shown = small ? formatQty(roundQty(qty * 1000)) : text
   // Keep the field in sync with the cart when the change came from elsewhere
   // (− / + buttons, another card), but never clobber what the user is typing.
   useEffect(() => {
@@ -2955,16 +2962,17 @@ export function EditableQty({
         type="text"
         inputMode={fractional ? 'decimal' : 'numeric'}
         pattern={fractional ? '[0-9.]*' : '[0-9]*'}
-        value={text}
+        ref={inputRef}
+        value={shown}
         aria-label={L('Quantity', 'పరిమాణం')}
-        onFocus={(e) => { focused.current = true; e.currentTarget.select() }}
+        onFocus={() => { focused.current = true; setEditing(true) }}
         onChange={(e) => setText(sanitize(e.target.value))}
-        onBlur={() => { focused.current = false; commit() }}
+        onBlur={() => { focused.current = false; setEditing(false); commit() }}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur() }}
-        style={{ width: `${Math.max(String(text).length, 1) + 1}ch`, borderBottom: '1px dotted currentColor' }}
+        style={{ width: `${Math.max(String(shown).length, 1) + 1}ch`, borderBottom: '1px dotted currentColor' }}
         className={`text-center bg-transparent outline-none p-0 ${inputClassName}`}
       />
-      <span className={unitClassName}>{unit}</span>
+      <span className={unitClassName}>{small ? L(small.en, small.te) : unit}</span>
     </span>
   )
 }

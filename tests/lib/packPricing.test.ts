@@ -1,14 +1,20 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { getTierPrice } from '@/lib/pricing'
 import {
+  addPriceTag,
+  cartSumText,
   legacyColumnsForPack,
   normalizeTiers,
   packLabel,
   packLinePrice,
   pricePerPack,
+  qtyLabel,
   resolveRetailPack,
   retailPackChoices,
   retailPackFormFromRow,
+  smallUnitOf,
   unitAllowsRetailPacks,
   wholePacks,
 } from '@/lib/packPricing'
@@ -180,5 +186,41 @@ describe('buyer side helpers', () => {
     expect(packsText(0.25, 0.25, 'kg', L)).toBe('1 pack (250 g)')
     expect(packTierLines(row, L)).toEqual([{ label: '1–3 packs of 250 g', price: 25 }, { label: '4+ packs', price: 22 }])
     expect(packTierLines({ ...row, retail_pack_tiers: [] }, L)).toEqual([{ label: 'One 250 g pack', price: 25 }])
+  })
+})
+
+describe('the price of what one + adds (owner, 2026-12-22)', () => {
+  const guava = { unit: 'kg', price_tier_1_price: 80, sale_step: 0.5 }
+  it('guava at ₹80/kg sold by the half kilo reads ₹40 per 500 g', () => {
+    expect(addPriceTag(guava)).toEqual({ price: '₹40', per: '500 g', perUnit: '₹80/kg', amount: 40 })
+    expect(addPriceTag(guava, 'te')).toMatchObject({ price: '₹40', per: '500 గ్రా', perUnit: '₹80/కేజీ' })
+  })
+  it('paise show only when there are some', () => {
+    expect(addPriceTag({ unit: 'kg', price_tier_1_price: 186, sale_step: 0.1 })).toMatchObject({ price: '₹18.60', per: '100 g' })
+  })
+  it('sold by the whole unit: unchanged; a pack: one pack; no price: null', () => {
+    expect(addPriceTag({ unit: 'kg', price_tier_1_price: 80 })).toMatchObject({ price: '₹80', per: 'kg', perUnit: null })
+    expect(addPriceTag({ unit: 'piece', price_tier_1_price: 80, sale_step: 0.5 })).toMatchObject({ price: '₹80', per: 'piece', perUnit: null })
+    expect(addPriceTag({ unit: 'kg', price_tier_1_price: 490, sale_step: 0.5, retail_pack_size: 0.5, retail_pack_price: 245 })).toMatchObject({ price: '₹245', per: '500 g', perUnit: null })
+    expect(addPriceTag({ unit: 'kg' })).toBeNull()
+  })
+  it('the cart line says the same, and always adds up to price × quantity', () => {
+    expect(cartSumText(0.5, 80, 0.5, 'kg')).toBe('₹40 / 500 g × 1')
+    expect(cartSumText(1.5, 80, 0.5, 'kg')).toBe('₹40 / 500 g × 3')
+    expect(cartSumText(0.3, 186, 0.1, 'kg')).toBe('₹18.60 / 100 g × 3')
+    expect(cartSumText(2, 80, undefined, 'kg')).toBe('₹80/kg × 2')
+  })
+  it('quantities under a kilo or litre read in grams or millilitres', () => {
+    expect(qtyLabel(0.5, 'kg')).toBe('500 g')
+    expect(qtyLabel(1.5, 'kg')).toBe('1.5 kg')
+    expect(qtyLabel(0.25, 'litre')).toBe('250 ml')
+    expect(qtyLabel(3, 'piece')).toBe('3 piece')
+    expect(smallUnitOf('bunch')).toBeNull()
+  })
+  it('every page that adds to the cart adds the farmer\'s step, not a whole kilo', () => {
+    for (const p of ['src/components/farmer/tabs/ProduceTab.tsx', 'src/components/region/tabs/BrowseProduceTab.tsx', 'src/components/consumer/FreshHarvestsTable.tsx', 'src/lib/feedCartLine.ts', 'src/app/consumer/produce/[id]/page.tsx', 'src/app/consumer/harvest/[harvestId]/page.tsx']) {
+      const s = readFileSync(join(__dirname, '../..', p), 'utf8')
+      expect(s, p).toMatch(/saleStep: \w+\.sale_step \?\? undefined/)
+    }
   })
 })

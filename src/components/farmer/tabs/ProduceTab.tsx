@@ -1,6 +1,6 @@
 'use client'
 
-import { cartPackFields, packTierLines } from '@/lib/packPricing'
+import { addPriceTag, cartPackFields, packTierLines } from '@/lib/packPricing'
 import { reachFor, type Reachability } from '@/lib/retailReach'
 import { useSavedBuyer } from '@/lib/savedBuyer'
 import { farmerCoords } from '@/lib/location'
@@ -10,7 +10,8 @@ import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { useLang } from '@/lib/LanguageContext'
 import { localizeText } from '@/lib/textTranslations'
-import { localizeName } from '@/lib/localizeName'
+import { localizeName, localizeUnit } from '@/lib/localizeName'
+import { normalizeStep, stepDown, stepUp } from '@/lib/saleStep'
 import { useCart, EditableQty } from '@/components/consumer/Cart'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
 import { isSoldOutWithHarvests } from '@/lib/produceStatus'
@@ -31,6 +32,8 @@ type Produce = {
   price_tier_2_price?: number
   price_tier_3_qty?: number
   price_tier_3_price?: number
+  unit?: string | null
+  sale_step?: number | null
   stock_qty?: number
   brix?: number
   pesticide_result?: string
@@ -167,24 +170,26 @@ export default function ProduceTab({
                 review={produceReviews?.[item.id]}
                 farmerInfo={farmerCartInfo}
                 reach={reachOf(item)}
-                onAddToCart={(qty) => addItem({
+                onAddToCart={() => addItem({
                   listingId: item.id,
                   name: item.name,
                   variety: item.variety,
                   emoji: item.emoji,
                   pricePerKg: item.price_tier_1_price,
                   // Sold in packs (2026-11-10): pack size/price/tiers, and the step = one pack.
+                  // The farmer's step (1/2 kg…): this page used to add a whole kilo.
+                  saleStep: item.sale_step ?? undefined,
                   ...cartPackFields(item as Parameters<typeof cartPackFields>[0]),
                   priceTier1Qty: item.price_tier_1_qty,
                   priceTier1Price: item.price_tier_1_price,
                   priceTier2Qty: item.price_tier_2_qty,
                   priceTier2Price: item.price_tier_2_price,
                   priceTier3Price: item.price_tier_3_price,
-                  unit: undefined,
+                  unit: item.unit ?? undefined,
                   stockQty: item.stock_qty,
                   ...farmerCartInfo,
                   ...transportOf(item),
-                }, qty)}
+                })}
                 onDelete={isEditMode ? () => handleDelete(item.id) : undefined}
               />
             ))}
@@ -432,7 +437,8 @@ function ProduceCard({
   farmerInfo: FarmerCartInfo
   /** How this produce reaches the buyer (transport charge / pickup only). */
   reach?: Reachability
-  onAddToCart?: (qty: number) => void
+  /** Adds one step of it (1 kg, 500 g, one pack). */
+  onAddToCart?: () => void
   onDelete?: () => void
   soldOut?: boolean
 }) {
@@ -442,6 +448,8 @@ function ProduceCard({
   // Add button, so buyers can adjust the amount inline (cart key = item.id).
   const inCart = cart[item.id]
   const atMax = inCart?.stockQty != null && inCart.qty >= inCart.stockQty
+  const step = normalizeStep(inCart?.saleStep, inCart?.unit)
+  const unitLabel = localizeUnit(item.unit || 'kg', lang)
   // Tapping the photo or name opens the full produce detail page (big hero image
   // + harvest clock + reviews), the same page consumers reach from the grid.
   const detailHref = `/consumer/produce/${item.id}`
@@ -459,7 +467,7 @@ function ProduceCard({
 
   const handleAdd = () => {
     if (!onAddToCart) return
-    onAddToCart(1)
+    onAddToCart()
   }
 
   return (
@@ -576,15 +584,19 @@ function ProduceCard({
               ))
             ) : <>
             {item.price_tier_1_price && (
-              <span>{item.price_tier_1_qty ? `1–${item.price_tier_2_qty ? item.price_tier_2_qty - 1 : item.price_tier_1_qty} kg` : L('Per kg', 'కిలోకు')}: <strong>₹{item.price_tier_1_price}</strong></span>
+              <span>{item.price_tier_1_qty ? `1–${item.price_tier_2_qty ? item.price_tier_2_qty - 1 : item.price_tier_1_qty} ${unitLabel}` : L(`Per ${unitLabel}`, `ఒక ${unitLabel}`)}: <strong>₹{item.price_tier_1_price}</strong></span>
             )}
             {item.price_tier_2_qty && item.price_tier_2_price && (
-              <span>{item.price_tier_2_qty}–{item.price_tier_3_qty ? item.price_tier_3_qty - 1 : '+'} kg: <strong>₹{item.price_tier_2_price}</strong></span>
+              <span>{item.price_tier_2_qty}–{item.price_tier_3_qty ? item.price_tier_3_qty - 1 : '+'} {unitLabel}: <strong>₹{item.price_tier_2_price}</strong></span>
             )}
             {item.price_tier_3_qty && item.price_tier_3_price && (
-              <span>{item.price_tier_3_qty}+ kg: <strong>₹{item.price_tier_3_price}</strong></span>
+              <span>{item.price_tier_3_qty}+ {unitLabel}: <strong>₹{item.price_tier_3_price}</strong></span>
             )}
             </>}
+            {/* Sold by the half kilo: what one + costs (owner, 2026-12-22). */}
+            {addPriceTag(item, lang)?.perUnit && (
+              <span>{addPriceTag(item, lang)!.per}: <strong>{addPriceTag(item, lang)!.price}</strong></span>
+            )}
           </div>
         </div>
       )}
@@ -602,7 +614,7 @@ function ProduceCard({
           inCart ? (
             <div className="flex items-center justify-between w-full bg-green-50 border border-green-200 rounded-xl p-1.5">
               <button
-                onClick={() => setQty(item.id, inCart.qty - 1)}
+                onClick={() => setQty(item.id, stepDown(inCart.qty, step))}
                 aria-label={L('Decrease', 'తగ్గించు')}
                 className="w-11 h-11 rounded-lg bg-white border border-green-300 text-green-800 text-2xl font-bold leading-none flex items-center justify-center active:scale-95"
               >
@@ -610,14 +622,15 @@ function ProduceCard({
               </button>
               <EditableQty
                 qty={inCart.qty}
-                unit={L('kg in cart', 'కేజీ బుట్టలో')}
+                unit={localizeUnit(inCart.unit || 'kg', lang)}
                 max={inCart.stockQty}
+                step={step}
                 onChange={(n) => setQty(item.id, n)}
                 inputClassName="font-extrabold text-green-900 text-base"
                 unitClassName="font-extrabold text-green-900 text-base"
               />
               <button
-                onClick={() => setQty(item.id, inCart.qty + 1)}
+                onClick={() => setQty(item.id, stepUp(inCart.qty, step, inCart.stockQty))}
                 disabled={atMax}
                 aria-label={L('Increase', 'పెంచు')}
                 className="w-11 h-11 rounded-lg bg-green-700 text-white text-2xl font-bold leading-none flex items-center justify-center active:scale-95 disabled:opacity-40"

@@ -21,7 +21,8 @@
  */
 
 import { isMissingColumnError } from '@/lib/missingColumn'
-import { formatQty, roundQty } from '@/lib/saleStep'
+import { formatQty, roundQty, normalizeStep } from '@/lib/saleStep'
+import { localizeUnit } from '@/lib/localizeName'
 
 export type Msg = { en: string; te: string }
 
@@ -286,6 +287,55 @@ export function packPerUnit(qty: number, item: CartPackFields): { perUnit: numbe
 export function packPriceTag(l: PackListing | null | undefined): { price: number; pack: string } | null {
   const pack = retailPackOf(l)
   return pack ? { price: pack.price, pack: packLabel(pack.size, l?.unit) } : null
+}
+
+/** "500 g", "1.5 kg", "250 ml", "2 piece" — a quantity as a buyer says it. */
+export function qtyLabel(qty: number, unit: string | null | undefined, lang: 'en' | 'te' = 'en'): string {
+  const small = smallUnitOf(unit)
+  const te = lang === 'te'
+  if (small && qty > 0 && qty < 1) return `${formatQty(roundQty(qty * 1000))} ${te ? small.te : small.en}`
+  return `${formatQty(qty)} ${localizeUnit(unit || 'kg', lang)}`
+}
+
+/** Below 1 kg / 1 litre a quantity reads in grams / millilitres. Takes the
+ *  stored unit or its Telugu name; null = never split (piece, bunch, gram…). */
+export function smallUnitOf(unit: string | null | undefined): { en: string; te: string } | null {
+  const u = (unit ?? 'kg').trim().toLowerCase()
+  if (u === 'kg' || u === 'కేజీ') return { en: 'g', te: 'గ్రా' }
+  if (['litre', 'liter', 'l', 'లీటర్', 'లీ'].includes(u)) return { en: 'ml', te: 'మి.లీ' }
+  return null
+}
+
+/** ₹40, ₹18.60 — paise only when there are some. */
+const money = (n: number) => { const r = round2(n); return `₹${Number.isInteger(r) ? r : r.toFixed(2)}` }
+
+export type StepListing = PackListing & { price_tier_1_price?: number | string | null; sale_step?: number | string | null }
+
+/**
+ * The price of what ONE tap of "+" adds (owner, 2026-12-22): guava at ₹80/kg
+ * sold half a kilo at a time is "₹40" per "500 g", with "₹80/kg" beside it.
+ * It used to read "₹80/kg" while + put 0.5 kg in the cart. A pack is one pack;
+ * produce sold by the whole unit is unchanged. null = no price set.
+ */
+export function addPriceTag(l: StepListing | null | undefined, lang: 'en' | 'te' = 'en'): { price: string; per: string; perUnit: string | null; amount: number } | null {
+  if (!l) return null
+  const pack = packPriceTag(l)
+  if (pack) return { price: money(pack.price), per: pack.pack, perUnit: null, amount: pack.price }
+  const price = num(l.price_tier_1_price)
+  if (!price) return null
+  const unit = localizeUnit(l.unit || 'kg', lang)
+  const step = normalizeStep(num(l.sale_step), l.unit)
+  if (step === 1) return { price: money(price), per: unit, perUnit: null, amount: price }
+  return { price: money(price * step), per: qtyLabel(step, l.unit, lang), perUnit: `${money(price)}/${unit}`, amount: round2(price * step) }
+}
+
+/** A cart line's sum in the same words: "₹40 / 500 g × 2". `perUnit` is the
+ *  price per kg that applies now (a buy-more tier may have lowered it). */
+export function cartSumText(qty: number, perUnit: number, saleStep: number | null | undefined, unit: string | null | undefined, lang: 'en' | 'te' = 'en'): string {
+  const step = normalizeStep(saleStep, unit)
+  return step === 1
+    ? `${money(perUnit)}/${localizeUnit(unit || 'kg', lang)} × ${formatQty(qty)}`
+    : `${money(perUnit * step)} / ${qtyLabel(step, unit, lang)} × ${formatQty(roundQty(qty / step))}`
 }
 
 /** "3 packs (750 g)" / "1 pack (250 g)" for a quantity in the listing unit. */

@@ -1,6 +1,6 @@
 'use client'
 
-import { cartPackFields, packPriceTag } from '@/lib/packPricing'
+import { addPriceTag, cartPackFields } from '@/lib/packPricing'
 import { reachFor } from '@/lib/retailReach'
 import { useSavedBuyer } from '@/lib/savedBuyer'
 import { farmerCoords } from '@/lib/location'
@@ -26,6 +26,7 @@ type ProduceItem = {
   price_tier_2_qty?: number
   price_tier_3_price?: number
   unit?: string
+  sale_step?: number | null
   stock_qty?: number
   method?: string
   delivery_mode?: string | null
@@ -96,6 +97,8 @@ export default function BrowseProduceTab({
       emoji: item.emoji,
       pricePerKg: item.price_tier_1_price,
       // Sold in packs (2026-11-10): pack size/price/tiers, and the step = one pack.
+      // The farmer's step (1/2 kg…): this page used to add a whole kilo.
+      saleStep: item.sale_step ?? undefined,
       ...cartPackFields(item),
       priceTier1Qty: item.price_tier_1_qty,
       priceTier1Price: item.price_tier_1_price,
@@ -175,8 +178,11 @@ export default function BrowseProduceTab({
                   <div className="flex items-center justify-between mt-2">
                     {item.price_tier_1_price ? (
                       <span className="text-sm font-bold text-gray-900">
-                        ₹{packPriceTag(item as Parameters<typeof packPriceTag>[0])?.price ?? item.price_tier_1_price}
-                        <span className="text-xs font-normal text-gray-400">/{packPriceTag(item as Parameters<typeof packPriceTag>[0])?.pack ?? item.unit ?? 'kg'}</span>
+                        {addPriceTag(item, lang)?.price}
+                        <span className="text-xs font-normal text-gray-400">/{addPriceTag(item, lang)?.per}</span>
+                        {addPriceTag(item, lang)?.perUnit && (
+                          <span className="block text-[10px] font-normal text-gray-400">{addPriceTag(item, lang)?.perUnit}</span>
+                        )}
                       </span>
                     ) : (
                       <span />

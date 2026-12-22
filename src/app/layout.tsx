@@ -6,7 +6,6 @@ import { ConsumerAuthProvider } from "@/lib/ConsumerAuthContext";
 import SplashScreen from "@/components/SplashScreen";
 import StagingBanner from "@/components/StagingBanner";
 import InstallCounter from "@/components/InstallCounter";
-import BuyerViewBar from "@/components/BuyerViewBar";
 import BottomNav from "@/components/BottomNav";
 import NavHistoryTracker from "@/components/NavHistoryTracker";
 
@@ -132,9 +131,6 @@ export default function RootLayout({
         <NavHistoryTracker />
         <LanguageProvider>
           <ConsumerAuthProvider>
-            {/* Renders only for a seller who switched into buyer view, and only
-                on the buyer surfaces — see src/lib/buyerView.ts. */}
-            <BuyerViewBar />
             {children}
             {/* The bottom menu bar — shows only on the pages listed in
                 src/lib/bottomNav.ts. */}

@@ -8,8 +8,8 @@ import ViewProfilePill from '@/components/produce/ViewProfilePill'
 import { useLang } from '@/lib/LanguageContext'
 import { useCart } from '@/components/consumer/Cart'
 import { PRODUCE_BG, DEFAULT_PRODUCE_BG } from '@/components/produce/ProduceTile'
-import { packPriceTag } from '@/lib/packPricing'
-import { localizeName, localizeUnit } from '@/lib/localizeName'
+import { addPriceTag, qtyLabel } from '@/lib/packPricing'
+import { localizeName } from '@/lib/localizeName'
 import { harvestClock } from '@/lib/harvest'
 import { formatQty, normalizeStep, stepDown, stepUp } from '@/lib/saleStep'
 import type { HarvestSlide, HarvestSlides, SlideListing } from '@/lib/harvestSlides'
@@ -221,10 +221,9 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
           const open = () => router.push(s.harvestId ? `/consumer/harvest/${s.harvestId}` : `/consumer/produce/${s.item.id}`)
           // Caption under the photo: what it is and its price, then who grew
           // it and when it was picked.
-          const pack = packPriceTag(s.item as Parameters<typeof packPriceTag>[0])
-          const price = pack
-            ? `₹${pack.price}/${pack.pack}`
-            : s.item.price_tier_1_price ? `₹${s.item.price_tier_1_price}/${localizeUnit(s.item.unit || 'kg', lang)}` : null
+          // The price of what + adds: "₹40/500 g" (src/lib/packPricing.ts).
+          const tag = addPriceTag(s.item as Parameters<typeof addPriceTag>[0], lang)
+          const price = tag ? `${tag.price}/${tag.per}` : null
           const farmer = s.item.farmer
           // Name only: the place shows after opening the harvest (owner, 2026-12-22).
           const grower = farmer?.name
@@ -297,7 +296,7 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
                     >
                       −
                     </button>
-                    <span className="min-w-[1.5rem] text-center text-[13px] font-semibold tabular-nums">{formatQty(inCart.qty)}</span>
+                    <span className="min-w-[1.5rem] px-0.5 text-center text-[13px] font-semibold tabular-nums whitespace-nowrap">{step === 1 ? formatQty(inCart.qty) : qtyLabel(inCart.qty, inCart.unit, lang)}</span>
                     <button
                       type="button"
                       disabled={atMax}
