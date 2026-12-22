@@ -158,29 +158,14 @@ describe('Fresh from farms (view: local)', () => {
     expect(r.mode).toBe('near')
     expect(r.slides.map((s) => s.harvestId)).toEqual(['d1', 'r1'])
   })
-  it('no local farmer has anything: falls back to the Both order, so the slider is not empty', () => {
+  it('no local farmer has anything: falls back to the All products order, so the slider is not empty', () => {
     const r = runView('local', [item('far', { purchase_count: 3 })], { far: [pick('f1', 1)] }, { far: 'transport' })
     expect(r.mode).toBe('most_bought')
     expect(r.slides).toHaveLength(1)
   })
 })
 
-describe('Remote (view: far)', () => {
-  it('far-away produce that can be sent, newest first; local and out-of-range left out', () => {
-    const r = runView('far',
-      [item('near'), item('f-old'), item('f-new'), item('nope')],
-      { near: [pick('n1', 1)], 'f-old': [pick('fo', 24 * 4)], 'f-new': [pick('fn', 5)], nope: [pick('x', 1)] },
-      { 'f-old': 'transport', 'f-new': 'transport', nope: 'out_of_range' },
-    )
-    expect(r.mode).toBe('far')
-    expect(r.slides.map((s) => s.harvestId)).toEqual(['fn', 'fo'])
-  })
-  it('no far-away produce: falls back to the Both order', () => {
-    expect(runView('far', [item('mango')], { mango: [pick('m1', 2)] }).mode).toBe('fresh')
-  })
-})
-
-describe('Both (view: all) is the old behaviour', () => {
+describe('All products (view: all) is the old Both', () => {
   it('same slides as with no view at all', () => {
     const items = [item('mango'), item('far', { purchase_count: 2 })]
     const h = { mango: [pick('m1', 2)], far: [pick('f1', 24 * 4)] }

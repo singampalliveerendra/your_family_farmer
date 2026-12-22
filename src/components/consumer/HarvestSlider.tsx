@@ -107,7 +107,6 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
   const HEAD = {
     fresh: { lead: L('Fresh harvests', 'మీ దగ్గర'), accent: L('near you', 'తాజా కోతలు') },
     near: { lead: L('Harvests', 'మీ దగ్గర'), accent: L('near you', 'కోతలు') },
-    far: { lead: L('From farms', 'దూర ప్రాంత'), accent: L('far away', 'పొలాల నుండి') },
     most_bought: { lead: L('🔥 Most', '🔥 ఎక్కువ'), accent: L('bought', 'కొన్నవి') },
     more: { lead: L('From our', 'మా రైతుల'), accent: L('farmers', 'నుండి') },
   } as const
@@ -197,7 +196,8 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
             ? `₹${pack.price}/${pack.pack}`
             : s.item.price_tier_1_price ? `₹${s.item.price_tier_1_price}/${localizeUnit(s.item.unit || 'kg', lang)}` : null
           const farmer = s.item.farmer
-          const grower = [farmer?.name, farmer?.village].filter(Boolean).join(' · ')
+          // Name only: the place shows after opening the harvest (owner, 2026-12-22).
+          const grower = farmer?.name
           return (
             <div
               key={s.key}

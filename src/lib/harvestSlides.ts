@@ -14,14 +14,12 @@ import { freshnessLeftDays, harvestAgeDays, isPickedTodayOrYesterday } from '@/l
  *     5 photos to slide through (one photo cannot slide).
  *   • Nothing that reaches the buyer → no slider (as the old box hid itself).
  *
- * The buyer's Fresh from farms / Remote / Both switch picks the view
- * (owner, 2026-12-21):
+ * The buyer's Fresh from farms / All products switch picks the view
+ * (owner, 2026-12-21 and 22):
  *   • 'local' (Fresh from farms): fresh picks by local farmers, then the newest
  *     other local picks ("Harvests near you"). Only when no local farmer has
  *     anything does it fall back to the order above.
- *   • 'far' (Remote): produce from far-away farms that can be sent to the buyer,
- *     newest first ("From farms far away"); none → the order above.
- *   • 'all' (Both): the order above, unchanged.
+ *   • 'all' (All products): the order above, unchanged.
  *
  * Pure: the home page already holds the feed (wholesale-only produce and hidden
  * sellers are dropped by /api/produce), every harvest, and each produce's reach
@@ -71,10 +69,10 @@ export type HarvestSlide<T extends SlideListing = SlideListing> = {
 
 /** fresh = picked today/yesterday nearby; most_bought = sold the most; more =
  *  other produce that reaches the buyer, to fill the slider. */
-export type SlideKind = 'fresh' | 'near' | 'far' | 'most_bought' | 'more'
+export type SlideKind = 'fresh' | 'near' | 'most_bought' | 'more'
 
-/** Which slides the Fresh from farms / Remote / Both switch asks for. */
-export type SlideView = 'local' | 'far' | 'all'
+/** Which slides the Fresh from farms / All products switch asks for. */
+export type SlideView = 'local' | 'all'
 
 export type HarvestSlides<T extends SlideListing = SlideListing> = {
   /** The first slide's kind (it names the box), or 'none' = no slider. */
@@ -116,7 +114,7 @@ export function pickHarvestSlides<T extends SlideListing>(opts: {
   harvestsByListing: Record<string, SlideHarvest[] | undefined>
   reachOf: (item: T) => SlideReach
   max?: number
-  /** The buyer's location switch. Absent = 'all' (Both). */
+  /** The buyer's location switch. Absent = 'all' (All products). */
   view?: SlideView
 }): HarvestSlides<T> {
   const max = opts.max ?? MAX_HARVEST_SLIDES
@@ -172,17 +170,7 @@ export function pickHarvestSlides<T extends SlideListing>(opts: {
     if (slides.length) return { mode: slides[0].kind, slides }
   }
 
-  // Remote: far-away farms that can send to the buyer, newest first.
-  if (opts.view === 'far') {
-    const slides: HarvestSlide<T>[] = buyable
-      .filter((b) => opts.reachOf(b.slide.item) === 'transport')
-      .sort(newestThenPhoto)
-      .slice(0, max)
-      .map((b) => ({ ...b.slide, kind: 'far' as const }))
-    if (slides.length) return { mode: 'far', slides }
-  }
-
-  // Both (and the fallback when a view has nothing): one photo cannot slide
+  // All products (and the fallback when nothing is local): one photo cannot slide
   // (owner, 2026-12-18), so the slider is filled up to `max` — fresh first,
   // then most bought, then other produce that reaches the buyer. Each produce
   // appears once.

@@ -33,7 +33,7 @@ describe('home card: what the owner asked to remove', () => {
 })
 
 describe('home layout', () => {
-  it('small category chips sit right under Fresh from farms / Remote / Both, above the slider', () => {
+  it('small category chips sit right under Fresh from farms / All products, above the slider', () => {
     const filters = home.indexOf('FEED_LOCATION_FILTERS.map(')
     const chips = home.indexOf('<ProduceChipRow')
     const slider = home.indexOf('<HarvestSlider')
@@ -43,7 +43,7 @@ describe('home layout', () => {
   })
 
   it('the location lives in the header row, opening the location sheet', () => {
-    expect(home).toMatch(/<GlobalNav activeTab="consumer" location=\{\{ name: consumerLocationName, onClick: \(\) => setShowLocationSheet\(true\) \}\} \/>/)
+    expect(home).toMatch(/<GlobalNav activeTab="consumer" hideOnScroll location=\{\{ name: consumerLocationName, onClick: \(\) => setShowLocationSheet\(true\) \}\} \/>/)
   })
 
   it('the switch labels never wrap onto two lines', () => {
@@ -79,7 +79,7 @@ describe('owner changes, 2026-12-21 (second round)', () => {
       expect(() => readFileSync(join(__dirname, '../..', `public/categories/${k}.webp`))).not.toThrow()
     }
   })
-  it('the slider follows the Fresh from farms / Remote / Both switch', () => {
+  it('the slider follows the Fresh from farms / All products switch', () => {
     expect(home).toMatch(/view: distanceFilter,/)
   })
   it('the welcome banner shows for every buyer and every filter, and its image exists', () => {
@@ -136,5 +136,36 @@ describe('owner changes, 2026-12-21 (fourth round)', () => {
   it('the search box suggests products as you type, each opening its product page', () => {
     expect(home).toMatch(/pickSearchSuggestions\(available, search\)/)
     expect(home).toMatch(/href=\{`\/consumer\/produce\/\$\{s\.id\}`\}/)
+  })
+})
+
+describe('owner changes, 2026-12-22', () => {
+  const nav = src('src/components/BottomNav.tsx')
+  const slider = src('src/components/consumer/HarvestSlider.tsx')
+
+  it('cart is the raised round green button with a yellow count, and still opens the cart after login', () => {
+    const cart = nav.slice(nav.indexOf('function CartButton('), nav.indexOf('/* ── Seller bar'))
+    expect(cart).toMatch(/absolute -top-6 .*rounded-full/)
+    expect(cart).toMatch(/bg-amber-400 text-green-950/)
+    expect(cart).toMatch(/requireAuth\(\(\) => router\.push\('\/consumer\/cart'\)\)/)
+  })
+  it('cards and slides name the farmer, not the place', () => {
+    expect(card).toMatch(/seller=\{farmer \? \{ text: farmer\.name,/)
+    expect(card).not.toMatch(/source_farmer_village/)
+    expect(home).not.toMatch(/farmer\.name\} · \{farmer\.village/)
+    expect(slider).not.toMatch(/farmer\?\.village/)
+  })
+  it('the place still shows on both details pages', () => {
+    for (const f of ['src/app/consumer/produce/[id]/page.tsx', 'src/app/consumer/harvest/[harvestId]/page.tsx']) {
+      expect(src(f)).toMatch(/\{farmer\.village\}/)
+    }
+  })
+  it('other farmers follow the nearby ones by themselves: no "Show all harvests" button', () => {
+    expect(home).not.toMatch(/Show all harvests/)
+    expect(home).toMatch(/i === nearCount && nearCount > 0/)
+    expect(home).toMatch(/L\('From other farmers', 'ఇతర రైతుల నుండి'\)/)
+  })
+  it('still draws 15 cards at a time across both groups', () => {
+    expect(home).toMatch(/displayItems\.slice\(0, visibleCount\)/)
   })
 })

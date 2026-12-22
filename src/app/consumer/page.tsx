@@ -2,7 +2,7 @@
 
 import { cartCargoFields } from '@/lib/courierOptions'
 import { cartPackFields, packPriceTag } from '@/lib/packPricing'
-import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, startTransition } from 'react'
+import { Fragment, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, startTransition } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import GlobalNav from '@/components/consumer/GlobalNav'
@@ -21,7 +21,7 @@ import { haversineKm, nearestTown, nearestPlace, farmerCoords, townByName } from
 import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
 import { todayInIndia, isPastDate } from '@/lib/date'
 import LocationSearch from '@/components/LocationSearch'
-import { DEFAULT_FEED_LOCATION_FILTER, FEED_LOCATION_FILTERS, FEED_LOCATION_LABELS, loadFeedLocationFilter, passesLocationFilter, saveFeedLocationFilter, sessionStore, type FeedLocationFilter } from '@/lib/feedLocation'
+import { DEFAULT_FEED_LOCATION_FILTER, FEED_LOCATION_FILTERS, FEED_LOCATION_LABELS, isNearby, loadFeedLocationFilter, reachesBuyer, saveFeedLocationFilter, sessionStore, type FeedLocationFilter } from '@/lib/feedLocation'
 import { matchesProduceQuery, matchesCategoryKeywords, pickSearchSuggestions } from '@/lib/produceSearch'
 import { normalizeStep, stepUp, stepDown, formatQty } from '@/lib/saleStep'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
@@ -154,7 +154,8 @@ type WithDist = ProduceListing & { distKm: number | null; distApprox: boolean; r
 // used by the "Freshest first" sort; `key` is the React/cart key.
 // `soldOut` mirrors what the card will render, so the sort can sink sold-out
 // tiles below the buyable ones without recomputing the rule in two places.
-type DisplayCard = { item: WithDist; harvest?: GridHarvest; key: string; sortAt: number; soldOut: boolean }
+// `near`: from a farm near this buyer — first group on Fresh from farms.
+type DisplayCard = { item: WithDist; harvest?: GridHarvest; key: string; sortAt: number; soldOut: boolean; near: boolean }
 
 // Keyword fallback for categorising older listings that don't have an explicit
 // `category` set. Kept in sync with /api/produce/search so the client-side
@@ -256,10 +257,9 @@ export default function ConsumerPage() {
   const [consumerLng, setConsumerLng]           = useState<number | null>(() => restored?.consumerLng ?? null)
   const [consumerLocationName, setConsumerLocationName] = useState(() => restored?.consumerLocationName ?? '')
   const [showLocationSheet, setShowLocationSheet]       = useState(false)
-  // Local · Far Away · All (client 2026-11-13, replacing "Delivers to me" and
-  // the 5 / 10 / 25 km chips). Default Local: the point of the app is buying
-  // from a farmer near you. Only bites once a location is set — without one
-  // the feed shows everything (src/lib/feedLocation.ts).
+  // Fresh from farms · All products (owner, 2026-12-22). Default Fresh from
+  // farms: nearby farms first, then everyone else's. Only bites once a
+  // location is set (src/lib/feedLocation.ts).
   const [distanceFilter, setDistanceFilterState]        = useState<FeedLocationFilter>(
     // On a restore there is no server render to match, so read it straight away.
     () => (restored ? loadFeedLocationFilter(sessionStore()) : DEFAULT_FEED_LOCATION_FILTER),
@@ -428,8 +428,7 @@ export default function ConsumerPage() {
   // farmers LOCAL to this buyer, else the most-bought produce that reaches them
   // (src/lib/harvestSlides.ts). Built from the whole feed, not the search/filter
   // result, so typing in the search box doesn't reshuffle it.
-  // The Fresh from farms / Remote / Both switch picks what it shows (owner,
-  // 2026-12-21).
+  // The Fresh from farms / All products switch picks what it shows.
   const harvestSlides = useMemo(() => pickHarvestSlides({
     items: available,
     harvestsByListing,
@@ -483,8 +482,8 @@ export default function ConsumerPage() {
 
     // Filter by farmer.
     if (farmerFilter !== 'all') items = items.filter((i) => i.farmer_id === farmerFilter)
-    // Local / Far Away (a no-op until a location is set — reach is 'unknown').
-    items = items.filter((i) => passesLocationFilter(i.reach, distanceFilter))
+    // Only what can reach the buyer (a no-op until a location is set).
+    items = items.filter((i) => reachesBuyer(i.reach))
 
     const ts = (iso: string | null | undefined) => {
       const t = iso ? new Date(iso).getTime() : NaN
@@ -518,6 +517,7 @@ export default function ConsumerPage() {
     // the template's stock_qty, so the template's own number is stale here.
     const cards: DisplayCard[] = []
     for (const item of items) {
+      const near = isNearby(item.reach)
       const hs = harvestsByListing[item.id] ?? []
       // A harvest is sold out on its own stock — the template's status says
       // nothing about a pick that still has kilos left, nor the reverse. null
@@ -525,18 +525,21 @@ export default function ConsumerPage() {
       const live = hs.filter((h) => h.stock_qty == null || h.stock_qty > 0)
       if (live.length) {
         for (const h of live) {
-          cards.push({ item, harvest: h, key: h.id, sortAt: ts(h.harvested_at), soldOut: false })
+          cards.push({ item, harvest: h, key: h.id, sortAt: ts(h.harvested_at), soldOut: false, near })
         }
       } else if (hs.length) {
-        cards.push({ item, key: item.id, sortAt: ts(item.latest_harvested_at), soldOut: true })
+        cards.push({ item, key: item.id, sortAt: ts(item.latest_harvested_at), soldOut: true, near })
       } else {
-        cards.push({ item, key: item.id, sortAt: ts(item.latest_harvested_at), soldOut: isSoldOutListing(item) })
+        cards.push({ item, key: item.id, sortAt: ts(item.latest_harvested_at), soldOut: isSoldOutListing(item), near })
       }
     }
 
     cards.sort((a, b) => {
-      // Sold-out tiles stay in the feed but sink below everything buyable,
-      // whichever sort the buyer picked — they are context, not the offer.
+      // Fresh from farms: nearby farms first, everyone else after them.
+      if (distanceFilter === 'local' && a.near !== b.near) return a.near ? -1 : 1
+      // Sold-out tiles stay in the feed but sink below everything buyable (in
+      // their group), whichever sort the buyer picked — they are context, not
+      // the offer.
       if (a.soldOut !== b.soldOut) return a.soldOut ? 1 : -1
       if (sortBy === 'rating') {
         return (b.item.rating_avg ?? 0) - (a.item.rating_avg ?? 0) || (b.item.review_count ?? 0) - (a.item.review_count ?? 0)
@@ -549,6 +552,16 @@ export default function ConsumerPage() {
     })
     return cards
   }, [filtered, consumerLat, consumerLng, buyer, distanceFilter, harvestsByListing, farmerFilter, sortBy])
+
+  // Fresh from farms: how many cards are from nearby farms. The rest follow
+  // under "From other farmers".
+  const nearCount = useMemo(
+    () => (distanceFilter === 'local' ? displayItems.filter((c) => c.near).length : displayItems.length),
+    [displayItems, distanceFilter],
+  )
+  const otherCount = displayItems.length - nearCount
+  const noFilters = !search.trim() && method === 'all' && category === 'all' && farmerFilter === 'all'
+  const area = buyer ? nearestPlace(buyer.lat, buyer.lng).name : null
 
   // Draw the grid FEED_PAGE_SIZE cards at a time (see src/lib/feedPaging.ts).
   // Back to the first page only when the buyer changes what they're looking
@@ -703,12 +716,12 @@ export default function ConsumerPage() {
   return (
     <main className="min-h-screen bg-gg-surface pb-12">
       <RoleGateModal />
-      <GlobalNav activeTab="consumer" location={{ name: consumerLocationName, onClick: () => setShowLocationSheet(true) }} />
+      <GlobalNav activeTab="consumer" hideOnScroll location={{ name: consumerLocationName, onClick: () => setShowLocationSheet(true) }} />
 
-      {/* ── Search · Fresh from farms / Remote / Both · categories ──
+      {/* ── Search · Fresh from farms / All products · categories ──
           Stitch design (2026-12-21). Location lives in the header's second
-          row. Local / Far need a location, so without one a tap opens the
-          location sheet. Categories are small chips right under the switch. */}
+          row. Fresh from farms needs a location, so without one a tap opens
+          the location sheet. Categories are small chips right under it. */}
       <div className="max-w-3xl mx-auto px-4 pt-3 space-y-3">
         {/* Suggestions as the buyer types (owner, 2026-12-21): "water" →
             Watermelon; a tap opens that product. The list still filters
@@ -718,7 +731,7 @@ export default function ConsumerPage() {
           onFocus={() => setSuggestOpen(true)}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSuggestOpen(false) }}
         >
-          <ProduceSearchBox value={search} onChange={(v) => { setSearch(v); setSuggestOpen(true) }} placeholder={L('Search harvests…', 'కోతలు వెతకండి…')} />
+          <ProduceSearchBox value={search} onChange={(v) => { setSearch(v); setSuggestOpen(true) }} placeholder={L('Search products…', 'ఉత్పత్తులు వెతకండి…')} />
           {suggestOpen && suggestions.length > 0 && (
             <ul className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-80 overflow-y-auto rounded-2xl border border-gg-line bg-white shadow-lg py-1" aria-label={L('Suggestions', 'సూచనలు')}>
               {suggestions.map((s) => {
@@ -747,7 +760,7 @@ export default function ConsumerPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-[1.45fr_1fr_1fr] gap-1 rounded-full bg-gg-surface-mid border border-gg-line p-1" role="group" aria-label={L('Show harvests from', 'ఎక్కడి కోతలు చూపించాలి')}>
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-gg-surface-mid border border-gg-line p-1" role="group" aria-label={L('Show products from', 'ఎక్కడి ఉత్పత్తులు చూపించాలి')}>
           {FEED_LOCATION_FILTERS.map((f) => (
             <button
               key={f}
@@ -757,7 +770,7 @@ export default function ConsumerPage() {
                 setDistanceFilter(f)
                 if (f !== 'all' && !(consumerLat && consumerLng)) setShowLocationSheet(true)
               }}
-              className={`min-w-0 truncate rounded-full px-1.5 py-1.5 text-[12px] font-semibold leading-tight whitespace-nowrap transition-colors ${
+              className={`min-w-0 truncate rounded-full px-2 py-2 text-[13px] font-semibold leading-tight whitespace-nowrap transition-colors ${
                 distanceFilter === f ? 'bg-gg-primary text-white' : 'text-gg-muted active:text-gg-primary'
               }`}
             >
@@ -823,23 +836,31 @@ export default function ConsumerPage() {
 
       {/* ── Available now ────────────────────── */}
       <div className="max-w-3xl mx-auto px-3 mt-6">
-        <div id="fresh-harvests" className="flex items-baseline justify-between mb-3 px-1 scroll-mt-28">
-          <h2 className="gg-serif text-[22px] font-bold text-gg-primary">{L('Fresh Harvests', 'తాజా కోతలు')}</h2>
-          {!loading && (
-            <span className="text-[12px] font-semibold text-gg-muted tabular-nums">
-              {displayItems.length} {L('items', 'వస్తువులు')}
-            </span>
+        <div id="fresh-harvests" className="mb-3 px-1 scroll-mt-4">
+          <FeedHeading
+            title={
+              distanceFilter === 'all'
+                ? L('All products', 'అన్ని ఉత్పత్తులు')
+                // No nearby farm has anything: the list is other farmers' only.
+                : nearCount === 0 && otherCount > 0
+                  ? L('From other farmers', 'ఇతర రైతుల నుండి')
+                  : L('Fresh Harvests', 'తాజా కోతలు')
+            }
+            count={loading ? null : nearCount || otherCount}
+          />
+          {!loading && distanceFilter === 'local' && nearCount === 0 && otherCount > 0 && noFilters && area && (
+            <p className="text-[12px] text-gg-muted mt-0.5">
+              {L(`No farmers near ${area} yet. These can be sent to you.`, `${area} దగ్గర ఇంకా రైతులు లేరు. ఇవి మీకు పంపగలరు.`)}
+            </p>
           )}
         </div>
 
         {loading ? (
           <LoadingSkeleton />
         ) : displayItems.length === 0 ? (
-          // Blame the location filter only when it actually ran. With no
-          // location set nothing was filtered out, so an empty grid there
-          // means "no produce", not "none nearby".
-          distanceFilter !== 'all' && consumerLat && consumerLng ? (
-            <DistanceEmptyState filter={distanceFilter} area={buyer ? nearestPlace(buyer.lat, buyer.lng).name : null} onClear={() => setDistanceFilter('all')} />
+          // Blame the location only when nothing else was filtered out.
+          noFilters && area && available.length > 0 ? (
+            <NothingReachesState area={area} onChangeLocation={() => setShowLocationSheet(true)} />
           ) : (
             <EmptyState />
           )
@@ -847,15 +868,22 @@ export default function ConsumerPage() {
           // Tapping a card saves exactly where the buyer was, before leaving.
           <div ref={gridRef} onClickCapture={recordPosition} className={PRODUCE_GRID_CLASS}>
             {displayItems.slice(0, visibleCount).map((card, i) => (
-              <ProduceCard
-                key={card.key}
-                anchorKey={card.key}
-                item={card.item}
-                harvest={card.harvest}
-                soldOut={card.soldOut}
-                transport={card.item.reach.kind === 'transport' && buyer?.state ? { charge: card.item.reach.charge, state: buyer.state } : null}
-                priority={i < 4}
-              />
+              <Fragment key={card.key}>
+                {/* The nearby harvests end here; everyone else's follow. */}
+                {i === nearCount && nearCount > 0 && (
+                  <div className="col-span-full mt-5 mb-1 px-1">
+                    <FeedHeading title={L('From other farmers', 'ఇతర రైతుల నుండి')} count={otherCount} />
+                  </div>
+                )}
+                <ProduceCard
+                  anchorKey={card.key}
+                  item={card.item}
+                  harvest={card.harvest}
+                  soldOut={card.soldOut}
+                  transport={card.item.reach.kind === 'transport' && buyer?.state ? { charge: card.item.reach.charge, state: buyer.state } : null}
+                  priority={i < 4}
+                />
+              </Fragment>
             ))}
           </div>
         )}
@@ -929,7 +957,6 @@ function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }:
   const isAggregator  = farmer?.account_type === 'aggregator'
   const pickupOnly    = !canDeliver(normalizeDeliveryMode(item.delivery_mode))
   const sourceName    = harvest?.source_farmer_name ?? null
-  const sourceVillage = harvest?.source_farmer_village ?? null
   // Harvest card links to the harvest page and is keyed on the harvest; template
   // card links to the produce page and is keyed on the listing.
   const produceHref = harvest ? `/consumer/harvest/${harvest.id}` : `/consumer/produce/${item.id}`
@@ -1105,7 +1132,7 @@ function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }:
       variety={item.variety ? localizeName(item.variety, lang, item.translations, 'variety') : null}
       // The grower, on its own line directly under the crop name: three
       // aggregator tiles of the same crop are three different farmers' produce.
-      growerLine={isAggregator && sourceName ? `${L('from', 'నుండి')} ${sourceName}${sourceVillage ? `, ${sourceVillage}` : ''}` : null}
+      growerLine={isAggregator && sourceName ? `${L('from', 'నుండి')} ${sourceName}` : null}
       images={gallery}
       emoji={emoji}
       method={{ className: methodPill, label: L(methodShort.en, methodShort.te) }}
@@ -1131,7 +1158,8 @@ function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }:
       // Harvest clock only — the freshness countdown is gone from every
       // consumer surface (it read as an expiry warning on good produce).
       chips={chips}
-      seller={farmer ? { text: `${farmer.name} · ${farmer.village}`, href: farmerHref, linkText: tx.viewProfile } : null}
+      // Name only: the place shows after opening the harvest (owner, 2026-12-22).
+      seller={farmer ? { text: farmer.name, href: farmerHref, linkText: tx.viewProfile } : null}
       meta={
         <>
           {/* Buyer rating — tap to read reviews. Only when at least one exists. */}
@@ -1266,7 +1294,7 @@ function ComingSoonCard({ item }: { item: ProduceListing }) {
         )}
         <h3 className="font-bold text-[14px] leading-tight text-gg-primary truncate mt-1.5">{localizeName(item.name, lang, item.translations)}</h3>
         {farmer && (
-          <p className="text-[12px] text-gg-muted truncate">{farmer.name} · {farmer.village}</p>
+          <p className="text-[12px] text-gg-muted truncate">{farmer.name}</p>
         )}
       </div>
       {farmer && (
@@ -1300,25 +1328,35 @@ function LoadingSkeleton() {
   )
 }
 
-/* ─── Distance empty state ──────────────────────────────── */
-function DistanceEmptyState({ filter, area, onClear }: { filter: 'local' | 'far'; area?: string | null; onClear: () => void }) {
+/* ─── Grid heading ──────────────────────────────────────── */
+function FeedHeading({ title, count }: { title: string; count: number | null }) {
+  const { L } = useLang()
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <h2 className="gg-serif text-[22px] font-bold text-gg-primary">{title}</h2>
+      {count !== null && (
+        <span className="text-[12px] font-semibold text-gg-muted tabular-nums whitespace-nowrap">
+          {count} {L('items', 'వస్తువులు')}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/* ─── No farmer, near or far, can reach this buyer ──────── */
+function NothingReachesState({ area, onChangeLocation }: { area: string; onChangeLocation: () => void }) {
   const { L } = useLang()
   return (
     <div className="text-center py-14">
       <div className="text-6xl mb-4">📍</div>
-      <p className="text-gray-800 font-bold text-lg">
-        {filter === 'local'
-          ? L(`No local farmers near ${area ?? 'you'} yet`, `${area ?? 'మీ'} దగ్గర ఇంకా స్థానిక రైతులు లేరు`)
-          : L(`No far-away farmer sends to ${area ?? 'your area'} yet`, `దూరంలోని ఏ రైతూ ఇంకా ${area ?? 'మీ ప్రాంతానికి'} పంపడం లేదు`)}
-      </p>
-      <p className="text-gray-400 text-xs mt-2 leading-snug px-8">
-        {L('Farmers nearby may not have set their location yet.', 'దగ్గరలోని రైతులు ఇంకా లొకేషన్ పెట్టలేదు.')}
+      <p className="text-gray-800 font-bold text-lg px-6">
+        {L(`No farmer sends to ${area} yet`, `ఏ రైతూ ఇంకా ${area}కి పంపడం లేదు`)}
       </p>
       <button
-        onClick={onClear}
+        onClick={onChangeLocation}
         className="mt-5 bg-gg-primary text-white font-semibold px-6 py-3 rounded-full text-sm"
       >
-        {L('Show all harvests', 'అన్ని కోతలు చూపించు')}
+        {L('Change location', 'లొకేషన్ మార్చండి')}
       </button>
     </div>
   )
@@ -1330,7 +1368,7 @@ function EmptyState() {
   return (
     <div className="text-center py-14">
       <div className="text-6xl mb-4">🔍</div>
-      <p className="text-gray-800 font-bold text-lg">{L('No harvests found', 'కోతలు కనుగొనబడలేదు')}</p>
+      <p className="text-gray-800 font-bold text-lg">{L('No products found', 'ఉత్పత్తులు కనుగొనబడలేదు')}</p>
       <p className="text-gray-400 text-sm mt-2">
         {L('Try a different search or category', 'వేరే వెతకండి లేదా వేరే వర్గాన్ని ఎంచుకోండి')}
       </p>
