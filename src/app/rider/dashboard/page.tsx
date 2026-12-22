@@ -237,6 +237,12 @@ export default function RiderDashboardPage() {
             >
               {L('Log out', 'లాగౌట్')}
             </button>
+            <Link href="/delete-account?as=rider" className="text-green-300/80 text-[11px] underline whitespace-nowrap">
+              {L('Delete account', 'ఖాతా తొలగించండి')}
+            </Link>
+            <Link href="/privacy" className="text-green-300/80 text-[11px] underline whitespace-nowrap">
+              {L('Privacy', 'గోప్యత')}
+            </Link>
           </div>
         </div>
       </div>

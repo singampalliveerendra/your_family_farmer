@@ -475,6 +475,8 @@ export default function HomeLanding({
           <Link href="/consumer" className="hover:text-lime-700 dark:hover:text-lime-300">{L('Browse harvests', 'కోతలు చూడండి')}</Link>
           <Link href="/farmer/login" className="hover:text-lime-700 dark:hover:text-lime-300">{L('Farmer login', 'రైతు లాగిన్')}</Link>
           <Link href="/aggregator/login" className="hover:text-lime-700 dark:hover:text-lime-300">{L('Aggregator login', 'అగ్రిగేటర్ లాగిన్')}</Link>
+          <Link href="/privacy" className="hover:text-lime-700 dark:hover:text-lime-300">{L('Privacy policy', 'గోప్యతా విధానం')}</Link>
+          <Link href="/delete-account" className="hover:text-lime-700 dark:hover:text-lime-300">{L('Delete account', 'ఖాతా తొలగింపు')}</Link>
         </div>
 
         {/* Contact. Real mailto:/tel: links, not plain text — on a phone the

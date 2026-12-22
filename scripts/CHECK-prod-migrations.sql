@@ -290,6 +290,15 @@ SELECT * FROM (
     CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_name='farmers' AND column_name='local_min_order')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- account-deletion-migration.sql. Without it "Delete my account" and the
+  -- moderator's Account deletions page say "not set up yet". Google Play needs
+  -- it before the app is submitted.
+  SELECT 44, 'account-deletion', 'account_deletion_requests + delete_buyer_account()',
+    CASE WHEN EXISTS (SELECT 1 FROM information_schema.tables
+      WHERE table_name='account_deletion_requests')
+     AND EXISTS (SELECT 1 FROM pg_proc WHERE proname='delete_buyer_account')
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 
@@ -306,3 +315,26 @@ FROM farmers
 WHERE method IS NOT NULL
   AND method NOT IN ('natural', 'organic', 'low_chemical', 'chemical')
 GROUP BY method;
+
+
+-- ================================================================
+-- Before running #44 (account-deletion): columns its functions touch.
+-- Read-only. Every row must say PRESENT, or the delete fails at run time
+-- (plpgsql only checks column names when the function first runs).
+-- ================================================================
+SELECT t.tbl, t.col,
+  CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns c
+    WHERE c.table_schema='public' AND c.table_name=t.tbl AND c.column_name=t.col)
+  THEN 'PRESENT' ELSE 'MISSING' END AS status
+FROM (VALUES
+  ('orders','buyer_email'), ('orders','delivery_landmark'), ('orders','delivery_alt_phone'),
+  ('orders','buyer_aggregator_id'), ('orders','pickup_phone'), ('orders','pickup_location_phone'),
+  ('produce_reviews','reviewer_phone'), ('reviews','reviewer_phone'), ('reviews','reviewer_location'),
+  ('escalations','raised_by_phone'), ('escalations','raised_by_id'), ('demand_intents','consumer_id'),
+  ('notify_requests','requester_phone'), ('dashboard_preferences','phone'), ('notifications','phone'),
+  ('otp_sessions','phone'), ('farmer_otps','phone'), ('source_farmers','phone'), ('payout_accounts','owner_id'),
+  ('harvests','paused'), ('farmers','how_we_aggregate'), ('farmers','contact_person'), ('farmers','translations'),
+  ('farmers','business_cert_url'), ('farmers','organic_certificate_url'), ('farmers','other_links'),
+  ('farmers','pickup_location_phones'), ('farmers','import_mapping'), ('farmers','facebook_url')
+) AS t(tbl, col)
+ORDER BY status, tbl, col;

@@ -1,0 +1,212 @@
+'use client'
+
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+import { useLang } from '@/lib/LanguageContext'
+import BackButton from '@/components/BackButton'
+import { BRAND, DELETION_DAYS, LEGAL, SITE, legalOr } from '@/lib/legal'
+
+/* The privacy policy (2026-12-22, for Google Play).
+ *
+ * The full policy is in English: it is the legal text, and a machine-made
+ * Telugu copy of a legal text is worse than none. A Telugu summary sits on top
+ * so a Telugu reader still learns the essentials. Every statement here was
+ * checked against the code on 2026-12-22 — keep it true when features change
+ * (new data collected, a new outside service, a new kind of account). */
+
+export default function PrivacyContent() {
+  const { L, lang } = useLang()
+
+  return (
+    <main className="min-h-screen bg-gray-50 pb-12">
+      <div className="bg-green-800 px-4 pt-6 pb-8">
+        <BackButton fallback="/" className="!text-white/90" />
+        <h1 className="text-white text-xl font-extrabold leading-tight mt-3">
+          🔒 {L('Privacy Policy', 'గోప్యతా విధానం')}
+        </h1>
+        <p className="text-green-100 text-xs mt-1">
+          {BRAND} · {SITE} · {L('Last updated', 'చివరి మార్పు')}: {LEGAL.updated}
+        </p>
+      </div>
+
+      <div className="px-4 -mt-4 space-y-3 max-w-2xl mx-auto">
+        {lang === 'te' && (
+          <Card title="సంక్షిప్తంగా (తెలుగు)">
+            <ul className="list-disc pl-4 space-y-1.5">
+              <li>మీ పేరు, ఫోన్ నంబర్, డెలివరీ చిరునామా ఆర్డర్ పూర్తి చేయడానికి మాత్రమే తీసుకుంటాం.</li>
+              <li>మీ సమాచారాన్ని మేము ఎవరికీ అమ్మం. ప్రకటనలు లేవు.</li>
+              <li>మీరు ఆర్డర్ చేసిన రైతుకు, డెలివరీ వ్యక్తికి మాత్రమే మీ పేరు, ఫోన్, చిరునామా కనిపిస్తాయి.</li>
+              <li>చెల్లింపులు Cashfree ద్వారా జరుగుతాయి. మీ కార్డ్ / UPI పిన్ మేము చూడం.</li>
+              <li>
+                మీ ఖాతాను ఎప్పుడైనా తొలగించవచ్చు:{' '}
+                <Link href="/delete-account" className="font-bold text-green-700 underline">ఖాతా తొలగించండి</Link>.
+              </li>
+              <li>పూర్తి విధానం క్రింద ఇంగ్లీష్‌లో ఉంది.</li>
+            </ul>
+          </Card>
+        )}
+
+        <Card title="1. Who we are">
+          <p>
+            {BRAND} ({SITE}, and the {BRAND} Android app) is a marketplace that connects farmers and
+            aggregators in Andhra Pradesh and Telangana directly with buyers. It is run by{' '}
+            <b>{legalOr(LEGAL.businessName)}</b>, {legalOr(LEGAL.address)} (&quot;we&quot;, &quot;us&quot;).
+          </p>
+          <p>
+            This policy explains what information we collect, why, who we share it with, how long we
+            keep it, and your choices. By using {BRAND} you agree to it.
+          </p>
+        </Card>
+
+        <Card title="2. What we collect">
+          <p className="font-bold text-gray-800">Buyers</p>
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Name, mobile number and a password (stored only as a one-way hash).</li>
+            <li>Delivery address, landmark, pincode and an alternate phone, if you save or enter them.</li>
+            <li>Your orders, payments status, ratings, reviews, complaints and crop requests.</li>
+            <li>Farmers you follow.</li>
+          </ul>
+          <p className="font-bold text-gray-800 pt-1">Farmers and aggregators</p>
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Name, mobile number, password hash, village, district, farm address and farm location (map point).</li>
+            <li>Farm story, photos of the farm and produce, certificates, and social media links you add.</li>
+            <li>Produce listings, prices, stock, harvests and orders.</li>
+            <li>Payout details you give us: UPI ID / QR code, bank account number and IFSC.</li>
+            <li>For aggregators: the growers you buy from (name, phone, address) and your plan payments.</li>
+          </ul>
+          <p className="font-bold text-gray-800 pt-1">Delivery riders</p>
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Name, mobile number, alternate phone, password hash, vehicle type and number, service areas and pincodes.</li>
+            <li>A photo of an ID proof, seen only by our moderators to approve you.</li>
+          </ul>
+          <p className="font-bold text-gray-800 pt-1">Everyone</p>
+          <ul className="list-disc pl-4 space-y-1">
+            <li>
+              <b>Location:</b> if you allow it, your phone&apos;s location is used to show farms near you and
+              whether produce can be delivered to you. A buyer&apos;s location stays on the phone; it is not
+              stored in your account. A farmer&apos;s farm point is saved so buyers can see how far it is.
+            </li>
+            <li><b>Photos and camera:</b> only the photos you choose to upload.</li>
+            <li><b>Notifications:</b> only if you allow them, for order updates.</li>
+            <li>
+              <b>Technical data:</b> login cookies that keep you signed in, your language choice, and
+              server logs (time, page, IP address) kept for security and fixing errors.
+            </li>
+          </ul>
+          <p>We do not use advertising, ad trackers or third-party analytics.</p>
+        </Card>
+
+        <Card title="3. Why we use it">
+          <ul className="list-disc pl-4 space-y-1">
+            <li>To create your account and let you log in.</li>
+            <li>To take, confirm, deliver, track and refund orders.</li>
+            <li>To send order messages and login codes by WhatsApp or SMS.</li>
+            <li>To show farmers&apos; produce and stories to buyers.</li>
+            <li>To pay farmers and riders, and to bill aggregator plans.</li>
+            <li>To handle complaints, stop fraud and keep the service safe.</li>
+            <li>To keep accounting and tax records the law requires.</li>
+          </ul>
+        </Card>
+
+        <Card title="4. Who we share it with">
+          <ul className="list-disc pl-4 space-y-1">
+            <li>
+              <b>The other side of your order.</b> The farmer or aggregator you buy from, and the delivery
+              rider, see your name, phone and delivery address for that order. A buyer sees the
+              farmer&apos;s name, village, pickup place and phone for their order.
+            </li>
+            <li><b>The public.</b> A farmer&apos;s or aggregator&apos;s profile, farm story, photos and listings are public, like a shop front.</li>
+            <li><b>Our moderators</b>, who approve sellers and riders and handle complaints in their area.</li>
+            <li>
+              <b>Service providers</b> who work for us: Supabase (database and file storage), Vercel
+              (hosting), Cashfree Payments (payments and refunds — we never see your card details or UPI
+              PIN), Meta WhatsApp Business (order messages and login codes), 2Factor (SMS login codes),
+              and Google Gemini (translating the text farmers write about their farm and produce between
+              English and Telugu — no buyer data is sent).
+            </li>
+            <li><b>The law.</b> When a court, police or government authority requires it.</li>
+          </ul>
+          <p>We do not sell or rent your personal information to anyone.</p>
+        </Card>
+
+        <Card title="5. How long we keep it">
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Your account information: until you delete your account.</li>
+            <li>
+              Order records (item, quantity, price, date, payment and refund): kept after an account is
+              deleted, because the farmer needs them for their sales and the law requires accounting
+              records — but your name, phone, email and address are removed from them.
+            </li>
+            <li>Login codes expire within minutes. Server logs are kept for a short period, for security.</li>
+          </ul>
+        </Card>
+
+        <Card title="6. Deleting your account">
+          <ul className="list-disc pl-4 space-y-1">
+            <li><b>Buyers</b> can delete their account themselves, at once: Settings → Delete my account.</li>
+            <li>
+              <b>Farmers, aggregators and delivery riders</b> send a request from Settings → Delete my
+              account. A moderator first closes any open orders, then completes it within {DELETION_DAYS} days.
+            </li>
+            <li>
+              <b>Without the app</b>, or if you cannot log in, use{' '}
+              <Link href="/delete-account" className="font-bold text-green-700 underline">{SITE}/delete-account</Link>.
+              We may call you on the account&apos;s phone to confirm it is you.
+            </li>
+          </ul>
+          <p>
+            What is deleted: your name, phone, password, address, saved details, follows, crop requests,
+            photos, payout details and login. What is kept: order records without your personal details,
+            and your star ratings without your name.
+          </p>
+        </Card>
+
+        <Card title="7. Your rights">
+          <p>
+            You can see and correct your details in your profile, ask us for a copy of the information we
+            hold about you, withdraw a permission (location, notifications) in your phone&apos;s settings, or
+            delete your account. Write to us using the contact below; we reply within 30 days.
+          </p>
+        </Card>
+
+        <Card title="8. Security">
+          <p>
+            Data travels over HTTPS. Passwords are stored as salted hashes. The database is reached only
+            by our servers. Farm and produce photos are public by design; ID proofs, bank details and
+            phone numbers are seen only by the people who need them. No system is perfectly secure, so please keep your password private.
+          </p>
+        </Card>
+
+        <Card title="9. Children">
+          <p>{BRAND} is for people aged 18 and over. We do not knowingly collect information from children.</p>
+        </Card>
+
+        <Card title="10. Changes">
+          <p>
+            We may update this policy. The date at the top shows the latest version; important changes
+            will be shown in the app.
+          </p>
+        </Card>
+
+        <Card title="11. Contact and grievance officer">
+          <p>For privacy questions, data requests or complaints:</p>
+          <ul className="list-none space-y-1">
+            <li>Grievance Officer: <b>{legalOr(LEGAL.grievanceOfficer)}</b></li>
+            <li>{legalOr(LEGAL.businessName)}, {legalOr(LEGAL.address)}</li>
+            <li>Email: <a href={`mailto:${LEGAL.email}`} className="text-green-700 font-bold underline">{LEGAL.email}</a></li>
+            <li>Phone / WhatsApp: <a href={`tel:${LEGAL.phone.replace(/\s/g, '')}`} className="text-green-700 font-bold underline">{LEGAL.phone}</a></li>
+          </ul>
+        </Card>
+      </div>
+    </main>
+  )
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="bg-white rounded-2xl border border-gray-100 p-4 text-sm text-gray-700 leading-relaxed space-y-2">
+      <h2 className="font-extrabold text-gray-900 text-base">{title}</h2>
+      {children}
+    </section>
+  )
+}

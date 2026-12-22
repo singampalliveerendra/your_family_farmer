@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { NextRequest } from 'next/server'
 import { getFarmerSessionFromRequest } from '@/lib/farmer-session'
 import { getModeratorId, getModeratorZone, isModeratorRequest } from '@/lib/moderator-session'
+import { isDeletedSellerSlug } from '@/lib/accountDeletion'
 
 /* Who may change what — the server half of the security fix (2026-11-04).
  * Every write to produce_listings, harvests, farmers, media and farm photos
@@ -17,8 +18,11 @@ export function svc(): SupabaseClient {
 export async function requireSeller(req: NextRequest, supabase: SupabaseClient = svc()): Promise<{ id: string; account_type: string | null } | null> {
   const session = getFarmerSessionFromRequest(req)
   if (!session) return null
-  const { data } = await supabase.from('farmers').select('id, account_type').eq('id', session.farmerId).maybeSingle()
-  return data ? { id: (data as { id: string }).id, account_type: (data as { account_type?: string | null }).account_type ?? null } : null
+  const { data } = await supabase.from('farmers').select('id, account_type, slug').eq('id', session.farmerId).maybeSingle()
+  // A closed account (moderator finished its deletion) keeps its row for the
+  // orders, but an old cookie must not open it again.
+  if (!data || isDeletedSellerSlug((data as { slug?: string | null }).slug)) return null
+  return { id: (data as { id: string }).id, account_type: (data as { account_type?: string | null }).account_type ?? null }
 }
 
 export type ListingRef = { id: string; farmer_id: string; status: string | null; unit: string | null; source_farmer_id: string | null }

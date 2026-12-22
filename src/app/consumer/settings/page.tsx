@@ -107,6 +107,12 @@ export default function ConsumerSettingsPage() {
             ↪ {L('Log out', 'లాగౌట్')}
           </button>
         )}
+
+        {/* Google Play: privacy policy and account deletion reachable in-app. */}
+        <Group>
+          <Row href="/privacy" icon="🔒" label={L('Privacy policy', 'గోప్యతా విధానం')} />
+          {loggedIn && <Row href="/delete-account?as=buyer" icon="🗑️" label={L('Delete my account', 'నా ఖాతా తొలగించండి')} />}
+        </Group>
       </div>
     </main>
   )

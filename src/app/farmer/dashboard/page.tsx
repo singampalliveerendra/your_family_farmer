@@ -1053,6 +1053,15 @@ export default function FarmerDashboard() {
             <div className="border-t border-gray-100">
               <SellerSwitchRole current={farmer?.account_type === 'aggregator' ? 'aggregator' : 'farmer'} />
             </div>
+            {/* Google Play: privacy policy and account deletion reachable in-app. */}
+            <div className="border-t border-gray-100 pt-1 flex items-center justify-between">
+              <Link href="/privacy" className="py-2.5 text-xs text-gray-600 underline">
+                {L('🔒 Privacy policy', 'గోప్యతా విధానం')}
+              </Link>
+              <Link href="/delete-account?as=seller" className="py-2.5 text-xs text-red-600 underline">
+                {L('Delete my account', 'నా ఖాతా తొలగించండి')}
+              </Link>
+            </div>
           </div>
         </div>
       )}

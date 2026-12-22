@@ -22,6 +22,7 @@ const NAV: NavItem[] = [
   { label: 'Reports', href: '/moderator/reports', ready: true },
   { label: 'Order reports', href: '/moderator/order-report', ready: true },
   { label: 'Subscriptions', href: '/moderator/subscriptions', ready: true },
+  { label: 'Account deletions', href: '/moderator/deletions', ready: true },
 ]
 
 export default function ModeratorShell({
