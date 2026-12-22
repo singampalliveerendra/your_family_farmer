@@ -124,6 +124,7 @@ describe('owner changes, 2026-12-21 (fourth round)', () => {
     expect(home).toMatch(/<ProduceChipRow glass /)
     expect(home).not.toMatch(/rounded-2xl bg-gg-sage border border-gg-line px-2 py-2/)
     expect(home).toMatch(/onClick: \(\) => pickCategory\(chip\.key\)/)
+    expect(home).toMatch(/if \(key !== 'all'\) scrollToHarvests\(\)/)
     expect(home).toMatch(/id="fresh-harvests"/)
     expect(home).toMatch(/getElementById\('fresh-harvests'\)\?\.scrollIntoView/)
     expect(tile).toMatch(/backdrop-blur/)
@@ -167,5 +168,12 @@ describe('owner changes, 2026-12-22', () => {
   })
   it('still draws 15 cards at a time across both groups', () => {
     expect(home).toMatch(/displayItems\.slice\(0, visibleCount\)/)
+  })
+})
+
+describe('Fresh from farms / All products tap (owner, 2026-12-22)', () => {
+  it('scrolls down to the harvests; with no location it asks for that first', () => {
+    const sw = home.slice(home.indexOf('FEED_LOCATION_FILTERS.map('), home.indexOf('<ProduceChipRow'))
+    expect(sw).toMatch(/setShowLocationSheet\(true\)\s*else scrollToHarvests\(\)/)
   })
 })

@@ -81,6 +81,16 @@ body {
   letter-spacing: -0.01em;
 }
 
+/* English chosen, but the server's Telugu is still on the page: keep the
+   layout and photos, leave the words unpainted until the app has switched them
+   (script in app/layout.tsx, removed by src/lib/LanguageContext.tsx). */
+html.lang-wait body > :not(.splash-overlay),
+html.lang-wait body > :not(.splash-overlay) *,
+html.lang-wait body > :not(.splash-overlay) *::placeholder {
+  color: transparent !important;
+  transition: none !important;
+}
+
 /* Hide scrollbar for chip strips */
 .scrollbar-hide::-webkit-scrollbar {
   display: none;

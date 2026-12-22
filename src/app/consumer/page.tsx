@@ -237,15 +237,18 @@ export default function ConsumerPage() {
   const [method, setMethod]           = useState(() => (restored?.filters.method === 'chemical' ? 'all' : restored?.filters.method) ?? 'all')
   const [category, setCategory]       = useState(() => restored?.filters.category ?? 'all')
   const [suggestOpen, setSuggestOpen] = useState(false)
-  // A category tap filters AND scrolls down to the harvests (owner,
-  // 2026-12-21). "All" only clears the filter — no jump.
-  const pickCategory = useCallback((key: string) => {
-    setCategory(key)
-    if (key === 'all') return
+  // Next frame, so the list has already changed to the new pick.
+  const scrollToHarvests = useCallback(() => {
     requestAnimationFrame(() => {
       document.getElementById('fresh-harvests')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
   }, [])
+  // A category tap filters AND scrolls down to the harvests (owner,
+  // 2026-12-21). "All" only clears the filter — no jump.
+  const pickCategory = useCallback((key: string) => {
+    setCategory(key)
+    if (key !== 'all') scrollToHarvests()
+  }, [scrollToHarvests])
   // Harvest-list sort + farmer filter (Trello: sort/filter the harvests list).
   const [sortBy, setSortBy]           = useState<'fresh' | 'rating' | 'purchases'>(() => restored?.filters.sortBy ?? 'fresh')
   const [farmerFilter, setFarmerFilter] = useState(() => restored?.filters.farmerFilter ?? 'all')
@@ -768,7 +771,10 @@ export default function ConsumerPage() {
               aria-pressed={distanceFilter === f}
               onClick={() => {
                 setDistanceFilter(f)
+                // No location yet: ask for it first. Otherwise go straight to
+                // the harvests (owner, 2026-12-22).
                 if (f !== 'all' && !(consumerLat && consumerLng)) setShowLocationSheet(true)
+                else scrollToHarvests()
               }}
               className={`min-w-0 truncate rounded-full px-2 py-2 text-[13px] font-semibold leading-tight whitespace-nowrap transition-colors ${
                 distanceFilter === f ? 'bg-gg-primary text-white' : 'text-gg-muted active:text-gg-primary'
