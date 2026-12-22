@@ -129,27 +129,3 @@ export function matchesCategoryKeywords(p: SearchableProduce, keywords: string[]
   const haystack = produceNameHaystack(p)
   return keywords.some((kw) => haystack.includes(kw.toLowerCase()))
 }
-
-/** Shortest query that opens the suggestion list under the search box. */
-export const SUGGEST_MIN_CHARS = 2
-
-/**
- * The few listings to suggest under the search box as the buyer types
- * (owner, 2026-12-21: "water" → Watermelon, tap → its page). Name and variety
- * only, both languages — a description mentioning water must not suggest
- * every crop. A name that STARTS with the query (any word of it) ranks first;
- * the feed's own order breaks ties.
- */
-export function pickSearchSuggestions<T extends SearchableProduce>(items: T[], query: string, max = 6): T[] {
-  const q = query.trim().normalize('NFC').toLowerCase()
-  if (q.length < SUGGEST_MIN_CHARS) return []
-  const ranked: { item: T; rank: number; i: number }[] = []
-  items.forEach((item, i) => {
-    const hay = produceNameHaystack(item)
-    if (!hay.includes(q)) return
-    const wordStart = hay.startsWith(q) || hay.includes(` ${q}`)
-    ranked.push({ item, rank: wordStart ? 0 : 1, i })
-  })
-  ranked.sort((a, b) => a.rank - b.rank || a.i - b.i)
-  return ranked.slice(0, max).map((r) => r.item)
-}
