@@ -2,6 +2,7 @@
 
 import { useLang } from '@/lib/LanguageContext'
 import type { SavedAddress } from '@/lib/savedAddress'
+import { CART_INPUT, CART_LABEL } from '@/components/consumer/CartParts'
 
 // The delivery-address inputs, shared by the cart's "different address" form
 // and the /consumer/profile "My address" page so the two never drift apart.
@@ -14,8 +15,8 @@ export default function AddressFields({
 }) {
   const { L } = useLang()
   const set = (patch: Partial<SavedAddress>) => onChange({ ...value, ...patch })
-  const label = 'text-[11px] font-bold text-gray-600 uppercase tracking-wide block mb-1'
-  const input = 'w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-green-500 focus:outline-none'
+  const label = CART_LABEL
+  const input = CART_INPUT
 
   return (
     <>
@@ -66,7 +67,7 @@ export default function AddressFields({
       <div>
         <label className={label}>{L('Alternate phone (optional)', 'ప్రత్యామ్నాయ ఫోన్ (ఐచ్ఛికం)')}</label>
         <div className="flex gap-2">
-          <span className="flex items-center px-3 bg-white border border-gray-200 rounded-xl text-sm text-gray-600 font-medium">
+          <span className="flex items-center px-3 bg-gg-surface-low border border-gg-line rounded-xl text-[14px] text-gg-muted">
             +91
           </span>
           <input
@@ -76,7 +77,7 @@ export default function AddressFields({
             onChange={(e) => set({ altPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
             maxLength={10}
             placeholder={L('Family member / spouse', 'కుటుంబ సభ్యుడు / జీవిత భాగస్వామి')}
-            className={`flex-1 ${input.replace('w-full ', '')}`}
+            className={`flex-1 min-w-0 ${input.replace('w-full ', '')}`}
           />
         </div>
       </div>
