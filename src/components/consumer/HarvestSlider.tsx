@@ -7,12 +7,12 @@ import Link from 'next/link'
 import ViewProfilePill from '@/components/produce/ViewProfilePill'
 import { useLang } from '@/lib/LanguageContext'
 import { useCart } from '@/components/consumer/Cart'
-import { useAddHarvestToCart } from '@/components/consumer/FreshHarvestsTable'
 import { PRODUCE_BG, DEFAULT_PRODUCE_BG } from '@/components/produce/ProduceTile'
 import { packPriceTag } from '@/lib/packPricing'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
 import { harvestClock } from '@/lib/harvest'
-import type { HarvestSlides, SlideListing } from '@/lib/harvestSlides'
+import { formatQty, normalizeStep, stepDown, stepUp } from '@/lib/saleStep'
+import type { HarvestSlide, HarvestSlides, SlideListing } from '@/lib/harvestSlides'
 
 // The photo slider at the top of the buyer home (2026-12-18). Replaces the text
 // list of the "Fresh Harvests near you" box with the farmers' own photos, 4–5
@@ -21,7 +21,8 @@ import type { HarvestSlides, SlideListing } from '@/lib/harvestSlides'
 // Sliding is the browser's own horizontal scroll with snap points, so a finger
 // swipe is native-smooth on every phone; the timer only scrolls it for the buyer.
 // A touch pauses the timer (the buyer is looking), and it resumes a few seconds
-// after they let go. Buyers who asked their phone for less motion get no timer.
+// after they let go. A tap on + / − keeps that slide on screen until the buyer
+// swipes on (owner, 2026-12-22), and never opens another page. Buyers who asked their phone for less motion get no timer.
 
 /** Time on each slide before it moves on by itself. */
 export const AUTO_SLIDE_MS = 2500
@@ -39,17 +40,25 @@ export type SliderIntro = {
   todayPill?: string | null
 }
 
-export default function HarvestSlider<T extends SlideListing>({ mode, slides, intro }: HarvestSlides<T> & { intro?: SliderIntro | null }) {
+export default function HarvestSlider<T extends SlideListing>({ mode, slides, intro, onAdd }: HarvestSlides<T> & {
+  intro?: SliderIntro | null
+  /** Puts this slide's produce in the cart; false = nothing left to add. */
+  onAdd: (slide: HarvestSlide<T>) => Promise<boolean>
+}) {
   const { lang, L } = useLang()
   const router = useRouter()
   const { cart, setQty } = useCart()
-  const { adding, addHarvestToCart } = useAddHarvestToCart()
+  // The slide being added, and the one that turned out to be sold out.
+  const [addingKey, setAddingKey] = useState<string | null>(null)
+  const [soldOutKey, setSoldOutKey] = useState<string | null>(null)
 
   const trackRef = useRef<HTMLDivElement | null>(null)
   const [active, setActive] = useState(0)
   const activeRef = useRef(0)
   const touching = useRef(false)
   const resumeAt = useRef(0)
+  // The slide whose + / − was tapped: no automatic sliding while it is showing.
+  const stayOn = useRef<number | null>(null)
 
   const goTo = useCallback((i: number) => {
     const track = trackRef.current
@@ -88,6 +97,9 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
     const timer = setInterval(() => {
       if (touching.current || Date.now() < resumeAt.current) return
       if (document.visibilityState !== 'visible') return
+      // The buyer is choosing a quantity here. Swiping to another slide lifts it.
+      if (stayOn.current === activeRef.current) return
+      stayOn.current = null
       goTo((activeRef.current + 1) % count)
     }, AUTO_SLIDE_MS)
     return () => clearInterval(timer)
@@ -115,6 +127,21 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
     ? { lead: L('Fresh from', 'మీ స్థానిక'), accent: L('local farmers', 'రైతుల నుండి') }
     : HEAD[mode]
   const title = `${lead} ${accent}`
+
+  // Tapped while it was still sliding: bring the tapped slide back and stay.
+  const stay = (i: number) => {
+    stayOn.current = i
+    goTo(i)
+  }
+
+  const add = async (s: HarvestSlide<T>) => {
+    if (addingKey) return
+    setAddingKey(s.key)
+    setSoldOutKey(null)
+    const ok = await onAdd(s).catch(() => false)
+    setAddingKey(null)
+    if (!ok) setSoldOutKey(s.key)
+  }
 
   return (
     <section className="self-start" aria-roledescription="carousel" aria-label={title}>
@@ -187,7 +214,10 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
         {slides.map((s, j) => {
           const i = j + (intro ? 1 : 0)
           const name = localizeName(s.item.name, lang, s.item.translations)
-          const inCart = s.harvestId ? cart[s.harvestId] : undefined
+          const cartKey = s.harvestId ?? s.item.id
+          const inCart = cart[cartKey]
+          const step = normalizeStep(inCart?.saleStep, inCart?.unit)
+          const atMax = inCart?.stockQty != null && inCart.qty >= inCart.stockQty
           const open = () => router.push(s.harvestId ? `/consumer/harvest/${s.harvestId}` : `/consumer/produce/${s.item.id}`)
           // Caption under the photo: what it is and its price, then who grew
           // it and when it was picked.
@@ -233,6 +263,9 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
                   {s.harvestedAt && (
                     <p className="text-[11px] font-semibold text-gg-success truncate">🕒 {harvestClock(s.harvestedAt, L)}</p>
                   )}
+                  {soldOutKey === s.key && !inCart && (
+                    <p role="status" className="text-[12px] font-semibold text-gg-on-warn-bg">{L('Out of stock now', 'ఇప్పుడు అయిపోయింది')}</p>
+                  )}
                   {grower && (
                     <p className="flex items-center gap-1.5 min-w-0 text-[12px] text-gg-muted">
                       <span className="truncate">{grower}</span>
@@ -251,26 +284,26 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
                   )}
                 </div>
 
-              {/* The cart button the box always had: + adds this pick; once in
-                  the cart it becomes − qty +. A produce with no live pick opens
-                  its page, where Add lives. Taps never also open the slide. */}
-              <div className="flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                {inCart && s.harvestId ? (
+              {/* + adds this produce; once in the cart it becomes − qty +. The
+                  slide stays put for both, and taps never also open it. */}
+              <div className="flex-shrink-0" onClick={(e) => { e.stopPropagation(); stay(i) }}>
+                {inCart ? (
                   <span className="inline-flex items-center gap-0.5 bg-gg-primary text-white rounded-full p-0.5">
                     <button
                       type="button"
-                      onClick={() => setQty(s.harvestId!, (inCart.qty ?? 1) - 1)}
+                      onClick={() => setQty(cartKey, stepDown(inCart.qty, step))}
                       aria-label={L('Remove one', 'ఒకటి తీసివేయండి')}
                       className="w-8 h-8 rounded-full text-white text-lg font-bold leading-none active:bg-gg-primary-2"
                     >
                       −
                     </button>
-                    <span className="min-w-[1.5rem] text-center text-[13px] font-semibold tabular-nums">{inCart.qty}</span>
+                    <span className="min-w-[1.5rem] text-center text-[13px] font-semibold tabular-nums">{formatQty(inCart.qty)}</span>
                     <button
                       type="button"
-                      onClick={() => setQty(s.harvestId!, (inCart.qty ?? 0) + 1)}
+                      disabled={atMax}
+                      onClick={() => setQty(cartKey, stepUp(inCart.qty, step, inCart.stockQty))}
                       aria-label={L('Add one', 'ఒకటి జోడించండి')}
-                      className="w-8 h-8 rounded-full text-white text-lg font-bold leading-none active:bg-gg-primary-2"
+                      className="w-8 h-8 rounded-full text-white text-lg font-bold leading-none active:bg-gg-primary-2 disabled:text-white/40"
                     >
                       +
                     </button>
@@ -278,21 +311,12 @@ export default function HarvestSlider<T extends SlideListing>({ mode, slides, in
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!s.harvest) { open(); return }
-                      void addHarvestToCart({
-                        id: s.harvest.id,
-                        produce_listing_id: s.item.id,
-                        harvested_at: s.harvest.harvested_at,
-                        stock_qty: s.harvest.stock_qty,
-                        shelf_life_days: s.harvest.shelf_life_days,
-                      })
-                    }}
-                    disabled={!!(s.harvestId && adding[s.harvestId])}
+                    onClick={() => void add(s)}
+                    disabled={addingKey === s.key}
                     aria-label={L('Add to cart', 'బుట్టలో వేయండి')}
                     className="w-9 h-9 rounded-full bg-gg-primary text-white text-xl font-bold leading-none flex items-center justify-center active:scale-95 disabled:opacity-60"
                   >
-                    {s.harvestId && adding[s.harvestId] ? <span className="text-sm">…</span> : '+'}
+                    {addingKey === s.key ? <span className="text-sm">…</span> : '+'}
                   </button>
                 )}
               </div>

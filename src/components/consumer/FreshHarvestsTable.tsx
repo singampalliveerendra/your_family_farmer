@@ -69,9 +69,8 @@ function isStillFresh(r: HarvestRow): boolean {
 export type AddableHarvest = Pick<HarvestRow, 'id' | 'harvested_at' | 'produce_listing_id' | 'stock_qty' | 'shelf_life_days'>
 
 /**
- * The + button's add, shared by the harvest list and the home photo slider
- * (2026-12-18) so both put exactly the same line in the cart. `adding` holds the
- * harvest ids being fetched-and-added, so the button can show a spinner and
+ * The + button's add for the harvest list. (The home's photo slider uses the
+ * cards' own cart line, src/lib/feedCartLine.ts.) `adding` holds the harvest ids being fetched-and-added, so the button can show a spinner and
  * ignore double taps.
  */
 export function useAddHarvestToCart() {
