@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import { createContext, useContext, useState, useLayoutEffect, ReactNode } from 'react'
 import { t, Language, TranslationKey } from './translations'
 
 type LanguageContextType = {
@@ -39,9 +39,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // the effect below) keeps the server-rendered markup and the first client
   // render in the same language, so there is no English flash before Telugu
   // paints — which on a slow 4G phone would be most of the first second.
+  // Someone who chose English is covered by the `lang-wait` class instead: the
+  // server's Telugu words stay unpainted until the switch below is on screen.
   const [lang, setLangState] = useState<Language>('te')
 
-  useEffect(() => {
+  // Layout effect: the switch to English lands before the browser paints.
+  useLayoutEffect(() => {
     const saved = typeof window !== 'undefined' ? localStorage.getItem('yff_lang') : null
     if (saved === 'en' || saved === 'te') {
       setLangState(saved)
@@ -52,6 +55,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       writeLangCookie('te')
     }
   }, [])
+
+  useLayoutEffect(() => {
+    if (lang === 'en') document.documentElement.classList.remove('lang-wait')
+  }, [lang])
 
   const setLang = (next: Language) => {
     setLangState(next)
