@@ -60,6 +60,9 @@ describe('the cart page (Stitch design, 2026-12-22)', () => {
   it('a cancelled attempt drops its checkout id before the cancel is sent', () => {
     expect(cart.match(/forgetCheckout\(\)\n\s+(await|return) fetch\('\/api\/orders\/abandon'/g)?.length).toBe(3)
   })
+  it('a deposit that was not paid says the order was not placed', () => {
+    expect(cart).toContain("'Deposit not paid. Your order was not placed.'")
+  })
   it('keeps every feature of the old cart', () => {
     for (const s of ['cargoByFarmer', 'pickupPhoneByFarmer', 'farmerPickupPhones', 'saveAddressForNext', 'chooseOtherAddress', 'preorderExpectedDate',
       'codDepositPercent', 'localMinMessage', 'cargoMinMessage', 'onClick={clear}', 'packsText', 'transportCharge']) expect(cart, s).toContain(s)
