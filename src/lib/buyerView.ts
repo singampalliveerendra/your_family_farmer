@@ -35,43 +35,6 @@ export function sellerDashboardPath(role: SellerRole): string {
   return role === 'aggregator' ? '/aggregator/dashboard' : '/farmer/dashboard'
 }
 
-/* Seller-side paths come first: /farmer/dashboard is a seller page while
- * /farmer/<slug> is a buyer page, so the two lists have to be tested in this
- * order or the dashboard itself would carry the "you are shopping" bar. */
-const SELLER_PREFIXES = [
-  '/farmer/dashboard',
-  '/farmer/login',
-  '/farmer/signup',
-  '/farmer/complaints',
-  '/aggregator',
-  '/moderator',
-  '/rider',
-  '/admin',
-]
-
-const BUYER_PREFIXES = ['/consumer', '/region', '/farmer']
-
-/** Prefix match on path SEGMENTS: '/consumer' covers '/consumer/cart' but not
- *  some future '/consumers-something'. */
-function isUnder(pathname: string, prefix: string): boolean {
-  return pathname === prefix || pathname.startsWith(`${prefix}/`)
-}
-
-/**
- * Whether the "you are browsing as a buyer" bar belongs on this page.
- *
- * True on the buyer surfaces only — including a farmer's own public profile,
- * which is the page the "preview my shop" switch lands on. A seller in buyer
- * view still holds a live seller session, so they can land back on the
- * dashboard at any time; the bar there would offer them a way back to the page
- * they are already on.
- */
-export function showsBuyerViewBar(pathname: string | null | undefined): boolean {
-  if (!pathname) return false
-  if (SELLER_PREFIXES.some((p) => isUnder(pathname, p))) return false
-  return BUYER_PREFIXES.some((p) => isUnder(pathname, p))
-}
-
 /* ---- browser-only cookie access ---- */
 
 export function writeBuyerView(role: SellerRole): void {

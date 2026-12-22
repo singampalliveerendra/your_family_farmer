@@ -1,7 +1,7 @@
 'use client'
 
 import { feedCartLine, type FeedTransport } from '@/lib/feedCartLine'
-import { packPriceTag } from '@/lib/packPricing'
+import { addPriceTag, packPriceTag } from '@/lib/packPricing'
 import { Fragment, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, startTransition } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -1020,6 +1020,7 @@ function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }:
   const { tx, lang, L } = useLang()
   const { cart, addItem, setQty } = useCart()
   const inCart = cart[cartKey]
+  const priceTag = addPriceTag(item, lang)
 
   // A real seller is enough to buy from. The farmer's phone is not public
   // since the security fix (2026-11-04), so it can't be the test — it was, and
@@ -1151,8 +1152,8 @@ function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }:
             emoji: item.emoji,
             method: item.method,
             // A pack produce shares "₹25/250 g pack" (2026-11-10).
-            pricePerUnit: packPriceTag(item)?.price ?? item.price_tier_1_price,
-            unit: packPriceTag(item) ? `${packPriceTag(item)!.pack} pack` : unit,
+            pricePerUnit: priceTag?.amount,
+            unit: packPriceTag(item) ? `${packPriceTag(item)!.pack} pack` : priceTag?.per ?? unit,
             farmerName: farmer?.name,
             farmerVillage: farmer?.village,
             imageUrl: coverImageUrl(item),
@@ -1183,10 +1184,10 @@ function ProduceCard({ item, harvest, soldOut, transport, priority, anchorKey }:
           )}
         </>
       }
-      // Sold in packs: "₹25/250 g" — the price of one pack (2026-11-10).
-      price={packPriceTag(item)
-        ? { main: `₹${packPriceTag(item)!.price}`, unit: packPriceTag(item)!.pack }
-        : { main: item.price_tier_1_price ? `₹${item.price_tier_1_price}` : '—', unit: localizeUnit(unit, lang) }}
+      // The price of what + adds: one pack, or one step ("₹40/500 g", with
+      // ₹80/kg under it) — owner, 2026-12-22.
+      price={{ main: priceTag?.price ?? '—', unit: priceTag?.per ?? localizeUnit(unit, lang) }}
+      priceNote={priceTag?.perUnit ? <p className="text-[11px] text-gg-muted tabular-nums">{priceTag.perUnit}</p> : null}
       // With nothing left it names the next harvest instead of declaring the
       // produce dead — amber (waiting), never red (gone).
       badge={(liveStock != null || isOutOfStock) ? {

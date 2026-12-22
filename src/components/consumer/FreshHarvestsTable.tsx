@@ -8,7 +8,8 @@ import { readWithSaleMode } from '@/lib/wholesaleVisibility'
 import { closedSellerIds } from '@/lib/sellerVisibility'
 import { useCart, EditableQty } from '@/components/consumer/Cart'
 import { useLang } from '@/lib/LanguageContext'
-import { localizeName } from '@/lib/localizeName'
+import { localizeName, localizeUnit } from '@/lib/localizeName'
+import { normalizeStep, stepDown, stepUp } from '@/lib/saleStep'
 import { harvestRelTime, freshnessLeftDays, isPickedTodayOrYesterday } from '@/lib/harvest'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
 import { CONSUMER_VISIBLE_STATUSES } from '@/lib/produceStatus'
@@ -315,7 +316,7 @@ function HarvestTable({ variant }: { variant: Variant }) {
                     <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); setQty(r.id, (cart[r.id]?.qty ?? 1) - 1) }}
+                        onClick={(e) => { e.stopPropagation(); setQty(r.id, stepDown(cart[r.id].qty, normalizeStep(cart[r.id].saleStep, cart[r.id].unit))) }}
                         aria-label={L('Remove one', 'ఒకటి తీసివేయండి')}
                         className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-green-50 text-green-700 text-base leading-none active:scale-95"
                       >
@@ -323,15 +324,16 @@ function HarvestTable({ variant }: { variant: Variant }) {
                       </button>
                       <EditableQty
                         qty={cart[r.id]?.qty ?? 1}
-                        unit="kg"
+                        unit={localizeUnit(cart[r.id].unit || 'kg', lang)}
                         max={cart[r.id]?.stockQty}
+                        step={normalizeStep(cart[r.id].saleStep, cart[r.id].unit)}
                         onChange={(n) => setQty(r.id, n)}
                         inputClassName="text-sm font-bold text-gray-900"
                         unitClassName="text-sm font-bold text-gray-900"
                       />
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); setQty(r.id, (cart[r.id]?.qty ?? 0) + 1) }}
+                        onClick={(e) => { e.stopPropagation(); setQty(r.id, stepUp(cart[r.id].qty, normalizeStep(cart[r.id].saleStep, cart[r.id].unit), cart[r.id].stockQty)) }}
                         aria-label={L('Add one', 'ఒకటి జోడించండి')}
                         className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-green-600 text-white text-base leading-none active:scale-95"
                       >
