@@ -134,9 +134,15 @@ describe('owner changes, 2026-12-21 (fourth round)', () => {
     expect(slider).toMatch(/aspect-\[5\/2\]/)
     expect(slider).toMatch(/🔥 \{L\('Most bought'/)
   })
-  it('the search box suggests products as you type, each opening its product page', () => {
-    expect(home).toMatch(/pickSearchSuggestions\(available, search\)/)
-    expect(home).toMatch(/href=\{`\/consumer\/produce\/\$\{s\.id\}`\}/)
+  it('the search box suggests words; a tap or the search button shows them all below (2026-12-22)', () => {
+    expect(home).toMatch(/suggestSearches\(reachable, search, lang\)/)
+    const box = home.slice(home.indexOf('<ProduceSearchBox'), home.indexOf('FEED_LOCATION_FILTERS.map'))
+    expect(home).toMatch(/search\.trim\(\) \? nearCount \+ otherCount/)
+    expect(box).toMatch(/onSearch=\{runSearch\}/)
+    expect(box).toMatch(/onClick=\{\(\) => runSearch\(text\)\}/)
+    expect(box).not.toMatch(/<Link|href=|<Image/)
+    const run = home.slice(home.indexOf('const runSearch'), home.indexOf('// Harvest-list sort'))
+    expect(run).toMatch(/setCategory\('all'\)[\s\S]*scrollToHarvests\(\)/)
   })
 })
 

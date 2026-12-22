@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRef, useState, type ReactNode } from 'react'
+import { useLang } from '@/lib/LanguageContext'
 import ViewProfilePill from '@/components/produce/ViewProfilePill'
 
 /* One product tile in a 2-column grid — the look of the consumer home grid,
@@ -258,21 +259,54 @@ function ClockIcon() {
   )
 }
 
-/** The search box above both grids. */
-export function ProduceSearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+export function SearchIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
   return (
-    <div className="relative">
-      <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gg-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35" strokeLinecap="round"/>
-      </svg>
+    <svg aria-hidden className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35" strokeLinecap="round"/>
+    </svg>
+  )
+}
+
+/** The search box above both grids. With `onSearch` (the buyer home) it gets a
+ *  search button, also on the phone's keyboard, and a ✕ that clears it. */
+export function ProduceSearchBox({ value, onChange, placeholder, onSearch }: { value: string; onChange: (v: string) => void; placeholder: string; onSearch?: (v: string) => void }) {
+  const { L } = useLang()
+  const inputRef = useRef<HTMLInputElement>(null)
+  return (
+    <form role="search" className="relative" onSubmit={(e) => { e.preventDefault(); onSearch?.(value) }}>
+      {!onSearch && <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gg-muted" />}
       <input
+        ref={inputRef}
         type="search"
+        enterKeyHint="search"
+        autoComplete="off"
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full pl-10 pr-4 py-2.5 border border-gg-line bg-white rounded-full text-[15px] text-gray-900 placeholder:text-gg-muted focus:border-gg-primary focus:outline-none"
+        className={`w-full py-2.5 border border-gg-line bg-white rounded-full text-[15px] text-gray-900 placeholder:text-gg-muted focus:border-gg-primary focus:outline-none ${onSearch ? 'pl-4 pr-20 [&::-webkit-search-cancel-button]:hidden' : 'pl-10 pr-4'}`}
       />
-    </div>
+      {onSearch && (
+        <div className="absolute right-1 inset-y-0 flex items-center">
+          {value && (
+            <button
+              type="button"
+              onClick={() => { onChange(''); inputRef.current?.focus() }}
+              aria-label={L('Clear search', 'వెతుకులాట తీసివేయండి')}
+              className="w-9 h-9 rounded-full text-gg-muted text-base leading-none active:text-gg-primary"
+            >
+              ✕
+            </button>
+          )}
+          <button
+            type="submit"
+            aria-label={L('Search', 'వెతకండి')}
+            className="w-9 h-9 rounded-full bg-gg-primary text-white flex items-center justify-center active:scale-95"
+          >
+            <SearchIcon size={16} />
+          </button>
+        </div>
+      )}
+    </form>
   )
 }
 

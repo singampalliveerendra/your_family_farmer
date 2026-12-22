@@ -22,7 +22,8 @@ import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
 import { todayInIndia, isPastDate } from '@/lib/date'
 import LocationSearch from '@/components/LocationSearch'
 import { DEFAULT_FEED_LOCATION_FILTER, FEED_LOCATION_FILTERS, FEED_LOCATION_LABELS, isNearby, loadFeedLocationFilter, reachesBuyer, saveFeedLocationFilter, sessionStore, type FeedLocationFilter } from '@/lib/feedLocation'
-import { matchesProduceQuery, matchesCategoryKeywords, pickSearchSuggestions } from '@/lib/produceSearch'
+import { matchesCategoryKeywords } from '@/lib/produceSearch'
+import { searchFeed, suggestSearches } from '@/lib/feedSearch'
 import { normalizeStep, stepUp, stepDown, formatQty } from '@/lib/saleStep'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { useLang } from '@/lib/LanguageContext'
@@ -31,7 +32,7 @@ import { harvestClock } from '@/lib/harvest'
 import { isSoldOutListing, splitFeed } from '@/lib/produceStatus'
 import { formatHarvestDate, nextHarvestDate } from '@/lib/harvestSchedule'
 import PreorderConfirm from '@/components/consumer/PreorderConfirm'
-import ProduceTile, { METHOD_PILL, DEFAULT_METHOD_PILL, PRODUCE_BG, DEFAULT_PRODUCE_BG, PRODUCE_GRID_CLASS, ProduceSearchBox, ProduceChipRow, type TileChip } from '@/components/produce/ProduceTile'
+import ProduceTile, { METHOD_PILL, DEFAULT_METHOD_PILL, PRODUCE_BG, DEFAULT_PRODUCE_BG, PRODUCE_GRID_CLASS, ProduceSearchBox, SearchIcon, ProduceChipRow, type TileChip } from '@/components/produce/ProduceTile'
 import { FEED_PAGE_SIZE, FEED_PREFETCH_MARGIN, nextVisibleCount, nextBatchCoverUrls } from '@/lib/feedPaging'
 import { readFeedSnapshot, saveFeedSnapshot, updateFeedSnapshot, pickAnchor, scrollDeltaFor, snapshotIsStale, feedViewKey, type FeedAnchor } from '@/lib/feedRestore'
 
@@ -222,7 +223,7 @@ type FeedData = {
 }
 
 export default function ConsumerPage() {
-  const { L } = useLang()
+  const { lang, L } = useLang()
   // Back from a product (or any page) within the same app session: start from
   // the snapshot — same cards, filters and spot — instead of the top
   // (src/lib/feedRestore.ts). Read once per mount; null on a fresh load or
@@ -251,6 +252,21 @@ export default function ConsumerPage() {
   const pickCategory = useCallback((key: string) => {
     setCategory(key)
     if (key !== 'all') scrollToHarvests()
+  }, [scrollToHarvests])
+  // A suggestion tap or the search button (owner, 2026-12-22): show every
+  // product of that kind and scroll down to them. It looks through everything,
+  // so an earlier category / method / farmer pick is cleared first.
+  const runSearch = useCallback((text: string) => {
+    const q = text.trim()
+    if (!q) return
+    setSearch(q)
+    setSuggestOpen(false)
+    setCategory('all')
+    setMethod('all')
+    setFarmerFilter('all')
+    // Closes the phone's keyboard, which would cover the results.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    scrollToHarvests()
   }, [scrollToHarvests])
   // Harvest-list sort + farmer filter (Trello: sort/filter the harvests list).
   const [sortBy, setSortBy]           = useState<'fresh' | 'rating' | 'purchases'>(() => restored?.filters.sortBy ?? 'fresh')
@@ -375,9 +391,9 @@ export default function ConsumerPage() {
   const filtered = useMemo<ProduceListing[]>(() => {
     let items = available
     const q = search.trim()
-    // matchesProduceQuery indexes each listing under BOTH languages, so a
-    // Telugu query finds an English-named crop and vice versa.
-    if (q) items = items.filter((p) => matchesProduceQuery(p, q))
+    // Both languages, and by name first: "oils" is every oil, not the incense
+    // whose description says "essential oils" (src/lib/feedSearch.ts).
+    if (q) items = searchFeed(items, q)
     if (method !== 'all') {
       items = items.filter((p) => p.method?.toLowerCase().includes(method.toLowerCase()))
     }
@@ -472,9 +488,13 @@ export default function ConsumerPage() {
     }
   }, [harvestSlides, buyer, L])
 
-  // Search-box suggestions from the whole feed (name / variety, both
-  // languages), not the filtered list — so a category pick never hides one.
-  const suggestions = useMemo(() => pickSearchSuggestions(available, search), [available, search])
+  // Search-box suggestions: words, from everything that can reach the buyer —
+  // not the filtered list, so a category pick never hides one.
+  const reachable = useMemo(
+    () => available.filter((p) => reachesBuyer(reachFor(p, p.farmer ? (p.farmer.area ?? farmerCoords(p.farmer)) : null, buyer))),
+    [available, buyer],
+  )
+  const suggestions = useMemo(() => suggestSearches(reachable, search, lang), [reachable, search, lang])
 
   // Filter (farmer + distance), expand each produce into one card PER harvest,
   // then sort (harvest date / rating / purchases).
@@ -745,39 +765,34 @@ export default function ConsumerPage() {
           row. Fresh from farms needs a location, so without one a tap opens
           the location sheet. Categories are small chips right under it. */}
       <div className="max-w-3xl mx-auto px-4 pt-3 space-y-3">
-        {/* Suggestions as the buyer types (owner, 2026-12-21): "water" →
-            Watermelon; a tap opens that product. The list still filters
-            below as before. */}
+        {/* Suggestions as the buyer types (owner, 2026-12-22): words only —
+            "oi" → Oils, Coconut oil. A tap, or the search button, shows them
+            all in the list below; it never opens one product. */}
         <div
           className="relative"
           onFocus={() => setSuggestOpen(true)}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSuggestOpen(false) }}
         >
-          <ProduceSearchBox value={search} onChange={(v) => { setSearch(v); setSuggestOpen(true) }} placeholder={L('Search products…', 'ఉత్పత్తులు వెతకండి…')} />
+          <ProduceSearchBox
+            value={search}
+            onChange={(v) => { setSearch(v); setSuggestOpen(true) }}
+            onSearch={runSearch}
+            placeholder={L('Search products…', 'ఉత్పత్తులు వెతకండి…')}
+          />
           {suggestOpen && suggestions.length > 0 && (
             <ul className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-80 overflow-y-auto rounded-2xl border border-gg-line bg-white shadow-lg py-1" aria-label={L('Suggestions', 'సూచనలు')}>
-              {suggestions.map((s) => {
-                const photo = s.image_urls?.[0] || s.image_url
-                return (
-                  <li key={s.id}>
-                    <Link
-                      href={`/consumer/produce/${s.id}`}
-                      onClick={() => setSuggestOpen(false)}
-                      className="flex items-center gap-3 px-3 py-2 active:bg-gg-surface-low hover:bg-gg-surface-low"
-                    >
-                      <span className="relative w-9 h-9 flex-shrink-0 rounded-lg overflow-hidden bg-gg-sage flex items-center justify-center text-lg">
-                        {photo ? <Image src={photo} alt="" fill sizes="36px" className="object-cover" /> : (s.emoji || '🌿')}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[14px] font-semibold text-gg-primary truncate">
-                          {s.name}{s.variety ? <span className="font-normal text-gg-muted"> · {s.variety}</span> : null}
-                        </span>
-                        {s.farmer?.name && <span className="block text-[12px] text-gg-muted truncate">{s.farmer.name}</span>}
-                      </span>
-                    </Link>
-                  </li>
-                )
-              })}
+              {suggestions.map((text) => (
+                <li key={text}>
+                  <button
+                    type="button"
+                    onClick={() => runSearch(text)}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-left active:bg-gg-surface-low hover:bg-gg-surface-low"
+                  >
+                    <SearchIcon className="flex-shrink-0 text-gg-muted" size={16} />
+                    <span className="min-w-0 truncate text-[15px] text-gg-primary">{text}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
         </div>
@@ -864,14 +879,17 @@ export default function ConsumerPage() {
         <div id="fresh-harvests" className="mb-3 px-1 scroll-mt-4">
           <FeedHeading
             title={
-              distanceFilter === 'all'
+              search.trim()
+                ? L(`Results for “${search.trim()}”`, `“${search.trim()}” ఫలితాలు`)
+              : distanceFilter === 'all'
                 ? L('All products', 'అన్ని ఉత్పత్తులు')
                 // No nearby farm has anything: the list is other farmers' only.
                 : nearCount === 0 && otherCount > 0
                   ? L('From other farmers', 'ఇతర రైతుల నుండి')
                   : L('Fresh Harvests', 'తాజా కోతలు')
             }
-            count={loading ? null : nearCount || otherCount}
+            // A search counts all its results, near and far.
+            count={loading ? null : search.trim() ? nearCount + otherCount : nearCount || otherCount}
           />
           {!loading && distanceFilter === 'local' && nearCount === 0 && otherCount > 0 && noFilters && area && (
             <p className="text-[12px] text-gg-muted mt-0.5">

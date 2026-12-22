@@ -5,7 +5,6 @@ import {
   matchesCategoryKeywords,
   produceNameHaystack,
   produceSearchHaystack,
-  pickSearchSuggestions,
 } from '@/lib/produceSearch'
 
 // Bilingual produce search (182f225). Crop names are stored however whoever
@@ -121,31 +120,5 @@ describe('hasTelugu', () => {
     expect(hasTelugu('Tomato / టమాటా')).toBe(true)
     expect(hasTelugu('Tomato')).toBe(false)
     expect(hasTelugu('')).toBe(false)
-  })
-})
-
-describe('pickSearchSuggestions (search box suggestions, 2026-12-21)', () => {
-  const items = [
-    { id: 'a', name: 'Banana', variety: null, description: 'Grown with drip water' },
-    { id: 'b', name: 'Watermelon', variety: 'Kiran', description: null },
-    { id: 'c', name: 'Bottle gourd', variety: null, description: null },
-    { id: 'd', name: 'Sweet Watermelon', variety: null, description: null },
-    { id: 'e', name: 'Rosewater apple', variety: null, description: null },
-  ]
-  const ids = (q: string, max?: number) => pickSearchSuggestions(items, q, max).map((i) => i.id)
-
-  it('"water" suggests the watermelons, word-start first; not the banana whose story mentions water', () => {
-    expect(ids('water')).toEqual(['b', 'd', 'e'])
-  })
-  it('nothing under 2 letters, nothing for a blank box', () => {
-    expect(ids('w')).toEqual([])
-    expect(ids('   ')).toEqual([])
-  })
-  it('case and spaces do not matter, and the list is capped', () => {
-    expect(ids('  WATER ')).toEqual(['b', 'd', 'e'])
-    expect(ids('water', 1)).toEqual(['b'])
-  })
-  it('finds by variety too', () => {
-    expect(ids('kiran')).toEqual(['b'])
   })
 })
