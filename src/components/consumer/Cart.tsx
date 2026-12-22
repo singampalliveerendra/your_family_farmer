@@ -7,10 +7,9 @@ import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { useLang } from '@/lib/LanguageContext'
-import { localizeName } from '@/lib/localizeName'
+import { localizeName, localizeUnit } from '@/lib/localizeName'
 import { compressImage } from '@/lib/imageCompress'
 import { DEFAULT_DELIVERY_BASE_FEE, DEFAULT_DELIVERY_EXTRA_FEE } from '@/lib/delivery-fee'
-import { computePlatformFee } from '@/lib/platform-fee'
 import { formatPickupSlots, type PickupSchedule, type PickupPhones } from '@/lib/pickup-slots'
 
 // ── RAZORPAY (disabled 2026-09-18) ── Checkout script, types and loader.
@@ -64,6 +63,11 @@ import { withoutBulkLines } from '@/lib/cartLine'
 import { cartSumText, packLabel, packPerUnit, packsText, smallUnitOf, type CartPackFields } from '@/lib/packPricing'
 import { cargoMinMessage, cargoNeeded, cargoShortBy, commonCargoServices, localMinMessage, localShortBy, parcelPaidBy, type CartCargoFields } from '@/lib/courierOptions'
 import { useSavedBuyer } from '@/lib/savedBuyer'
+import { cartBill } from '@/lib/cartBill'
+import {
+  CartSection, CartOption, CartTag, CartAlert, BillRow, CART_CARD, CART_INPUT, CART_LABEL,
+  BackIcon, TruckIcon, StallIcon, LeafIcon, BinIcon, PinIcon, PhonePayIcon, CashIcon, TickIcon, BasketIcon,
+} from '@/components/consumer/CartParts'
 
 export type CartItem = {
   listingId: string
@@ -134,7 +138,7 @@ import { DEFAULT_STEP, normalizeStep, snapToStep, stepUp, stepDown, formatQty, r
 import { formatHarvestDate } from '@/lib/harvestSchedule'
 import { summarizeCart, grownLineKey } from '@/lib/cartSummary'
 import { flightKeyframes, tapStillFresh } from '@/lib/cartFly'
-import { navKindFor } from '@/lib/bottomNav'
+import { BOTTOM_NAV_OFFSET, navKindFor } from '@/lib/bottomNav'
 import { isAddressComplete, formatAddress, type SavedAddress } from '@/lib/savedAddress'
 import { normalizeDeliveryMode, canPickup, canDeliver, effectiveFulfillment, lineFulfillment, isException, type Fulfillment } from '@/lib/fulfillment'
 import AddressFields from '@/components/consumer/AddressFields'
@@ -545,7 +549,6 @@ export function CartSheet({
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'upi'>('upi')
-  const [showMorePayment, setShowMorePayment] = useState(false)
   // ONE pickup/delivery choice for the whole order (src/lib/fulfillment.ts).
   // Lines whose produce the farmer doesn't allow that way fall back to the
   // other and are highlighted, instead of asking pickup/delivery per line.
@@ -580,7 +583,10 @@ export function CartSheet({
   // Set once the buyer types in the address form, so a saved address arriving
   // late (slow 4G) never overwrites what they've already entered.
   const addressTyped = useRef(false)
-  const [sentFarmers, setSentFarmers] = useState<Record<string, boolean>>({})
+  // Cash orders are placed one farmer at a time: whose is next, and what this
+  // checkout has already placed (the delivery charge is paid only once).
+  const [cashFarmer, setCashFarmer] = useState<string | null>(null)
+  const [placed, setPlaced] = useState({ count: 0, rider: false })
   const [pickupByFarmer, setPickupByFarmer] = useState<Record<string, string>>({})
   // Cargo produce (2026-11-10): the cargo service the buyer picks per farmer —
   // one parcel per farmer, from the services every cargo line lists.
@@ -993,6 +999,44 @@ export function CartSheet({
   const anyLocalShort = farmerGroups.some((g) => localShortOf(g).short > 0)
   const detailsMissing = baseDetailsMissing || deliveryDetailsMissing || anyPickupPhoneInvalid || anyCargoMissing || anyCargoShort || anyLocalShort
 
+  const notePlaced = (group: CartItem[]) => {
+    const rider = group.some((it) => deliveryOf(it) === 'home_delivery' && !isTransported(it))
+    setPlaced((p) => ({ count: p.count + 1, rider: p.rider || rider }))
+  }
+  // An unpaid attempt was cancelled. Unless another farmer's order of this
+  // checkout stands, start a new checkout id: the server counts the cancelled
+  // rows too, and would bill the retry differently from the total shown. Call it
+  // BEFORE the cancel request, so it can never land in the middle of a retry.
+  const forgetCheckout = () => { if (placed.count === 0) checkoutIdRef.current = null }
+
+  // The cart line holds no photo, so read the covers of what is in the cart.
+  // Best-effort: without one the line shows its emoji.
+  const [photos, setPhotos] = useState<Record<string, string>>({})
+  const photoIds = [...new Set(items.map((i) => i.listingId).filter(Boolean))].sort().join(',')
+  useEffect(() => {
+    if (!photoIds) return
+    let cancelled = false
+    supabase
+      .from('produce_listings')
+      .select('id, image_url, image_urls')
+      .in('id', photoIds.split(','))
+      .then(({ data }) => {
+        if (cancelled || !data) return
+        const map: Record<string, string> = {}
+        for (const l of data) {
+          const cover = (l.image_urls as string[] | null)?.[0] ?? (l.image_url as string | null)
+          if (cover) map[l.id as string] = cover
+        }
+        setPhotos(map)
+      })
+    return () => { cancelled = true }
+  }, [photoIds])
+
+  // Everything ordered or removed: the next cart is a new checkout.
+  useEffect(() => {
+    if (items.length === 0) setPlaced({ count: 0, rider: false })
+  }, [items.length])
+
   const showToast = (msg: string) => {
     setToast(msg)
     setTimeout(() => setToast(''), 3000)
@@ -1085,7 +1129,7 @@ export function CartSheet({
   // a confirmed order the buyer never paid a deposit on.
   const payCodDeposit = async (
     group: CartItem[],
-    placed: { orderIds: string[]; total: number; codDeposit: number; codBalanceDue: number; guestToken?: string },
+    order: { orderIds: string[]; total: number; codDeposit: number; codBalanceDue: number; guestToken?: string },
   ) => {
     const f = group[0]
     const buyerPhone = phone.replace(/\D/g, '').slice(-10)
@@ -1098,18 +1142,19 @@ export function CartSheet({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderIds: placed.orderIds, guestToken: placed.guestToken }),
+        body: JSON.stringify({ orderIds: order.orderIds, guestToken: order.guestToken }),
       })
         .then((r) => r.json().catch(() => null))
         .catch(() => null),
     ])
 
     const abandonOrders = async () => {
+      forgetCheckout()
       await fetch('/api/orders/abandon', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderIds: placed.orderIds, guestToken: placed.guestToken }),
+        body: JSON.stringify({ orderIds: order.orderIds, guestToken: order.guestToken }),
       }).catch(() => {})
     }
 
@@ -1131,10 +1176,10 @@ export function CartSheet({
       farmerVillage: f.farmerVillage,
       farmerPhone: f.farmerPhone,
       upiId: '',
-      amount: placed.codDeposit,
-      codBalanceDue: placed.codBalanceDue,
-      orderIds: placed.orderIds,
-      guestToken: placed.guestToken,
+      amount: order.codDeposit,
+      codBalanceDue: order.codBalanceDue,
+      orderIds: order.orderIds,
+      guestToken: order.guestToken,
       farmerId: f.farmerId,
       buyerName: name.trim(),
       buyerPhone,
@@ -1155,7 +1200,7 @@ export function CartSheet({
     //   amount: createRes.amount,
     //   currency: createRes.currency,
     //   name: f.farmerName,
-    //   description: `Deposit — ₹${placed.codBalanceDue} due in cash on delivery`,
+    //   description: `Deposit — ₹${order.codBalanceDue} due in cash on delivery`,
     //   order_id: createRes.razorpayOrderId,
     //   prefill: { name: name.trim(), contact: buyerPhone },
     //   theme: { color: '#15803d' },
@@ -1164,7 +1209,7 @@ export function CartSheet({
     //       if (settled) return
     //       setPayingOnline(null)
     //       resetPaymentScreen()
-    //       showToast(L('Deposit not paid. Your order was not placed.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
+    //       showToast(L('Deposit not paid. Your order was not order.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
     //       void abandonOrders()
     //     },
     //   },
@@ -1204,12 +1249,12 @@ export function CartSheet({
     // })
     // rzp.open()
     // Cashfree: open the checkout, then let the server decide what happened.
-    const outcome = await runCashfreeCheckout(createRes, { guestToken: placed.guestToken }, () => setConfirmingPay(true))
+    const outcome = await runCashfreeCheckout(createRes, { guestToken: order.guestToken }, () => setConfirmingPay(true))
     setPayingOnline(null)
     setConfirmingPay(false)
     if (outcome.kind === 'paid') {
       clearFarmer(f.farmerId)
-      setSentFarmers((s) => ({ ...s, [f.farmerId]: true }))
+      notePlaced(group)
       setOnlinePaid(true)
       setUpiScreen({ ...summary, transactionId: outcome.paymentId })
       setPaidDone(true)
@@ -1217,7 +1262,7 @@ export function CartSheet({
     }
     resetPaymentScreen()
     if (outcome.kind === 'unpaid') {
-      showToast(L('Deposit not paid. Your order was not placed.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
+      showToast(L('Deposit not paid. Your order was not order.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
       void abandonOrders()
       return
     }
@@ -1240,7 +1285,9 @@ export function CartSheet({
     saveInfo({ name: name.trim(), phone: phone.trim() })
     const f = group[0]
     const buyerPhone = phone.replace(/\D/g, '').slice(-10)
+    setPlacingUpiOrder(f.farmerId)
     const result = await placeOrderViaApi(group, 'cod')
+    setPlacingUpiOrder(null)
     if (!result.ok) {
       showToast(result.error)
       return
@@ -1258,7 +1305,7 @@ export function CartSheet({
       return
     }
 
-    setSentFarmers((s) => ({ ...s, [f.farmerId]: true }))
+    notePlaced(group)
     // Show the "Order placed!" success screen (cash variant) — same screen the
     // UPI / online flows use. Without this the cart just empties and the buyer
     // never gets a confirmation. cashMode keeps the persist effect from leaving
@@ -1270,7 +1317,10 @@ export function CartSheet({
       farmerPhone: f.farmerPhone,
       upiId: '',
       qrCodeUrl: undefined,
-      amount: result.total,
+      // `total` is the goods only; the buyer hands over the fees as well.
+      amount: result.total + result.platformFee + result.deliveryFee,
+      platformFee: result.platformFee,
+      deliveryFee: result.deliveryFee,
       orderIds: result.orderIds,
       guestToken: result.guestToken,
       farmerId: f.farmerId,
@@ -1365,6 +1415,19 @@ export function CartSheet({
       return
     }
 
+    // Undo a placed-but-unpaid order: the buyer failed or cancelled payment, so
+    // the order must not be initiated. Cancels the pending rows and frees the
+    // reserved stock server-side.
+    const abandonOrders = async () => {
+      forgetCheckout()
+      await fetch('/api/orders/abandon', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderIds: result.orderIds, guestToken: result.guestToken }),
+      }).catch(() => {})
+    }
+
     // 2. Load Checkout and create the matching Razorpay order in parallel.
     const [scriptOk, createRes] = await Promise.all([
       loadCashfreeScript(),
@@ -1379,11 +1442,13 @@ export function CartSheet({
     ])
 
     if (!scriptOk || !window.Cashfree) {
+      void abandonOrders()
       setPayingOnline(null)
       showToast(L('Could not load the payment screen. Check your connection.', 'చెల్లింపు స్క్రీన్ లోడ్ కాలేదు. మీ కనెక్షన్ చూడండి.'))
       return
     }
     if (!createRes?.ok) {
+      void abandonOrders()
       setPayingOnline(null)
       showToast(createRes?.error ?? L('Could not start payment. Please try again.', 'చెల్లింపు ప్రారంభించలేకపోయాం. మళ్ళీ ప్రయత్నించండి.'))
       return
@@ -1422,18 +1487,6 @@ export function CartSheet({
     // // Once the payment succeeds we mark it settled so a trailing dismiss/failed
     // // event can never abandon an order the buyer actually paid for.
     // let settled = false
-    // Undo a placed-but-unpaid order: the buyer failed or cancelled payment, so
-    // the order must not be initiated. Cancels the pending rows and frees the
-    // reserved stock server-side.
-    const abandonOrders = async () => {
-      await fetch('/api/orders/abandon', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderIds: result.orderIds, guestToken: result.guestToken }),
-      }).catch(() => {})
-    }
-
     // ── RAZORPAY (disabled 2026-09-18, replaced by Cashfree below) ──
     // // 3. Open Razorpay Checkout.
     // const rzp = new window.Razorpay({
@@ -1545,13 +1598,15 @@ export function CartSheet({
     const buyerPhone = phone.replace(/\D/g, '').slice(-10)
 
     // Cancel a set of placed-but-unpaid orders and release their stock.
-    const abandon = (ids: string[]) =>
-      fetch('/api/orders/abandon', {
+    const abandon = (ids: string[]) => {
+      forgetCheckout()
+      return fetch('/api/orders/abandon', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderIds: ids, guestBatches }),
       }).catch(() => {})
+    }
 
     // 1. Place every farmer's orders (status pending), gathering all ids and the
     //    running subtotal. If any group fails, undo the ones already placed.
@@ -1807,101 +1862,84 @@ export function CartSheet({
   // Shell chrome — full-page route (/consumer/cart) vs the legacy dimmed
   // bottom-sheet overlay. The route version reads like a proper checkout page.
   const shellOuter = fullPage
-    ? 'min-h-screen bg-gray-50'
+    ? 'min-h-screen bg-gg-surface'
     : 'fixed inset-0 z-[200] bg-black/50 flex items-end justify-center'
   const shellInner = fullPage
-    ? 'bg-white w-full max-w-md mx-auto min-h-screen flex flex-col'
-    : 'bg-white w-full max-w-md rounded-t-3xl max-h-[92vh] flex flex-col'
+    ? 'bg-gg-surface w-full max-w-md mx-auto min-h-screen flex flex-col'
+    : 'bg-gg-surface w-full max-w-md rounded-t-3xl max-h-[92vh] flex flex-col overflow-y-auto'
   const shellInnerCentered = fullPage
-    ? 'bg-white w-full max-w-md mx-auto min-h-screen px-6 py-10 flex flex-col items-center justify-center text-center gap-4'
-    : 'bg-white w-full max-w-md rounded-t-3xl px-6 py-10 flex flex-col items-center text-center gap-4'
+    ? 'bg-gg-surface w-full max-w-md mx-auto min-h-screen px-6 py-10 flex flex-col items-center justify-center text-center gap-4'
+    : 'bg-gg-surface w-full max-w-md rounded-t-3xl px-6 py-10 flex flex-col items-center text-center gap-4'
   const headerRound = fullPage ? '' : 'rounded-t-3xl'
 
   // Success screen — shown after I Have Paid or Cash on Pickup
   if (upiScreen && paidDone) {
+    // Cash orders go one farmer at a time, so the others are still in the cart.
+    // Staying here (not leaving through onClose) keeps the same checkout id:
+    // the next farmer then pays only the extra stop, not the full delivery
+    // charge again.
+    const left = items.length
     return (
       <div className={shellOuter}>
         <div className={shellInnerCentered}>
           <div className="relative w-16 h-16">
-            <span className={`order-success-ring ${cashMode ? 'bg-amber-300' : 'bg-green-300'}`} aria-hidden />
-            <div className={`order-success-icon relative w-16 h-16 rounded-full flex items-center justify-center text-3xl font-black ${cashMode ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>
-              {cashMode ? '💵' : '✓'}
+            <span className="order-success-ring bg-gg-success-bg" aria-hidden />
+            <div className="order-success-icon relative w-16 h-16 rounded-full flex items-center justify-center bg-gg-success-bg text-gg-success">
+              <TickIcon />
             </div>
           </div>
           <div className="order-success-rise">
-            <h2 className="font-extrabold text-gray-900 text-xl">
+            <h2 className="gg-serif font-semibold text-gg-primary text-2xl">
               {cashMode ? L('Order placed!', 'ఆర్డర్ పెట్టారు!') : onlinePaid ? L('Payment successful!', 'చెల్లింపు విజయవంతం!') : L('Payment recorded!', 'చెల్లింపు నమోదైంది!')}
             </h2>
-            <p className={`font-semibold mt-0.5 ${cashMode ? 'text-amber-700' : 'text-green-700'}`}>
-              {cashMode
-                ? L('Cash on Pickup', 'నగదు పికప్')
-                : onlinePaid
-                  ? L('Paid online', 'ఆన్‌లైన్ చెల్లింపు')
-                  : L('Payment recorded!', 'చెల్లింపు నమోదైంది!')}
+            <p className="text-[14px] text-gg-muted mt-1">
+              {[upiScreen.farmerName, cashMode
+                ? L('Pay in cash', 'నగదు చెల్లింపు')
+                : onlinePaid ? L('Paid online', 'ఆన్‌లైన్ చెల్లింపు') : ''].filter(Boolean).join(' · ')}
             </p>
           </div>
-          <div className="bg-gray-50 rounded-2xl px-5 py-4 w-full text-left space-y-1">
-            <p className="text-xs text-gray-500 font-medium">{cashMode ? L('Amount to pay', 'చెల్లించవలసిన మొత్తం') : L('Amount paid', 'చెల్లించిన మొత్తం')}</p>
-            <p className="text-lg font-black text-green-900">₹{upiScreen.amount}</p>
-            {((upiScreen.platformFee ?? 0) > 0 || (upiScreen.deliveryFee ?? 0) > 0) && (
-              <div className="text-[11px] text-gray-500 space-y-0.5">
-                <p>{L('Includes', 'వీటితో సహా')}:</p>
-                {(upiScreen.platformFee ?? 0) > 0 && (
-                  <p className="flex justify-between">
-                    <span>{L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')}</span>
-                    <span className="font-semibold text-gray-700">₹{upiScreen.platformFee}</span>
-                  </p>
-                )}
-                {(upiScreen.deliveryFee ?? 0) > 0 && (
-                  <p className="flex justify-between">
-                    <span>{L('Delivery charge', 'డెలివరీ ఛార్జీ')}</span>
-                    <span className="font-semibold text-gray-700">₹{upiScreen.deliveryFee}</span>
-                  </p>
-                )}
-              </div>
+          <div className={`${CART_CARD} px-4 py-4 w-full text-left space-y-2`}>
+            {(upiScreen.platformFee ?? 0) > 0 && <BillRow label={L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} value={`₹${upiScreen.platformFee}`} />}
+            {(upiScreen.deliveryFee ?? 0) > 0 && <BillRow label={L('Delivery charge', 'డెలివరీ ఛార్జీ')} value={`₹${upiScreen.deliveryFee}`} />}
+            <div className="flex items-center justify-between font-bold text-gg-primary">
+              <span className="text-[15px]">{cashMode ? L('Amount to pay', 'చెల్లించవలసిన మొత్తం') : L('Amount paid', 'చెల్లించిన మొత్తం')}</span>
+              <span className="text-[18px] tabular-nums">₹{upiScreen.amount}</span>
+            </div>
+            {(upiScreen.codBalanceDue ?? 0) > 0 && (
+              <BillRow label={L('Still to pay in cash', 'ఇంకా నగదుగా చెల్లించాలి')} value={`₹${upiScreen.codBalanceDue}`} />
             )}
             {!cashMode && upiScreen.transactionId && (
-              <div className="pt-2">
-                <p className="text-xs text-gray-500 font-medium">{L('Transaction ID', 'లావాదేవీ ID')}</p>
-                <p className="font-mono text-sm font-bold text-gray-900 break-all">{upiScreen.transactionId}</p>
-              </div>
+              <p className="pt-2 border-t border-gg-line text-[12px] text-gg-muted break-all">
+                {L('Transaction ID', 'లావాదేవీ ID')}: <span className="font-mono text-gg-primary">{upiScreen.transactionId}</span>
+              </p>
             )}
           </div>
-          {cashMode ? (
-            <p className="text-sm text-gray-600 leading-snug">
-              Pay ₹{upiScreen.amount} in cash when you collect your order from the farmer.
-            </p>
-          ) : onlinePaid ? (
-            <>
-              <p className="text-sm text-gray-600 leading-snug">
-                {L('Payment confirmed', 'చెల్లింపు నిర్ధారించబడింది')}
-              </p>
-              <p className="text-xs text-gray-400 leading-snug">
-                {L('The farmer has been notified and will prepare your order.', 'రైతుకు తెలియజేశాం, వారు మీ ఆర్డర్ సిద్ధం చేస్తారు.')}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-gray-600 leading-snug">
-                {L('Waiting for farmer confirmation', 'రైతు నిర్ధారణ కోసం వేచి ఉంది')}
-              </p>
-              <p className="text-xs text-gray-400 leading-snug">
-                {L('The farmer will check their UPI app and confirm your payment.', 'రైతు తమ UPI యాప్ చూసి మీ చెల్లింపును ధృవీకరిస్తారు.')}
-              </p>
-            </>
+          <p className="text-[13px] text-gg-muted leading-snug">
+            {cashMode
+              ? L('Pay this amount in cash when you receive your order.', 'ఆర్డర్ అందుకున్నప్పుడు ఈ మొత్తం నగదుగా చెల్లించండి.')
+              : onlinePaid
+                ? L('The farmer has been notified and will prepare your order.', 'రైతుకు తెలియజేశాం, వారు మీ ఆర్డర్ సిద్ధం చేస్తారు.')
+                : L('The farmer will check their UPI app and confirm your payment.', 'రైతు తమ UPI యాప్ చూసి మీ చెల్లింపును ధృవీకరిస్తారు.')}
+          </p>
+          {left > 0 && (
+            <button
+              type="button"
+              onClick={() => { resetPaymentScreen(); window.scrollTo(0, 0) }}
+              className="w-full min-h-[50px] bg-gg-primary text-white font-semibold rounded-2xl text-[15px] active:opacity-90"
+            >
+              {left === 1 ? L('Order the 1 item left', 'మిగిలిన 1 వస్తువు ఆర్డర్ చేయండి') : L(`Order the ${left} items left`, `మిగిలిన ${left} వస్తువులు ఆర్డర్ చేయండి`)}
+            </button>
           )}
-          <Link
-            href="/consumer/orders"
-            className="w-full text-center text-sm font-semibold text-green-700 underline"
-          >
-            {L('Check order status', 'ఆర్డర్ స్థితి చూడండి')}
-          </Link>
           <button
+            type="button"
             onClick={() => { resetPaymentScreen(); onClose() }}
-            className="w-full bg-green-700 text-white font-bold py-4 rounded-xl text-base active:bg-green-800"
+            className={`w-full min-h-[50px] font-semibold rounded-2xl text-[15px] ${left > 0 ? 'border border-gg-line bg-white text-gg-primary' : 'bg-gg-primary text-white active:opacity-90'}`}
           >
             {L('Done', 'మూసివేయి')}
           </button>
+          <Link href="/consumer/orders" className="text-[14px] font-semibold text-gg-primary underline underline-offset-4 py-2">
+            {L('Check order status', 'ఆర్డర్ స్థితి చూడండి')}
+          </Link>
         </div>
       </div>
     )
@@ -2105,793 +2143,547 @@ export function CartSheet({
     )
   }
 
+  const anyCod = farmerGroups.some((g) => liveCodEnabled[g[0].farmerId])
+  // Cash is only on offer while some farmer in the cart takes it.
+  const payBy = anyCod ? paymentMethod : 'upi'
+  const takesCash = (g: CartItem[]) => liveCodEnabled[g[0].farmerId] === true
+  // Online pays the whole cart at once. Cash is one order per farmer, so the
+  // buyer picks whose comes next; that one is billed first (it carries the
+  // delivery charge, the others an extra stop).
+  const cashGroup = farmerGroups.find((g) => takesCash(g) && g[0].farmerId === cashFarmer) ?? farmerGroups.find(takesCash)
+  const billGroups = payBy === 'cod' && cashGroup
+    ? [cashGroup, ...farmerGroups.filter((g) => g !== cashGroup)]
+    : farmerGroups
+  const bill = cartBill({
+    groups: billGroups.map((g) => ({
+      farmerId: g[0].farmerId,
+      lines: g.map((it) => ({ amount: (it.pricePerKg ?? 0) * it.qty, transport: isTransported(it) ? it.transportCharge : null })),
+    })),
+    feePercent: platformFeePercent,
+    base: deliveryBase,
+    extra: deliveryExtra,
+    riderDelivery: anyRiderDelivery || placed.rider,
+    baseCharged: placed.count > 0,
+  })
+  const oneByOne = payBy === 'cod' && farmerGroups.length > 1
+  const payNow = oneByOne ? bill.farmers[0].total : bill.total
+  const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`
+
+  const groupPickupMissing = (g: CartItem[]) =>
+    g.some((it) => deliveryOf(it) === 'self_pickup') && (g[0].farmerPickupLocations?.length ?? 0) > 0 && !pickupByFarmer[g[0].farmerId]
+
+  // What still stops the order, in page order. "Place order" goes there and
+  // says so, instead of sitting greyed out with no reason.
+  const firstProblem = (): { id: string; msg: string } | null => {
+    for (const g of farmerGroups) {
+      const { min, short } = localShortOf(g)
+      if (short > 0) { const m = localMinMessage(g[0].farmerName, min, short); return { id: `cart-farmer-${g[0].farmerId}`, msg: L(m.en, m.te) } }
+    }
+    if (baseDetailsMissing) return { id: 'cart-details', msg: L('Enter your name and 10-digit WhatsApp number.', 'మీ పేరు, 10 అంకెల వాట్సాప్ నంబర్ ఇవ్వండి.') }
+    if (deliveryDetailsMissing) return { id: 'cart-address', msg: L('Enter your full address and 6-digit PIN code.', 'పూర్తి చిరునామా, 6 అంకెల పిన్ కోడ్ ఇవ్వండి.') }
+    for (const g of farmerGroups) {
+      const id = `cart-cargo-${g[0].farmerId}`
+      const { min, short } = cargoShortOf(g)
+      if (short > 0) { const m = cargoMinMessage(g[0].farmerName, min, short); return { id, msg: L(m.en, m.te) } }
+      if (cargoMissing(g)) return { id, msg: L('Choose a cargo service near you.', 'మీ దగ్గర ఉన్న కార్గో సర్వీస్ ఎంచుకోండి.') }
+    }
+    const pickupGroups = payBy === 'cod' && cashGroup ? [cashGroup] : farmerGroups
+    const noPoint = pickupGroups.find(groupPickupMissing)
+    if (noPoint) return { id: `cart-pickup-${noPoint[0].farmerId}`, msg: L('Please choose a pickup point', 'పికప్ స్థలం ఎంచుకోండి') }
+    const badPhone = farmerGroups.find((g) => g.some((it) => deliveryOf(it) === 'self_pickup') && pickupPhoneInvalid(g[0].farmerId))
+    if (badPhone) return { id: `cart-pickup-${badPhone[0].farmerId}`, msg: L('Enter a 10-digit number, or leave it blank.', '10 అంకెల నంబర్ ఇవ్వండి, లేదా ఖాళీగా వదిలేయండి.') }
+    return null
+  }
+
+  const busy = payingOnline != null || placingUpiOrder != null
+  const placeOrder = () => {
+    const problem = firstProblem()
+    if (problem) {
+      showToast(problem.msg)
+      document.getElementById(problem.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    // Online payment settles the WHOLE cart in one checkout, even across
+    // farmers (the platform then settles each farmer). Cash has no payment to
+    // combine, so it stays one order per farmer.
+    if (payBy === 'cod' && cashGroup) {
+      const group = cashGroup
+      requireAuth(() => handleCodOrderFarmer(group))
+      return
+    }
+    const single = farmerGroups.length === 1
+    requireAuth(() => (single ? handleRazorpayOrderFarmer(farmerGroups[0]) : handleRazorpayOrderAll()))
+  }
+
   return (
     <div className={shellOuter}>
       {/* Toast */}
       {toast && (
-        <div className="fixed top-5 left-0 right-0 flex justify-center z-[210] pointer-events-none px-4">
-          <div className="bg-gray-900 text-white text-sm font-semibold px-5 py-2.5 rounded-full shadow-xl">
+        <div role="status" className="fixed top-5 left-0 right-0 flex justify-center z-[210] pointer-events-none px-4">
+          <div className="bg-gg-primary text-white text-[13px] font-semibold px-5 py-2.5 rounded-2xl shadow-xl max-w-sm text-center">
             {toast}
           </div>
         </div>
       )}
       <div className={shellInner}>
         {/* Header */}
-        <div className={`sticky top-0 z-10 bg-white flex items-center gap-2 px-4 py-3 border-b border-gray-100 ${headerRound}`}>
-          {fullPage && (
-            <button onClick={onClose} className="text-gray-600 text-2xl leading-none p-1 -ml-1" aria-label={L('Back', 'వెనక్కు')}>←</button>
+        <header className={`sticky top-0 z-20 bg-gg-surface/95 backdrop-blur-sm flex items-center gap-3 px-4 py-3 border-b border-gg-line ${headerRound}`}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-11 h-11 rounded-2xl bg-white border border-gg-line text-gg-primary flex items-center justify-center flex-shrink-0 active:bg-gg-sage"
+            aria-label={L('Back', 'వెనక్కు')}
+          >
+            <BackIcon />
+          </button>
+          <h1 className="gg-serif flex-1 min-w-0 text-[22px] font-semibold text-gg-primary leading-tight">{L('Your cart', 'మీ బుట్ట')}</h1>
+          {items.length > 0 && (
+            <span className="text-[14px] font-medium text-gg-muted whitespace-nowrap">
+              {items.length} {L(items.length === 1 ? 'item' : 'items', 'వస్తువులు')}
+            </span>
           )}
-          <div className="flex-1 min-w-0">
-            <h2 className="font-extrabold text-gray-900 text-lg">{L('Your cart', 'మీ బుట్ట')}</h2>
-            <p className="text-xs text-gray-500">
-              {L('Choose pickup or delivery per item', 'ప్రతి వస్తువుకు పికప్ లేదా డెలివరీ')}
-            </p>
+        </header>
+
+        {items.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-16 gap-4">
+            <span className="w-28 h-28 rounded-full bg-gg-sage text-gg-primary flex items-center justify-center"><BasketIcon /></span>
+            <p className="gg-serif text-[20px] font-semibold text-gg-primary">{L('Your cart is empty', 'బుట్ట ఖాళీగా ఉంది')}</p>
+            <Link href="/consumer" className="min-h-[48px] px-8 rounded-2xl bg-gg-primary text-white font-semibold text-[15px] inline-flex items-center active:opacity-90">
+              {L('Browse harvests', 'కోతలు చూడండి')}
+            </Link>
           </div>
-          {!fullPage && (
-            <button onClick={onClose} className="text-gray-400 text-3xl leading-none p-1">×</button>
-          )}
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
-          {items.length === 0 ? (
-            <div className="text-center py-14 text-gray-400">
-              <div className="text-5xl mb-3">🛒</div>
-              <p className="font-semibold">{L('Your cart is empty', 'బుట్ట ఖాళీగా ఉంది')}</p>
-              <Link href="/consumer" className="mt-4 inline-block text-green-700 text-sm font-bold underline">
-                {L('Browse harvests →', 'కోతలు చూడండి →')}
-              </Link>
-            </div>
-          ) : (
-            <>
-              {/* Consumer details */}
-              <div className="bg-gray-50 rounded-2xl p-4 space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-gray-700 uppercase tracking-wide block mb-1">
-                    {L('Your name', 'మీ పేరు')}
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={L('Ramya', 'రమ్య')}
-                    className="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-700 uppercase tracking-wide block mb-1">
-                    {L('Your WhatsApp number', 'వాట్సాప్ నంబర్')}
-                  </label>
-                  <div className="flex gap-2">
-                    <span className="flex items-center px-3 bg-white border border-gray-200 rounded-xl text-sm text-gray-600 font-medium">
-                      +91
-                    </span>
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="9876543210"
-                      maxLength={10}
-                      className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none bg-white"
-                    />
-                  </div>
-                </div>
-                <p className="text-[11px] text-gray-500 leading-snug">
-                  {L('Order status will be sent.', 'ఆర్డర్ స్థితి పంపబడుతుంది.')}
-                </p>
-              </div>
-
-              {/* One pickup/delivery choice for the whole order. Only the lines
-                  that can't follow it are flagged below. */}
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-gray-700 uppercase tracking-wide">
-                  {L('How do you want to receive your order?', 'మీ ఆర్డర్ ఎలా అందుకోవాలి?')}
-                </p>
-                <div className="flex gap-2">
-                  {([
-                    ['home_delivery', L('🛵 Home delivery', '🛵 హోమ్ డెలివరీ'), anyCanDeliver],
-                    ['self_pickup', L('🚶 Pickup from farm', '🚶 పొలం నుండి పికప్'), anyCanPickup],
-                  ] as const).map(([value, label, ok]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      disabled={!ok}
-                      onClick={() => setOrderChoice(value)}
-                      className={`flex-1 px-3 py-3 rounded-xl border-2 text-sm font-bold ${
-                        !ok
-                          ? 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed'
-                          : effectiveChoice === value
-                            ? value === 'home_delivery' ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-green-600 bg-green-50 text-green-800'
-                            : 'border-gray-200 bg-white text-gray-600'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {!anyCanDeliver && (
-                  <p className="text-[11px] text-gray-500">
-                    {L('The farmers only offer pickup for these items.', 'ఈ వస్తువులకు రైతులు పికప్ మాత్రమే ఇస్తారు.')}
-                  </p>
-                )}
-                {exceptionCount > 0 && (
-                  <p className="text-[12px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                    ⚠ {effectiveChoice === 'home_delivery'
-                      ? L(`${exceptionCount} ${exceptionCount === 1 ? 'item is' : 'items are'} pickup only — the farmer doesn't deliver ${exceptionCount === 1 ? 'it' : 'them'}. Highlighted below.`,
-                          `${exceptionCount} వస్తువు(లు) పికప్ మాత్రమే — రైతు డెలివరీ చేయరు. క్రింద హైలైట్ చేయబడ్డాయి.`)
-                      : L(`${exceptionCount} ${exceptionCount === 1 ? 'item is' : 'items are'} delivery only — ${exceptionCount === 1 ? 'it' : 'they'} will come to your address. Highlighted below.`,
-                          `${exceptionCount} వస్తువు(లు) డెలివరీ మాత్రమే — మీ చిరునామాకు వస్తాయి. క్రింద హైలైట్ చేయబడ్డాయి.`)}
-                  </p>
-                )}
-              </div>
-
-              {/* Farmer groups */}
-              {farmerGroups.map((group, gi) => {
-                const f = group[0]
-                const total = group.reduce(
-                  (s, it) => s + (it.pricePerKg ?? 0) * it.qty,
-                  0,
-                )
-                const groupHasDelivery = group.some((it) => deliveryOf(it) === 'home_delivery')
-                const groupHasPickup = group.some((it) => deliveryOf(it) === 'self_pickup')
-                return (
-                  <div
-                    key={f.farmerId}
-                    className="border border-gray-200 rounded-2xl overflow-hidden"
+        ) : (
+          <div className="flex-1 px-4 pt-4 pb-4 space-y-5">
+            {/* One pickup/delivery choice for the whole order. Only the lines
+                that can't follow it are flagged below. */}
+            <CartSection title={L('Receive order', 'ఆర్డర్ ఎలా కావాలి?')}>
+              <div role="radiogroup" className={`${CART_CARD} grid grid-cols-2 gap-1.5 p-1.5`}>
+                {([
+                  ['home_delivery', L('Home delivery', 'హోమ్ డెలివరీ'), anyCanDeliver, <TruckIcon key="i" />],
+                  ['self_pickup', L('Farm pickup', 'పొలం పికప్'), anyCanPickup, <StallIcon key="i" />],
+                ] as const).map(([value, label, ok, icon]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={effectiveChoice === value}
+                    disabled={!ok}
+                    onClick={() => setOrderChoice(value)}
+                    className={`min-h-[46px] flex items-center justify-center gap-2 px-2 rounded-xl text-[14px] transition-colors ${
+                      !ok ? 'text-gg-line cursor-not-allowed' : effectiveChoice === value ? 'bg-gg-sage text-gg-primary font-semibold' : 'text-gg-muted font-medium'
+                    }`}
                   >
-                    <div className="bg-green-50 px-4 py-3 border-b border-green-100 flex items-center justify-between">
-                      <div className="min-w-0">
-                        <p className="font-extrabold text-green-900 truncate">
-                          🧑‍🌾 {f.farmerName}
-                        </p>
-                        <p className="text-xs text-green-700">📍 {f.farmerVillage}</p>
-                      </div>
-                      <span className={`text-[10px] font-bold text-white px-2 py-1 rounded-full whitespace-nowrap ${groupHasDelivery ? 'bg-blue-600' : 'bg-green-700'}`}>
-                        {groupHasDelivery && groupHasPickup ? L('🛵 Pickup + Delivery', '🛵 పికప్ + డెలివరీ') : groupHasDelivery ? L('🛵 Delivery', '🛵 డెలివరీ') : L('Pickup', 'పికప్')}
-                      </span>
-                    </div>
-
-                    <div className="p-3 space-y-2">
-                      {/* Lines that can't follow the order choice go last and
-                          are highlighted, so the exception stands apart. */}
-                      {[...group].sort((a, b) => Number(isExceptionItem(a)) - Number(isExceptionItem(b))).map((it) => {
-                        const key = cartKeyOf(it)
-                        const exception = isExceptionItem(it)
-                        return (
-                        <div key={key} className={exception ? 'space-y-1.5 bg-amber-50 border border-amber-200 rounded-xl p-2 -mx-1' : 'space-y-1.5'}>
-                          <div className="flex items-center gap-3">
-                          <div className="w-11 h-11 rounded-xl bg-gray-50 flex items-center justify-center text-xl flex-shrink-0">
-                            {it.emoji ?? '🌿'}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold text-sm text-gray-900 truncate">
-                              {localizeName(it.name, lang)}
-                            </p>
-                            {/* The buyer agreed to wait for this one. Repeated
-                                here because the agreement happened pages ago,
-                                and this is the screen where they part with the
-                                money — nobody should reach payment without the
-                                wait still in front of them. */}
-                            {it.preorder && (
-                              <p className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-bold text-amber-800 bg-amber-100 rounded-full px-1.5 py-0.5">
-                                <span aria-hidden>🌾</span>
-                                {(() => {
-                                  const when = formatHarvestDate(it.preorderExpectedDate)
-                                  return when
-                                    ? L(`Pre-order · next harvest ~${when}`, `ముందస్తు ఆర్డర్ · తదుపరి కోత ~${when}`)
-                                    : L('Pre-order · next harvest', 'ముందస్తు ఆర్డర్ · తదుపరి కోత')
-                                })()}
-                              </p>
-                            )}
-                            {it.pricePerKg && (
-                              <>
-                                <p className="text-xs text-gray-500">
-                                  {(() => {
-                                    const pack = packPerUnit(it.qty, it)
-                                    return pack && it.retailPackSize
-                                      ? `₹${pack.perPack} / ${packLabel(it.retailPackSize, it.unit)} ${L('pack', 'ప్యాక్')} × ${pack.packs}`
-                                      : cartSumText(it.qty, it.pricePerKg, it.saleStep, it.unit, lang)
-                                  })()}
-                                </p>
-                                <span className="inline-block mt-1 text-sm font-extrabold text-green-800 bg-green-100 px-2 py-0.5 rounded-md">
-                                  {/* Rounded to the rupee, matching how the
-                                      subtotal below is computed — a 0.25 line
-                                      would otherwise show a paise tail. */}
-                                  ₹{Math.round(it.pricePerKg * it.qty)}
-                                </span>
-                                {(() => {
-                                  const itemFee = computePlatformFee(it.pricePerKg * it.qty, platformFeePercent)
-                                  if (itemFee <= 0) return null
-                                  return (
-                                    <p className="text-[10px] text-gray-400 mt-0.5">
-                                      + ₹{itemFee} {L('platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')}
-                                    </p>
-                                  )
-                                })()}
-                              </>
-                            )}
-                            {getActiveTier(it.qty, it).isDiscount && (
-                              <p className="text-[10px] font-semibold text-green-700 mt-0.5">
-                                {it.retailPackSize ? L('Buy-more price applied', 'ఎక్కువ కొనుగోలు ధర వర్తింపు') : L('Bulk price applied', 'బల్క్ ధర వర్తింపు')}
-                              </p>
-                            )}
-                            {it.retailPackSize ? (
-                              <p className="text-[10px] text-gray-500 mt-0.5">{packsText(it.qty, it.retailPackSize, it.unit, L)}</p>
-                            ) : null}
-                          </div>
-                          <QtyStepper
-                            qty={it.qty}
-                            maxQty={it.stockQty}
-                            unit={it.unit || 'kg'}
-                            step={normalizeStep(it.saleStep, it.unit)}
-                            onSet={(n) => setQty(cartKeyOf(it), n)}
-                            onDec={() => setQty(cartKeyOf(it), stepDown(it.qty, normalizeStep(it.saleStep, it.unit)))}
-                            onInc={() => {
-                              if (it.stockQty != null && it.qty >= it.stockQty) {
-                                showToast(L('No more stock available', 'స్టాక్ అయిపోయింది'))
-                                return
-                              }
-                              setQty(cartKeyOf(it), stepUp(it.qty, normalizeStep(it.saleStep, it.unit), it.stockQty ?? null))
-                            }}
-                          />
-                          <button
-                            onClick={() => removeItem(key)}
-                            className="text-gray-300 text-xl px-1"
-                            aria-label={L('Remove', 'తీసివేయి')}
-                          >
-                            ×
-                          </button>
-                          </div>
-                          {/* Can't follow the order choice — say which way it goes. */}
-                          {exception && (
-                            <p className="pl-14 text-[11px] font-bold text-amber-800">
-                              {deliveryOf(it) === 'self_pickup'
-                                ? L(`🚶 Pickup only — collect from ${f.farmerName}`, `🚶 పికప్ మాత్రమే — ${f.farmerName} వద్ద తీసుకోండి`)
-                                : L('🛵 Delivery only — comes to your address', '🛵 డెలివరీ మాత్రమే — మీ చిరునామాకు వస్తుంది')}
-                            </p>
-                          )}
-                        </div>
-                        )
-                      })}
-
-                      {/* Below the farmer's home-delivery minimum (2026-12-17). */}
-                      {(() => {
-                        const { min, short } = localShortOf(group)
-                        if (short <= 0) return null
-                        const m = localMinMessage(f.farmerName, min, short)
-                        return (
-                          <p role="alert" className="mt-2 text-[12px] font-semibold text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 leading-snug">
-                            {L(m.en, m.te)}
-                          </p>
-                        )
-                      })()}
-
-                      {total > 0 && (() => {
-                        // This farmer's share of the one checkout delivery charge:
-                        // base for the first farmer, extra for each additional one.
-                        // Charged whenever ANY line in the checkout is home delivery.
-                        const dFee = anyRiderDelivery ? (gi === 0 ? deliveryBase : deliveryExtra) : 0
-                        // Transportable lines: one courier charge for this farmer (the highest).
-                        const tFee = group.filter(isTransported).reduce((m, it) => Math.max(m, it.transportCharge ?? 0), 0)
-                        const transported = group.some(isTransported)
-                        const isExtraFarmer = gi > 0
-                        // Sum the per-item fees so the line matches the per-item
-                        // breakdown shown above (and what the server charges).
-                        const pFee = group.reduce((s, it) => s + computePlatformFee((it.pricePerKg ?? 0) * it.qty, platformFeePercent), 0)
-                        // No extra fees → keep the simple "estimated total" line.
-                        if (dFee <= 0 && pFee <= 0 && !transported) {
-                          return (
-                            <div className="flex items-center justify-between pt-2 border-t border-gray-100 mt-2">
-                              <span className="text-xs text-gray-500">{L('Estimated total', 'మొత్తం')}</span>
-                              <span className="font-extrabold text-gray-900">₹{total}</span>
-                            </div>
-                          )
-                        }
-                        return (
-                          <div className="pt-2 border-t border-gray-100 mt-2 space-y-1">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-gray-500">{L('Farmer Price', 'రైతు ధర')}</span>
-                              <span className="font-semibold text-gray-800">₹{total}</span>
-                            </div>
-                            {dFee > 0 && (
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="text-gray-500">
-                                  {isExtraFarmer
-                                    ? L('Extra farmer delivery', 'అదనపు రైతు డెలివరీ')
-                                    : L('Delivery charge', 'డెలివరీ ఛార్జ్')}
-                                  {isExtraFarmer && (
-                                    <span className="block text-[10px] text-gray-400">
-                                      {L('added stop for this farmer', 'ఈ రైతు కోసం అదనపు స్టాప్')}
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="font-semibold text-gray-800">₹{dFee}</span>
-                              </div>
-                            )}
-                            {transported && (() => {
-                              // Cargo (pan India, 2026-11-12): nothing is paid here —
-                              // ToPay to the cargo company, or the farmer pays it.
-                              const cargo = cargoLinesOf(group)
-                              if (cargo.length) {
-                                const toPay = parcelPaidBy(cargo) === 'buyer'
-                                const { min, short } = cargoShortOf(group)
-                                return (
-                                  <>
-                                  <div className="flex items-center justify-between text-xs">
-                                    <span className="text-gray-500">
-                                      🚛 {L('Cargo · pan India', 'కార్గో · దేశవ్యాప్తంగా')}
-                                      <span className="block text-[10px] text-gray-400">
-                                        {toPay ? L('you pay the cargo company on delivery', 'డెలివరీ సమయంలో కార్గో కంపెనీకి మీరు చెల్లిస్తారు') : L('the farmer pays the cargo', 'కార్గో ఖర్చు రైతు భరిస్తారు')}
-                                      </span>
-                                    </span>
-                                    <span className="font-semibold text-gray-800">{toPay ? L('ToPay', 'ToPay') : L('Free', 'ఉచితం')}</span>
-                                  </div>
-                                  {short > 0 && (
-                                    <p className="text-[11px] font-semibold text-red-700 leading-snug">
-                                      {(() => { const m = cargoMinMessage(f.farmerName, min, short); return L(m.en, m.te) })()}
-                                    </p>
-                                  )}
-                                  </>
-                                )
-                              }
-                              return (
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="text-gray-500">
-                                    🚚 {L('Transport (farmer’s courier)', 'రవాణా (రైతు కొరియర్)')}
-                                    <span className="block text-[10px] text-gray-400">{L('needs an AP / Telangana address', 'ఏపీ / తెలంగాణ చిరునామా అవసరం')}</span>
-                                  </span>
-                                  <span className="font-semibold text-gray-800">{tFee > 0 ? `₹${tFee}` : L('Free', 'ఉచితం')}</span>
-                                </div>
-                              )
-                            })()}
-                            {pFee > 0 && (
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="text-gray-500">{L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} ({platformFeePercent}%)</span>
-                                <span className="font-semibold text-gray-800">₹{pFee}</span>
-                              </div>
-                            )}
-                            <div className="flex items-center justify-between pt-1 border-t border-gray-50">
-                              <span className="text-xs font-bold text-gray-700">{L('Total', 'మొత్తం')}</span>
-                              <span className="font-extrabold text-gray-900">₹{total + dFee + pFee + tFee}</span>
-                            </div>
-                          </div>
-                        )
-                      })()}
-
-                    </div>
-                  </div>
-                )
-              })}
-
-              {/* ── Delivery & pickup details — shown at the end, after the
-                    amounts, once the buyer has chosen pickup/delivery per item ── */}
-              <div className="bg-gray-50 rounded-2xl p-4 space-y-4">
-                <p className="text-xs font-bold text-gray-700 uppercase tracking-wide">
-                  {L('Delivery & pickup details', 'డెలివరీ & పికప్ వివరాలు')}
-                </p>
-
-                {/* Address — only when at least one item is home delivery */}
-                {anyDelivery && (
-                  <div className="space-y-3">
-                    <p className="text-[11px] font-extrabold text-blue-700 uppercase tracking-wide">
-                      🛵 {L('Delivery address', 'డెలివరీ చిరునామా')}
-                    </p>
-                    {/* Saved address (signed-in buyer who has one): pre-selected
-                        card, so nothing to type. "Different address" opens the
-                        empty form for this order only. */}
-                    {consumer && savedAddr && (
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={chooseSavedAddress}
-                          className={`w-full text-left rounded-xl border-2 px-3 py-2.5 flex gap-2.5 bg-white ${addrChoice === 'saved' ? 'border-green-600' : 'border-gray-200'}`}
-                        >
-                          <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0 ${addrChoice === 'saved' ? 'border-green-600 bg-green-600 ring-2 ring-inset ring-white' : 'border-gray-300'}`} />
-                          <span className="min-w-0">
-                            <span className="block text-[11px] font-bold text-gray-500 uppercase tracking-wide">
-                              {L('My saved address', 'నా సేవ్ చేసిన చిరునామా')}
-                            </span>
-                            <span className="block text-sm text-gray-900 font-semibold leading-snug break-words">{formatAddress(savedAddr)}</span>
-                            {savedAddr.altPhone && (
-                              <span className="block text-xs text-gray-500 mt-0.5">{L('Alt phone', 'ప్రత్యామ్నాయ ఫోన్')}: +91 {savedAddr.altPhone}</span>
-                            )}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={chooseOtherAddress}
-                          className={`w-full text-left rounded-xl border-2 px-3 py-2.5 flex items-center gap-2.5 bg-white ${addrChoice === 'other' ? 'border-green-600' : 'border-gray-200'}`}
-                        >
-                          <span className={`w-4 h-4 rounded-full border-2 flex-shrink-0 ${addrChoice === 'other' ? 'border-green-600 bg-green-600 ring-2 ring-inset ring-white' : 'border-gray-300'}`} />
-                          <span className="text-sm font-semibold text-gray-900">{L('Send to a different address', 'వేరే చిరునామాకు పంపండి')}</span>
-                        </button>
-                        {usingSavedAddress && (
-                          <Link href="/consumer/profile" className="inline-block text-xs font-semibold text-green-700 underline">
-                            {L('Edit my saved address', 'నా చిరునామా మార్చండి')}
-                          </Link>
-                        )}
-                      </div>
-                    )}
-
-                    {!usingSavedAddress && (
-                      <AddressFields
-                        value={typedAddress}
-                        onChange={(a) => { addressTyped.current = true; applyAddress(a) }}
-                      />
-                    )}
-
-                    {/* No saved address yet: offer to keep this one. */}
-                    {consumer && !savedAddr && savedAddrState === 'ready' && (
-                      <label className="flex items-center gap-2 text-sm text-gray-700">
-                        <input
-                          type="checkbox"
-                          checked={saveAddressForNext}
-                          onChange={(e) => setSaveAddressForNext(e.target.checked)}
-                          className="w-4 h-4 accent-green-700"
-                        />
-                        {L('Save this address for next time', 'తదుపరి సారి కోసం ఈ చిరునామా సేవ్ చేయండి')}
-                      </label>
-                    )}
-                    {deliveryDetailsMissing && (
-                      <p className="text-[11px] text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
-                        Please fill the full address, city/town and a valid 6-digit pincode.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Cargo parcel for each farmer that sends by cargo (2026-11-10):
-                    the buyer picks a service that works in their area. */}
-                {farmerGroups.map((group) => {
-                  const f = group[0]
-                  const lines = cargoLinesOf(group)
-                  if (!lines.length) return null
-                  const options = commonCargoServices(lines)
-                  const chosen = cargoByFarmer[f.farmerId] ?? ''
-                  const toPay = parcelPaidBy(lines) === 'buyer'
-                  const { min, short } = cargoShortOf(group)
-                  const minMsg = short > 0 ? cargoMinMessage(f.farmerName, min, short) : null
-                  return (
-                    <div key={`cargo-${f.farmerId}`} className="space-y-1.5">
-                      <p className="text-[11px] font-extrabold text-sky-800 uppercase tracking-wide">
-                        🚛 {L('Cargo', 'కార్గో')}{farmerGroups.length > 1 ? ` — ${f.farmerName}` : ''}
-                      </p>
-                      {minMsg && (
-                        <p role="alert" className="text-[12px] font-semibold text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 leading-snug">
-                          {L(minMsg.en, minMsg.te)}
-                        </p>
-                      )}
-                      {options.length === 0 ? (
-                        <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5">
-                          {L('These items go by different cargo services. Please order them separately.', 'ఈ వస్తువులు వేర్వేరు కార్గో సర్వీసుల ద్వారా వెళ్తాయి. దయచేసి వేర్వేరుగా ఆర్డర్ చేయండి.')}
-                        </p>
-                      ) : (
-                        <>
-                          <label htmlFor={`cargo-${f.farmerId}`} className="text-[11px] font-bold text-gray-600 uppercase tracking-wide block mb-1">
-                            {L('Cargo service near you', 'మీ దగ్గర ఉన్న కార్గో సర్వీస్')}<span className="text-red-500"> *</span>
-                          </label>
-                          <select
-                            id={`cargo-${f.farmerId}`}
-                            value={chosen}
-                            onChange={(e) => setCargoByFarmer((prev) => ({ ...prev, [f.farmerId]: e.target.value }))}
-                            className={`w-full border rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none ${chosen ? 'border-gray-200 focus:border-green-500' : 'border-red-300 focus:border-red-500'}`}
-                          >
-                            <option value="">{L('Choose a service that has an office in your area', 'మీ ప్రాంతంలో ఆఫీసు ఉన్న సర్వీస్ ఎంచుకోండి')}</option>
-                            {options.map((s) => <option key={s} value={s}>{s}</option>)}
-                          </select>
-                          <p className="text-[11px] text-sky-900 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2 leading-snug">
-                            {toPay
-                              ? L('ToPay: you pay the cargo company when you collect the parcel. Nothing extra is paid here.', 'ToPay: పార్సెల్ తీసుకునేటప్పుడు కార్గో కంపెనీకి మీరు చెల్లిస్తారు. ఇక్కడ అదనంగా ఏమీ చెల్లించరు.')
-                              : L('The farmer pays the cargo — free for you.', 'కార్గో ఖర్చు రైతు భరిస్తారు — మీకు ఉచితం.')}
-                          </p>
-                          <p className="text-[11px] text-gray-500 leading-snug">
-                            {L('None of these near you? Remove the item or choose pickup instead.', 'ఇవేవీ మీ దగ్గర లేవా? వస్తువు తీసివేయండి లేదా పికప్ ఎంచుకోండి.')}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  )
-                })}
-
-                {/* Pickup point for each farmer that has a pickup item */}
-                {farmerGroups.map((group) => {
-                  const f = group[0]
-                  if (!group.some((it) => deliveryOf(it) === 'self_pickup')) return null
-                  const hasNamed = (f.farmerPickupLocations?.length ?? 0) > 0
-                  const pickupMissing = hasNamed && !pickupByFarmer[f.farmerId]
-                  return (
-                    <div key={f.farmerId} className="space-y-1.5">
-                      <p className="text-[11px] font-extrabold text-green-700 uppercase tracking-wide">
-                        🚶 {L('Pickup', 'పికప్')}{farmerGroups.length > 1 ? ` — ${f.farmerName}` : ''}
-                      </p>
-                      {hasNamed ? (
-                        <>
-                          <label className="text-[11px] font-bold text-gray-600 uppercase tracking-wide block mb-1">
-                            {L('Pickup location', 'పికప్ స్థలం')}<span className="text-red-500"> *</span>
-                          </label>
-                          <select
-                            value={pickupByFarmer[f.farmerId] ?? ''}
-                            onChange={(e) =>
-                              setPickupByFarmer((prev) => ({ ...prev, [f.farmerId]: e.target.value }))
-                            }
-                            className={`w-full border rounded-xl px-3 py-2.5 text-sm focus:outline-none ${
-                              pickupMissing
-                                ? 'border-red-300 bg-white focus:border-red-500'
-                                : 'border-gray-200 bg-white focus:border-green-500'
-                            }`}
-                          >
-                            <option value="">{L('Select a pickup point', 'స్థలం ఎంచుకోండి')}</option>
-                            {f.farmerPickupLocations!.map((loc) => (
-                              <option key={loc} value={loc}>{loc}</option>
-                            ))}
-                          </select>
-                          {pickupMissing && (
-                            <p className="text-[11px] text-red-600 mt-1">
-                              {L('Please choose a pickup point', 'పికప్ స్థలం ఎంచుకోండి')}
-                            </p>
-                          )}
-                          {pickupByFarmer[f.farmerId] && (() => {
-                            const chosen = pickupByFarmer[f.farmerId]
-                            const lines = formatPickupSlots(f.farmerPickupSlots?.[chosen])
-                            // The number to call AT this point — often a shop,
-                            // not the farmer. Shown here so the buyer has it
-                            // before they set out, not just after ordering.
-                            const phone = f.farmerPickupPhones?.[chosen]
-                            if (lines.length === 0 && !phone) return null
-                            return (
-                              <div className="mt-2 bg-green-50 border border-green-100 rounded-xl px-3 py-2">
-                                {lines.length > 0 && (
-                                  <>
-                                    <p className="text-[10px] font-bold text-green-700 uppercase tracking-wide mb-1">
-                                      🕒 {L('Pickup timings', 'పికప్ సమయాలు')}
-                                    </p>
-                                    <ul className="space-y-0.5">
-                                      {lines.map((line, i) => (
-                                        <li key={i} className="text-[11px] text-green-800 font-medium">{line}</li>
-                                      ))}
-                                    </ul>
-                                  </>
-                                )}
-                                {phone && (
-                                  <p className={`text-[11px] text-green-800 font-medium ${lines.length > 0 ? 'mt-1.5 pt-1.5 border-t border-green-100' : ''}`}>
-                                    📞 {L('Call at this point', 'ఈ స్థలంలో ఫోన్')}:{' '}
-                                    <a href={`tel:${phone}`} className="underline font-bold">+91 {phone}</a>
-                                  </p>
-                                )}
-                              </div>
-                            )
-                          })()}
-                        </>
-                      ) : (
-                        <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5">
-                          <p className="text-sm font-semibold text-gray-800">
-                            📍 {f.farmerVillage || L('At the farm', 'పొలం వద్ద')}
-                          </p>
-                          <p className="text-[11px] text-gray-600 mt-1 leading-snug">
-                            {L('The farmer will confirm the exact pickup point and timing on WhatsApp.', 'ఖచ్చితమైన పికప్ స్థలం, సమయాన్ని రైతు WhatsApp లో నిర్ధారిస్తారు.')}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Contact number for THIS pickup — the twin of the
-                          delivery "Alternate phone" above. The person who
-                          collects is often not the person who ordered (a
-                          relative, a driver), and the farmer waiting at the
-                          point needs someone reachable. Optional: left blank,
-                          the farmer falls back to the account phone. */}
-                      <div className="pt-1">
-                        <label className="text-[11px] font-bold text-gray-600 uppercase tracking-wide block mb-1">
-                          {L('Pickup contact phone (optional)', 'పికప్ ఫోన్ నంబర్')}
-                        </label>
-                        <div className="flex gap-2">
-                          <span className="flex items-center px-3 bg-white border border-gray-200 rounded-xl text-sm text-gray-600 font-medium">
-                            +91
-                          </span>
-                          <input
-                            type="tel"
-                            inputMode="numeric"
-                            value={pickupPhoneByFarmer[f.farmerId] ?? ''}
-                            onChange={(e) =>
-                              setPickupPhoneByFarmer((prev) => ({
-                                ...prev,
-                                [f.farmerId]: e.target.value.replace(/\D/g, '').slice(0, 10),
-                              }))
-                            }
-                            maxLength={10}
-                            placeholder={L('Who will collect', 'ఎవరు తీసుకుంటారు')}
-                            className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-green-500 focus:outline-none"
-                          />
-                        </div>
-                        {pickupPhoneInvalid(f.farmerId) && (
-                          <p className="text-[11px] text-red-600 mt-1">
-                            {L('Enter a 10-digit number, or leave it blank.', '10 అంకెల నంబర్ ఇవ్వండి, లేదా ఖాళీగా వదిలేయండి.')}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
+                    {icon}{label}
+                  </button>
+                ))}
               </div>
-
-              {/* Payment method selection — COD only shown if at least one farmer accepts it */}
-              {(() => {
-                const anyFarmerAcceptsCod = farmerGroups.some((g) => liveCodEnabled[g[0].farmerId])
-                if (!anyFarmerAcceptsCod && paymentMethod === 'cod') {
-                  // Defensive: ensure UPI is selected when no farmer in cart accepts COD
-                  setTimeout(() => setPaymentMethod('upi'), 0)
-                }
-                return (
-                  <div className="bg-gray-50 rounded-2xl p-4 space-y-2">
-                    <p className="text-xs font-bold text-gray-700 uppercase tracking-wide">
-                      {L('Payment method', 'చెల్లింపు విధానం')}
-                    </p>
-                    <button
-                      onClick={() => setPaymentMethod('upi')}
-                      className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border-2 text-sm font-bold transition-colors ${
-                        paymentMethod === 'upi'
-                          ? 'border-blue-600 bg-blue-50 text-blue-900'
-                          : 'border-gray-200 bg-white text-gray-700'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="text-base">💳</span>
-                        {L('Pay Online (UPI / Card)', 'ఆన్‌లైన్ చెల్లింపు (UPI / కార్డ్)')}
-                      </span>
-                      {paymentMethod === 'upi' && (
-                        <span className="text-blue-600 text-base">✓</span>
-                      )}
-                    </button>
-                    {anyFarmerAcceptsCod && (
-                      showMorePayment ? (
-                        <button
-                          onClick={() => setPaymentMethod('cod')}
-                          className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border-2 text-sm font-bold transition-colors ${
-                            paymentMethod === 'cod'
-                              ? 'border-green-600 bg-green-50 text-green-900'
-                              : 'border-gray-200 bg-white text-gray-700'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <span className="text-base">💵</span>
-                            <span className="text-left">
-                              {L('Cash on Delivery', 'నగదు చెల్లింపు')}
-                              {codDepositPercent > 0 && (
-                                <span className="block text-[10px] font-semibold text-gray-500">
-                                  {L(
-                                    `Pay ${codDepositPercent}% now, rest in cash`,
-                                    `ఇప్పుడు ${codDepositPercent}% చెల్లించండి, మిగతాది నగదు`,
-                                  )}
-                                </span>
-                              )}
-                            </span>
-                          </span>
-                          {paymentMethod === 'cod' && (
-                            <span className="text-green-600 text-base">✓</span>
-                          )}
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => setShowMorePayment(true)}
-                          className="w-full text-xs text-gray-400 py-1 text-center active:text-gray-600"
-                        >
-                          {L('+ More options', 'మరిన్ని ఎంపికలు')}
-                        </button>
-                      )
-                    )}
-                  </div>
-                )
-              })()}
-
-              {/* Place order. Online payment settles the WHOLE cart in ONE
-                  Razorpay checkout — even across farmers (funds go to the
-                  platform, which then settles each farmer), so a multi-farmer
-                  cart pays once. COD has no payment to combine, so it stays a
-                  per-farmer action. */}
-              <div className="space-y-3">
-                {paymentMethod === 'upi' ? (() => {
-                  // Cart-wide total (farmer price + platform fee) for the single
-                  // combined pay button.
-                  const cartSubtotal = Math.round(items.reduce((s, it) => s + (it.pricePerKg ?? 0) * it.qty, 0))
-                  const cartFee = items.reduce((s, it) => s + computePlatformFee((it.pricePerKg ?? 0) * it.qty, platformFeePercent), 0)
-                  const anyPickupMissing = farmerGroups.some((g) => {
-                    const f = g[0]
-                    const groupHasPickup = g.some((it) => deliveryOf(it) === 'self_pickup')
-                    return groupHasPickup && (f.farmerPickupLocations?.length ?? 0) > 0 && !pickupByFarmer[f.farmerId]
-                  })
-                  const disabled = detailsMissing || anyPickupMissing || payingOnline != null
-                  const single = farmerGroups.length === 1
-                  return (
-                    <button
-                      onClick={() => requireAuth(() => (single ? handleRazorpayOrderFarmer(farmerGroups[0]) : handleRazorpayOrderAll()))}
-                      disabled={disabled}
-                      className={`w-full font-bold py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 ${
-                        detailsMissing || anyPickupMissing
-                          ? 'bg-gray-200 text-gray-500'
-                          : 'bg-blue-600 text-white active:bg-blue-700 disabled:opacity-50'
-                      }`}
-                    >
-                      {confirmingPay ? L('Confirming payment...', 'చెల్లింపు ధృవీకరిస్తోంది...') : payingOnline != null ? L('Opening payment...', 'చెల్లింపు తెరుస్తోంది...') : `💳 Order & Pay ₹${cartSubtotal + cartFee}`}
-                    </button>
-                  )
-                })() : (
-                  farmerGroups.map((group) => {
-                    const f = group[0]
-                    const sent = sentFarmers[f.farmerId]
-                    const groupHasPickup = group.some((it) => deliveryOf(it) === 'self_pickup')
-                    const pickupMissing =
-                      groupHasPickup && (f.farmerPickupLocations?.length ?? 0) > 0 && !pickupByFarmer[f.farmerId]
-                    const groupDetailsMissing = detailsMissing || pickupMissing
-                    const farmerCodOk = liveCodEnabled[f.farmerId] === true
-                    return (
-                      <div key={f.farmerId} className="space-y-1">
-                        {farmerGroups.length > 1 && (
-                          <p className="text-[11px] font-bold text-gray-500">🧑‍🌾 {f.farmerName}</p>
-                        )}
-                        {!farmerCodOk ? (
-                          <p className="text-[12px] text-amber-700 bg-amber-50 rounded-xl px-3 py-2.5 text-center">
-                            {L('This farmer accepts UPI only. Switch above.', 'ఈ రైతు UPI మాత్రమే అంగీకరిస్తారు.')}
-                          </p>
-                        ) : (
-                          <button
-                            onClick={() => requireAuth(() => handleCodOrderFarmer(group))}
-                            disabled={groupDetailsMissing}
-                            className={`w-full font-bold py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 ${
-                              sent
-                                ? 'bg-green-100 text-green-800'
-                                : groupDetailsMissing
-                                  ? 'bg-gray-200 text-gray-500'
-                                  : 'bg-green-700 text-white active:bg-green-800'
-                            }`}
-                          >
-                            {sent ? (
-                              <>✓ Order placed</>
-                            ) : (
-                              <>✓ Place order with {f.farmerName.split(' ')[0] || 'farmer'}</>
-                            )}
-                          </button>
-                        )}
-                        {/* The deposit is forfeited if the buyer cancels. That is
-                            the point of it, but it must be said plainly BEFORE
-                            they pay — not discovered at cancellation. */}
-                        {farmerCodOk && !sent && codDepositPercent > 0 && (
-                          <p className="text-[11px] text-gray-500 leading-snug px-1">
-                            {L(
-                              `You'll pay a ${codDepositPercent}% deposit online now and the rest in cash on delivery. The deposit is not refunded if you cancel, but is refunded in full if the farmer cannot fulfil your order.`,
-                              `మీరు ఇప్పుడు ${codDepositPercent}% డిపాజిట్ ఆన్‌లైన్‌లో చెల్లిస్తారు, మిగతాది డెలివరీ సమయంలో నగదు. మీరు రద్దు చేస్తే డిపాజిట్ తిరిగి ఇవ్వబడదు; రైతు ఆర్డర్ పూర్తి చేయలేకపోతే పూర్తిగా తిరిగి ఇవ్వబడుతుంది.`,
-                            )}
-                          </p>
-                        )}
-                      </div>
-                    )
-                  })
-                )}
-                {/* Cancel closes the cart without removing items. */}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-full px-4 py-3 rounded-xl text-sm font-bold border border-gray-300 text-gray-700 active:bg-gray-50"
-                >
-                  {L('Cancel', 'రద్దు')}
-                </button>
-              </div>
-
-              {farmerGroups.length > 1 && (
-                <p className="text-xs text-gray-500 text-center px-4 leading-snug">
-                  {L('Each farmer is notified separately, since each farm handles its own pickup.', 'ప్రతి రైతుకు విడివిడిగా తెలియజేస్తాము.')}
+              {!anyCanDeliver && (
+                <p className="text-[12px] text-gg-muted">{L('The farmers only offer pickup for these items.', 'ఈ వస్తువులకు రైతులు పికప్ మాత్రమే ఇస్తారు.')}</p>
+              )}
+              {!anyCanPickup && (
+                <p className="text-[12px] text-gg-muted">{L('The farmers only deliver these items.', 'ఈ వస్తువులను రైతులు డెలివరీ మాత్రమే చేస్తారు.')}</p>
+              )}
+              {exceptionCount > 0 && (
+                <p className="text-[12px] font-semibold text-gg-on-warn-bg bg-gg-warn-bg rounded-xl px-3 py-2 leading-snug">
+                  {effectiveChoice === 'home_delivery'
+                    ? L(`${exceptionCount} ${exceptionCount === 1 ? 'item is' : 'items are'} pickup only: collect from the farmer.`, `${exceptionCount} వస్తువు(లు) పికప్ మాత్రమే: రైతు వద్ద తీసుకోండి.`)
+                    : L(`${exceptionCount} ${exceptionCount === 1 ? 'item is' : 'items are'} delivery only: sent to your address.`, `${exceptionCount} వస్తువు(లు) డెలివరీ మాత్రమే: మీ చిరునామాకు వస్తాయి.`)}
                 </p>
               )}
+            </CartSection>
 
-              <button
-                onClick={clear}
-                className="w-full text-sm text-gray-500 underline pt-2"
-              >
-                {L('Clear cart', 'బుట్ట ఖాళీ చేయండి')}
-              </button>
-            </>
-          )}
-        </div>
+            {/* Items, by farmer */}
+            {farmerGroups.map((group) => {
+              const f = group[0]
+              const { min, short } = localShortOf(group)
+              const minMsg = short > 0 ? localMinMessage(f.farmerName, min, short) : null
+              return (
+                <section key={f.farmerId} id={`cart-farmer-${f.farmerId}`} aria-label={f.farmerName} className="scroll-mt-20 space-y-2">
+                  <h2 className="flex items-center gap-1.5 text-gg-primary">
+                    <span className="text-gg-muted flex-shrink-0"><LeafIcon /></span>
+                    <span className="gg-serif text-[15px] font-semibold leading-tight min-w-0">
+                      {f.farmerName}{f.farmerVillage ? `, ${f.farmerVillage}` : ''}
+                    </span>
+                  </h2>
+                  <div className={`${CART_CARD} divide-y divide-gg-line/60`}>
+                    {/* Lines that can't follow the order choice go last. */}
+                    {[...group].sort((a, b) => Number(isExceptionItem(a)) - Number(isExceptionItem(b))).map((it) => {
+                      const key = cartKeyOf(it)
+                      const itemName = localizeName(it.name, lang)
+                      const step = normalizeStep(it.saleStep, it.unit)
+                      const pack = packPerUnit(it.qty, it)
+                      const photo = photos[it.listingId]
+                      return (
+                        <div key={key} data-cart-line={key} className="p-3 flex items-start gap-3">
+                          {photo ? (
+                            <Image src={photo} alt="" width={64} height={64} className="w-16 h-16 rounded-xl object-cover border border-gg-line/50 flex-shrink-0" />
+                          ) : (
+                            <span aria-hidden className="w-16 h-16 rounded-xl bg-gg-surface-low flex items-center justify-center text-3xl flex-shrink-0">{it.emoji ?? '🌿'}</span>
+                          )}
+                          <div className="flex-1 min-w-0 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 space-y-1">
+                                <p className="text-[15px] font-semibold text-gg-primary leading-snug line-clamp-2">{itemName}</p>
+                                {it.pricePerKg ? (
+                                  <p className="text-[13px] text-gg-muted leading-snug">
+                                    {pack && it.retailPackSize
+                                      ? `₹${pack.perPack} / ${packLabel(it.retailPackSize, it.unit)} ${L('pack', 'ప్యాక్')} × ${pack.packs}`
+                                      : cartSumText(it.qty, it.pricePerKg, it.saleStep, it.unit, lang)}
+                                  </p>
+                                ) : null}
+                                <div className="flex flex-wrap gap-1 empty:hidden">
+                                  {/* The buyer agreed to wait for this one. Repeated
+                                      here: this is the screen where they pay. */}
+                                  {it.preorder && (
+                                    <CartTag tone="warn">
+                                      {(() => {
+                                        const when = formatHarvestDate(it.preorderExpectedDate)
+                                        return when
+                                          ? L(`Pre-order · next harvest ~${when}`, `ముందస్తు ఆర్డర్ · తదుపరి కోత ~${when}`)
+                                          : L('Pre-order · next harvest', 'ముందస్తు ఆర్డర్ · తదుపరి కోత')
+                                      })()}
+                                    </CartTag>
+                                  )}
+                                  {isExceptionItem(it) && (
+                                    <CartTag tone="warn">
+                                      {deliveryOf(it) === 'self_pickup' ? L('Pickup only', 'పికప్ మాత్రమే') : L('Delivery only', 'డెలివరీ మాత్రమే')}
+                                    </CartTag>
+                                  )}
+                                  {getActiveTier(it.qty, it).isDiscount && (
+                                    <CartTag>{it.retailPackSize ? L('Buy-more price applied', 'ఎక్కువ కొనుగోలు ధర వర్తింపు') : L('Bulk price applied', 'బల్క్ ధర వర్తింపు')}</CartTag>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeItem(key)}
+                                className="w-10 h-10 -mr-2 -mt-2 rounded-xl flex items-center justify-center text-gg-muted flex-shrink-0 active:bg-gg-sage"
+                                aria-label={`${L('Remove', 'తీసివేయి')} ${itemName}`}
+                              >
+                                <BinIcon />
+                              </button>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <QtyStepper
+                                qty={it.qty}
+                                maxQty={it.stockQty}
+                                unit={localizeUnit(it.unit || 'kg', lang)}
+                                step={step}
+                                onSet={(n) => setQty(key, n)}
+                                onDec={() => setQty(key, stepDown(it.qty, step))}
+                                onInc={() => {
+                                  if (it.stockQty != null && it.qty >= it.stockQty) {
+                                    showToast(L('No more stock available', 'స్టాక్ అయిపోయింది'))
+                                    return
+                                  }
+                                  setQty(key, stepUp(it.qty, step, it.stockQty ?? null))
+                                }}
+                              />
+                              {it.pricePerKg ? (
+                                <span className="text-[16px] font-bold text-gg-primary tabular-nums">{rupees(Math.round(it.pricePerKg * it.qty))}</span>
+                              ) : null}
+                            </div>
+                            {it.retailPackSize ? <p className="text-[12px] text-gg-muted">{packsText(it.qty, it.retailPackSize, it.unit, L)}</p> : null}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {/* Below the farmer's home-delivery minimum (2026-12-17). */}
+                  {minMsg && <CartAlert>{L(minMsg.en, minMsg.te)}</CartAlert>}
+                </section>
+              )
+            })}
+
+            {/* Your details */}
+            <CartSection id="cart-details" title={L('Your details', 'మీ వివరాలు')}>
+              <div className={`${CART_CARD} p-4 space-y-3`}>
+                <label className="block">
+                  <span className={CART_LABEL}>{L('Your name', 'మీ పేరు')}</span>
+                  <input type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={L('Ramya', 'రమ్య')} className={CART_INPUT} />
+                </label>
+                <label className="block">
+                  <span className={CART_LABEL}>{L('WhatsApp number (for order updates)', 'వాట్సాప్ నంబర్ (ఆర్డర్ స్థితి కోసం)')}</span>
+                  <span className="flex gap-2">
+                    <span className="flex items-center px-3 bg-gg-surface-low border border-gg-line rounded-xl text-[14px] text-gg-muted">+91</span>
+                    <input type="tel" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9876543210" maxLength={10} className={`${CART_INPUT} flex-1 min-w-0`} />
+                  </span>
+                </label>
+              </div>
+            </CartSection>
+
+            {/* Address — only when at least one item is home delivery */}
+            {anyDelivery && (
+              <CartSection id="cart-address" title={L('Delivery address', 'డెలివరీ చిరునామా')}>
+                <div className={`${CART_CARD} p-4 space-y-3`}>
+                  {/* Saved address (signed-in buyer who has one): already picked,
+                      nothing to type. "Different address" opens the empty form
+                      for this order only. */}
+                  {usingSavedAddress && savedAddr ? (
+                    <>
+                      <div className="flex items-start gap-2.5">
+                        <span className="text-gg-primary mt-0.5 flex-shrink-0"><PinIcon /></span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[14px] font-semibold text-gg-primary">{L('My saved address', 'నా సేవ్ చేసిన చిరునామా')}</p>
+                          <p className="text-[13px] text-gg-muted leading-snug break-words">{formatAddress(savedAddr)}</p>
+                          {savedAddr.altPhone && <p className="text-[12px] text-gg-muted mt-0.5">{L('Alt phone', 'ప్రత్యామ్నాయ ఫోన్')}: +91 {savedAddr.altPhone}</p>}
+                        </div>
+                        <Link href="/consumer/profile" aria-label={L('Edit my saved address', 'నా చిరునామా మార్చండి')} className="min-h-[40px] -mt-2 px-1 flex items-center text-[14px] font-semibold text-gg-primary">
+                          {L('Edit', 'మార్చు')}
+                        </Link>
+                      </div>
+                      <button type="button" onClick={chooseOtherAddress} className="w-full min-h-[46px] rounded-xl border border-gg-line bg-gg-surface text-[14px] font-medium text-gg-primary active:bg-gg-sage">
+                        {L('Send to a different address', 'వేరే చిరునామాకు పంపండి')}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {consumer && savedAddr && (
+                        <button type="button" onClick={chooseSavedAddress} className="w-full min-h-[46px] rounded-xl border border-gg-line bg-gg-surface text-[14px] font-medium text-gg-primary active:bg-gg-sage">
+                          {L('Use my saved address', 'నా సేవ్ చేసిన చిరునామా వాడండి')}
+                        </button>
+                      )}
+                      <AddressFields value={typedAddress} onChange={(a) => { addressTyped.current = true; applyAddress(a) }} />
+                      {/* No saved address yet: offer to keep this one. */}
+                      {consumer && !savedAddr && savedAddrState === 'ready' && (
+                        <label className="flex items-center gap-2.5 min-h-[40px] text-[14px] text-gg-primary">
+                          <input type="checkbox" checked={saveAddressForNext} onChange={(e) => setSaveAddressForNext(e.target.checked)} className="w-5 h-5 accent-[#123000]" />
+                          {L('Save this address for next time', 'తదుపరి సారి కోసం ఈ చిరునామా సేవ్ చేయండి')}
+                        </label>
+                      )}
+                    </>
+                  )}
+                </div>
+              </CartSection>
+            )}
+
+            {/* Cargo parcel for each farmer that sends by cargo (2026-11-10): the
+                buyer picks a service that works in their area. */}
+            {farmerGroups.map((group) => {
+              const f = group[0]
+              const lines = cargoLinesOf(group)
+              if (!lines.length) return null
+              const options = commonCargoServices(lines)
+              const toPay = parcelPaidBy(lines) === 'buyer'
+              const { min, short } = cargoShortOf(group)
+              const minMsg = short > 0 ? cargoMinMessage(f.farmerName, min, short) : null
+              return (
+                <CartSection
+                  key={`cargo-${f.farmerId}`}
+                  id={`cart-cargo-${f.farmerId}`}
+                  title={farmerGroups.length > 1 ? `${L('Cargo', 'కార్గో')}: ${f.farmerName}` : L('Cargo service near you', 'మీ దగ్గర ఉన్న కార్గో సర్వీస్')}
+                  note={options.length === 0 ? null : toPay
+                    ? L('You pay the cargo company when you collect the parcel.', 'పార్సెల్ తీసుకునేటప్పుడు కార్గో కంపెనీకి మీరు చెల్లిస్తారు.')
+                    : L('The farmer pays the cargo — free for you.', 'కార్గో ఖర్చు రైతు భరిస్తారు — మీకు ఉచితం.')}
+                >
+                  {minMsg && <CartAlert>{L(minMsg.en, minMsg.te)}</CartAlert>}
+                  {options.length === 0 ? (
+                    <CartAlert>{L('These items go by different cargo services. Please order them separately.', 'ఈ వస్తువులు వేర్వేరు కార్గో సర్వీసుల ద్వారా వెళ్తాయి. దయచేసి వేర్వేరుగా ఆర్డర్ చేయండి.')}</CartAlert>
+                  ) : (
+                    <>
+                      <div role="radiogroup" className={`${CART_CARD} p-1.5 space-y-1`}>
+                        {options.map((s) => (
+                          <CartOption key={s} title={s} on={cargoByFarmer[f.farmerId] === s} onPick={() => setCargoByFarmer((prev) => ({ ...prev, [f.farmerId]: s }))} />
+                        ))}
+                      </div>
+                      <p className="text-[12px] text-gg-muted leading-snug">
+                        {L('Pick one with an office near you. None? Remove the item or choose pickup.', 'మీ ప్రాంతంలో ఆఫీసు ఉన్నది ఎంచుకోండి. లేదా? వస్తువు తీసివేయండి లేదా పికప్ ఎంచుకోండి.')}
+                      </p>
+                    </>
+                  )}
+                </CartSection>
+              )
+            })}
+
+            {/* Pickup point for each farmer that has a pickup item */}
+            {farmerGroups.map((group) => {
+              const f = group[0]
+              const pickupLines = group.filter((it) => deliveryOf(it) === 'self_pickup')
+              if (!pickupLines.length) return null
+              const chosen = pickupByFarmer[f.farmerId]
+              return (
+                <CartSection
+                  key={`pickup-${f.farmerId}`}
+                  id={`cart-pickup-${f.farmerId}`}
+                  title={L('Pickup point', 'పికప్ స్థలం')}
+                  note={anyDelivery || farmerGroups.length > 1 ? `${f.farmerName}: ${pickupLines.map((it) => localizeName(it.name, lang)).join(', ')}` : null}
+                >
+                  <div className={`${CART_CARD} p-1.5 space-y-1`}>
+                    {(f.farmerPickupLocations?.length ?? 0) > 0 ? (
+                      <div role="radiogroup" className="space-y-1">
+                        {f.farmerPickupLocations!.map((loc) => {
+                          const times = formatPickupSlots(f.farmerPickupSlots?.[loc])
+                          return (
+                            <CartOption
+                              key={loc}
+                              title={loc}
+                              on={chosen === loc}
+                              onPick={() => setPickupByFarmer((prev) => ({ ...prev, [f.farmerId]: loc }))}
+                              note={times.length ? times.map((t) => <span key={t} className="block">{t}</span>) : null}
+                            />
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-2.5 px-3 py-2.5">
+                        <span className="text-gg-primary flex-shrink-0"><PinIcon /></span>
+                        <div>
+                          <p className="text-[14px] font-semibold text-gg-primary">{f.farmerVillage || L('At the farm', 'పొలం వద్ద')}</p>
+                          <p className="text-[12px] text-gg-muted leading-snug">
+                            {L('The farmer will confirm the exact place and time on WhatsApp.', 'ఖచ్చితమైన స్థలం, సమయాన్ని రైతు WhatsApp లో నిర్ధారిస్తారు.')}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                    {/* The number to call AT this point — often a shop, not the
+                        farmer — so the buyer has it before setting out. */}
+                    {chosen && f.farmerPickupPhones?.[chosen] && (
+                      <p className="px-3 py-1 text-[13px] text-gg-muted">
+                        {L('Call at this point', 'ఈ స్థలంలో ఫోన్')}:{' '}
+                        <a href={`tel:${f.farmerPickupPhones[chosen]}`} className="font-semibold text-gg-primary underline underline-offset-2">+91 {f.farmerPickupPhones[chosen]}</a>
+                      </p>
+                    )}
+                    {/* Who collects is often not who ordered. Optional: left
+                        blank, the farmer uses the account phone. */}
+                    <label className="block px-2.5 pt-1.5 pb-2">
+                      <span className={CART_LABEL}>{L('Phone of who will collect (optional)', 'తీసుకునే వారి ఫోన్ (ఐచ్ఛికం)')}</span>
+                      <span className="flex gap-2">
+                        <span className="flex items-center px-3 bg-gg-surface-low border border-gg-line rounded-xl text-[14px] text-gg-muted">+91</span>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          value={pickupPhoneByFarmer[f.farmerId] ?? ''}
+                          onChange={(e) => setPickupPhoneByFarmer((prev) => ({ ...prev, [f.farmerId]: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                          maxLength={10}
+                          className={`${CART_INPUT} flex-1 min-w-0`}
+                        />
+                      </span>
+                      {pickupPhoneInvalid(f.farmerId) && (
+                        <span className="block text-[12px] text-red-700 mt-1">{L('Enter a 10-digit number, or leave it blank.', '10 అంకెల నంబర్ ఇవ్వండి, లేదా ఖాళీగా వదిలేయండి.')}</span>
+                      )}
+                    </label>
+                  </div>
+                </CartSection>
+              )
+            })}
+
+            {/* Payment method — cash only when some farmer in the cart takes it */}
+            <CartSection title={L('Payment method', 'చెల్లింపు విధానం')}>
+              <div role="radiogroup" className={`${CART_CARD} p-1.5 space-y-1`}>
+                <CartOption icon={<PhonePayIcon />} title={L('Pay online (UPI / Card)', 'ఆన్‌లైన్ చెల్లింపు (UPI / కార్డ్)')} on={payBy === 'upi'} onPick={() => setPaymentMethod('upi')} />
+                {anyCod && (
+                  <CartOption
+                    icon={<CashIcon />}
+                    title={L('Cash on delivery', 'డెలివరీ సమయంలో నగదు')}
+                    note={codDepositPercent > 0 ? L(`Pay ${codDepositPercent}% now, rest in cash`, `ఇప్పుడు ${codDepositPercent}% చెల్లించండి, మిగతాది నగదు`) : null}
+                    on={payBy === 'cod'}
+                    onPick={() => setPaymentMethod('cod')}
+                  />
+                )}
+              </div>
+              {/* The deposit is kept if the buyer cancels. Said plainly BEFORE
+                  they pay, not discovered at cancellation. */}
+              {payBy === 'cod' && codDepositPercent > 0 && (
+                <p className="text-[12px] text-gg-muted leading-snug">
+                  {L(
+                    `The ${codDepositPercent}% deposit is not refunded if you cancel. If the farmer cannot fulfil the order, you get it back in full.`,
+                    `మీరు రద్దు చేస్తే ${codDepositPercent}% డిపాజిట్ తిరిగి ఇవ్వబడదు. రైతు ఆర్డర్ పూర్తి చేయలేకపోతే పూర్తిగా తిరిగి ఇస్తాము.`,
+                  )}
+                </p>
+              )}
+              {oneByOne && (
+                <div className="space-y-2 pt-1">
+                  <p className="text-[13px] font-semibold text-gg-primary leading-snug">
+                    {L('Cash orders are placed one farmer at a time. Whose first?', 'నగదు ఆర్డర్లు ఒక్కో రైతుకు విడిగా పెట్టాలి. ముందు ఎవరిది?')}
+                  </p>
+                  <div role="radiogroup" className={`${CART_CARD} p-1.5 space-y-1`}>
+                    {farmerGroups.map((g) => {
+                      const id = g[0].farmerId
+                      const ok = takesCash(g)
+                      return (
+                        <CartOption
+                          key={id}
+                          title={g[0].farmerName}
+                          note={ok ? null : L('Online payment only: pay for this one after.', 'ఆన్‌లైన్ చెల్లింపు మాత్రమే: దీన్ని తర్వాత చెల్లించండి.')}
+                          disabled={!ok}
+                          on={ok && cashGroup?.[0].farmerId === id}
+                          onPick={() => setCashFarmer(id)}
+                          right={<span className="text-[14px] font-semibold text-gg-primary tabular-nums">{rupees(bill.farmers.find((b) => b.farmerId === id)?.total ?? 0)}</span>}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </CartSection>
+
+            {/* Bill */}
+            <CartSection title={L('Bill', 'బిల్లు')}>
+              <div className={`${CART_CARD} p-4 space-y-2.5`}>
+                <BillRow label={L('Farmer price', 'రైతు ధర')} value={rupees(bill.goods)} />
+                {bill.fee > 0 && <BillRow label={`${L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} (${platformFeePercent}%)`} value={rupees(bill.fee)} />}
+                {bill.delivery > 0 && <BillRow label={L('Delivery charge', 'డెలివరీ ఛార్జ్')} value={rupees(bill.delivery)} />}
+                {bill.extraStops > 0 && <BillRow label={L('Extra farmer stop', 'అదనపు రైతు స్టాప్')} value={rupees(bill.extraStops)} />}
+                {farmerGroups.some((g) => g.some((it) => isTransported(it) && it.courierType !== 'cargo')) && (
+                  <BillRow
+                    label={L('Transport (farmer’s courier)', 'రవాణా (రైతు కొరియర్)')}
+                    note={L('needs an AP / Telangana address', 'ఏపీ / తెలంగాణ చిరునామా అవసరం')}
+                    value={bill.transport > 0 ? rupees(bill.transport) : L('Free', 'ఉచితం')}
+                  />
+                )}
+                {farmerGroups.map((g) => {
+                  const lines = cargoLinesOf(g)
+                  if (!lines.length) return null
+                  const toPay = parcelPaidBy(lines) === 'buyer'
+                  return (
+                    <BillRow
+                      key={g[0].farmerId}
+                      label={farmerGroups.length > 1 ? `${L('Cargo', 'కార్గో')}: ${g[0].farmerName}` : L('Cargo', 'కార్గో')}
+                      note={toPay ? L('not in this total', 'ఈ మొత్తంలో లేదు') : null}
+                      value={toPay ? L('Pay on collection', 'తీసుకునేటప్పుడు చెల్లించాలి') : L('Free', 'ఉచితం')}
+                    />
+                  )
+                })}
+                <div className="pt-2.5 border-t border-gg-line flex items-center justify-between text-gg-primary font-bold">
+                  <span className="text-[16px]">{L('Total', 'మొత్తం')}</span>
+                  <span className="text-[17px] tabular-nums">{rupees(bill.total)}</span>
+                </div>
+              </div>
+            </CartSection>
+
+            <button type="button" onClick={clear} className="w-full min-h-[44px] text-[14px] text-gg-muted underline underline-offset-4">
+              {L('Clear cart', 'బుట్ట ఖాళీ చేయండి')}
+            </button>
+            {/* Room for the fixed bar below. */}
+            <div aria-hidden className="h-[88px]" />
+          </div>
+        )}
       </div>
+
+      {/* Sits on top of the bottom menu; the extra space underneath clears the
+          menu's raised cart button. */}
+      {items.length > 0 && (
+        <div className="fixed left-0 right-0 z-30 max-w-md mx-auto bg-white border-t border-gg-line shadow-[0_-2px_8px_rgba(18,48,0,0.06)] px-4 pt-3 pb-8 flex items-center gap-4" style={{ bottom: fullPage ? BOTTOM_NAV_OFFSET : 0 }}>
+          <div className="min-w-0 max-w-[45%]">
+            <p className="text-[12px] text-gg-muted truncate">{oneByOne ? cashGroup?.[0].farmerName : L('Total', 'మొత్తం')}</p>
+            <p data-cart-total className="text-[18px] font-bold text-gg-primary tabular-nums leading-tight">{rupees(payNow)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={placeOrder}
+            disabled={busy}
+            className="flex-1 min-h-[50px] px-4 rounded-2xl bg-gg-primary text-white font-semibold text-[15px] active:opacity-90 disabled:opacity-60"
+          >
+            {confirmingPay
+              ? L('Confirming payment...', 'చెల్లింపు ధృవీకరిస్తోంది...')
+              : payingOnline != null
+                ? L('Opening payment...', 'చెల్లింపు తెరుస్తోంది...')
+                : placingUpiOrder != null
+                  ? L('Placing order...', 'ఆర్డర్ పెడుతోంది...')
+                  : L('Place order', 'ఆర్డర్ పెట్టండి')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -2996,30 +2788,14 @@ function QtyStepper({
 }) {
   const { L } = useLang()
   const atMax = maxQty != null && qty >= maxQty
+  const btn = 'w-10 h-10 flex items-center justify-center text-xl leading-none active:bg-gg-sage'
   return (
-    <div className="flex items-center border border-gray-200 rounded-full">
-      <button
-        onClick={onDec}
-        className="w-8 h-8 text-lg text-gray-700 flex items-center justify-center active:bg-gray-100 rounded-l-full"
-        aria-label={L('Decrease', 'తగ్గించు')}
-      >
-        −
-      </button>
-      <span className="w-16 text-center font-bold text-sm text-gray-900 flex items-center justify-center">
+    <div className="inline-flex items-center rounded-xl border border-gg-line bg-gg-surface overflow-hidden text-gg-primary">
+      <button type="button" onClick={onDec} className={btn} aria-label={L('Decrease', 'తగ్గించు')}>−</button>
+      <span className="min-w-[56px] px-1 flex items-center justify-center font-semibold text-[13px]">
         <EditableQty qty={qty} unit={unit} max={maxQty} step={step} onChange={onSet} />
       </span>
-      <button
-        onClick={onInc}
-        disabled={atMax}
-        className={`w-8 h-8 text-lg flex items-center justify-center rounded-r-full ${
-          atMax
-            ? 'text-gray-300 cursor-not-allowed'
-            : 'text-gray-700 active:bg-gray-100'
-        }`}
-        aria-label={L('Increase', 'పెంచు')}
-      >
-        +
-      </button>
+      <button type="button" onClick={onInc} disabled={atMax} className={`${btn} ${atMax ? 'text-gg-line cursor-not-allowed' : ''}`} aria-label={L('Increase', 'పెంచు')}>+</button>
     </div>
   )
 }
