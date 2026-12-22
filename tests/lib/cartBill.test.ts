@@ -60,6 +60,9 @@ describe('the cart page (Stitch design, 2026-12-22)', () => {
   it('a cancelled attempt drops its checkout id before the cancel is sent', () => {
     expect(cart.match(/forgetCheckout\(\)\n\s+(await|return) fetch\('\/api\/orders\/abandon'/g)?.length).toBe(3)
   })
+  it('shows each farmer’s items total when there are several farmers', () => {
+    expect(cart).toMatch(/farmerGroups\.length > 1 && \(\s*<p data-farmer-total/)
+  })
   it('a deposit that was not paid says the order was not placed', () => {
     expect(cart).toContain("'Deposit not paid. Your order was not placed.'")
   })
