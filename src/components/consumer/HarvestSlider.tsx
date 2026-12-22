@@ -24,7 +24,7 @@ import type { HarvestSlides, SlideListing } from '@/lib/harvestSlides'
 // after they let go. Buyers who asked their phone for less motion get no timer.
 
 /** Time on each slide before it moves on by itself. */
-export const AUTO_SLIDE_MS = 3500
+export const AUTO_SLIDE_MS = 2500
 /** After the buyer's finger leaves, wait this long before sliding again. */
 export const RESUME_AFTER_TOUCH_MS = 4000
 
