@@ -5,40 +5,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { farmAreas } from '@/lib/farmArea'
 import { purchaseCountsFor } from '@/lib/purchaseCounts'
 import { CONSUMER_VISIBLE_STATUSES } from '@/lib/produceStatus'
-import { matchesProduceQuery, matchesCategoryKeywords } from '@/lib/produceSearch'
+import { matchesProduceQuery } from '@/lib/produceSearch'
+import { inCategory, shownCategory } from '@/lib/produceCategory'
 
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
-
-const CATEGORY_KEYWORDS: Record<string, string[]> = {
-  vegetables: [
-    'tomato', 'capsicum', 'brinjal', 'eggplant', 'bean', 'pea', 'pumpkin',
-    'gourd', 'onion', 'potato', 'garlic', 'carrot', 'radish', 'cucumber',
-    'okra', 'ladyfinger', 'drumstick', 'ridge gourd', 'bottle gourd', 'chilli',
-    'pepper', 'bitter gourd', 'cluster bean', 'snake gourd',
-  ],
-  fruits: [
-    'mango', 'banana', 'papaya', 'guava', 'pomegranate', 'orange', 'lime',
-    'lemon', 'coconut', 'tamarind', 'jackfruit', 'sapota', 'fig', 'grapes',
-    'watermelon', 'muskmelon', 'pineapple', 'custard apple',
-  ],
-  grains: [
-    'rice', 'wheat', 'jowar', 'bajra', 'ragi', 'maize', 'corn', 'dal',
-    'lentil', 'chickpea', 'groundnut', 'sesame', 'turmeric', 'ginger',
-    'pulses', 'toor', 'moong', 'urad', 'chana',
-  ],
-  leafy: [
-    'spinach', 'methi', 'fenugreek', 'coriander', 'mint', 'curry',
-    'amaranth', 'sorrel', 'moringa', 'drumstick leaves', 'palak',
-  ],
-  spices: [
-    'turmeric', 'ginger', 'chilli', 'pepper', 'cardamom', 'clove',
-    'cinnamon', 'cumin', 'coriander seed', 'mustard', 'fenugreek seed',
-    'tamarind', 'curry leaf', 'garlic', 'nutmeg', 'fennel', 'asafoetida',
-  ],
-  // 'other' is a catch-all with no keyword guesses — it matches only listings
-  // the farmer explicitly tagged as 'other'.
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -68,12 +39,9 @@ export async function GET(request: NextRequest) {
   }
 
   if (category && category !== 'all') {
-    const keywords = CATEGORY_KEYWORDS[category] ?? []
-    // Prefer the farmer's explicit category (#9); only fall back to guessing from
-    // the crop name for older listings that don't have a category set yet.
-    filtered = filtered.filter((p) =>
-      p.category ? p.category === category : matchesCategoryKeywords(p, keywords)
-    )
+    // The seller's own category first, else guessed from the crop's name. The
+    // Android app has no Oils & Ghee filter, so its "Other" keeps them.
+    filtered = filtered.filter((p) => inCategory(p, category) || (category === 'other' && shownCategory(p) === 'oils'))
   }
 
   if (!filtered.length) return NextResponse.json([])

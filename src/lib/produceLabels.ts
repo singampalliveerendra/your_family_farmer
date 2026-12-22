@@ -28,6 +28,7 @@ export const CATEGORY_LABEL: Record<string, Bilingual> = {
   vegetables: { en: 'Vegetables', te: 'కూరగాయలు' },
   fruits: { en: 'Fruits', te: 'పళ్ళు' },
   grains: { en: 'Grains & Pulses', te: 'ధాన్యాలు' },
+  oils: { en: 'Oils & Ghee', te: 'నూనె, నెయ్యి' },
   leafy: { en: 'Leafy Greens', te: 'ఆకు కూరలు' },
   spices: { en: 'Spices', te: 'మసాలాలు' },
   other: { en: 'Other', te: 'ఇతర' },

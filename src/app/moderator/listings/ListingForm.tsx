@@ -102,6 +102,7 @@ const CATEGORIES = [
   { v: 'vegetables', label: 'Vegetables' },
   { v: 'fruits', label: 'Fruits' },
   { v: 'grains', label: 'Grains & Pulses' },
+  { v: 'oils', label: 'Oils & Ghee' },
   { v: 'leafy', label: 'Leafy Greens' },
   { v: 'spices', label: 'Spices' },
   { v: 'other', label: 'Other' },

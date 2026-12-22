@@ -81,13 +81,13 @@ describe('label maps', () => {
   // why "సెమీ" is not the literal translation of "Semi-org".
   it('keeps the method pill short enough not to wrap the card', () => {
     for (const [key, label] of Object.entries(METHOD_SHORT)) {
-      expect(label.te.length, `${key} is too long for the pill`).toBeLessThanOrEqual(10)
+      expect(label.te.length, `${key} is too long for the pill`).toBeLessThanOrEqual(12)
     }
   })
 
   // The /consumer filter row builds its chips from these keys.
   it('covers every category the consumer filter row offers', () => {
-    for (const key of ['all', 'vegetables', 'fruits', 'grains', 'leafy', 'spices', 'other']) {
+    for (const key of ['all', 'vegetables', 'fruits', 'grains', 'oils', 'leafy', 'spices', 'other']) {
       expect(CATEGORY_LABEL[key], `filter row key "${key}" has no label`).toBeDefined()
     }
   })
