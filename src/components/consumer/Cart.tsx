@@ -2388,6 +2388,13 @@ export function CartSheet({
                         </div>
                       )
                     })}
+                    {/* With one farmer the bill already says it. */}
+                    {farmerGroups.length > 1 && (
+                      <p data-farmer-total className="px-3 py-2.5 flex items-center justify-between text-[13px]">
+                        <span className="text-gg-muted">{L('Items total', 'వస్తువుల మొత్తం')}</span>
+                        <span className="font-semibold text-gg-primary tabular-nums">{rupees(bill.farmers.find((x) => x.farmerId === f.farmerId)?.goods ?? 0)}</span>
+                      </p>
+                    )}
                   </div>
                   {/* Below the farmer's home-delivery minimum (2026-12-17). */}
                   {minMsg && <CartAlert>{L(minMsg.en, minMsg.te)}</CartAlert>}
