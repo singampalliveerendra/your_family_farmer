@@ -1209,7 +1209,7 @@ export function CartSheet({
     //       if (settled) return
     //       setPayingOnline(null)
     //       resetPaymentScreen()
-    //       showToast(L('Deposit not paid. Your order was not order.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
+    //       showToast(L('Deposit not paid. Your order was not placed.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
     //       void abandonOrders()
     //     },
     //   },
@@ -1262,7 +1262,7 @@ export function CartSheet({
     }
     resetPaymentScreen()
     if (outcome.kind === 'unpaid') {
-      showToast(L('Deposit not paid. Your order was not order.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
+      showToast(L('Deposit not paid. Your order was not placed.', 'డిపాజిట్ చెల్లించలేదు. మీ ఆర్డర్ నమోదు కాలేదు.'))
       void abandonOrders()
       return
     }
