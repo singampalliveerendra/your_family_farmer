@@ -54,7 +54,19 @@ const AUTH_EVENT = 'yff:consumer-auth-change'
 const ConsumerAuthContext = createContext<ConsumerAuthContextValue | null>(null)
 
 // Modal is loaded only when first opened, keeping the initial consumer page light
-const AuthModal = dynamic(() => import('@/components/consumer/AuthModal'), { ssr: false })
+const AuthModal = dynamic(() => import('@/components/consumer/AuthModal'), { ssr: false, loading: AuthModalLoading })
+
+/* On slow 4G the box takes a few seconds to arrive the first time; without this
+ * the buyer taps Cart or Log in and nothing seems to happen (2026-12-23). */
+function AuthModalLoading() {
+  return (
+    <div data-auth-loading className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/50">
+      <div className="w-full sm:max-w-md h-[420px] bg-gg-surface rounded-t-[28px] sm:rounded-[28px] flex items-center justify-center">
+        <span className="w-9 h-9 rounded-full border-[3px] border-gg-line border-t-gg-primary animate-spin" />
+      </div>
+    </div>
+  )
+}
 
 function readCachedConsumer(): Consumer | null {
   if (typeof window === 'undefined') return null
