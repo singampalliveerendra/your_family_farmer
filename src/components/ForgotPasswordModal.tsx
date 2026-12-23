@@ -10,6 +10,35 @@ const OTP_LEN = 6
 const OTP_WINDOW_S = 10 * 60 // 10 minutes
 const RESEND_AFTER_S = 60
 
+/* Buyers get the cream-and-green look of the shop (2026-12-23); farmers,
+ * riders and moderators keep the look of their own dashboards. */
+const LOOK = {
+  shop: {
+    sheet: 'bg-gg-surface',
+    head: 'bg-gg-surface',
+    title: 'gg-serif text-[22px] font-bold text-gg-primary leading-tight',
+    label: 'block text-[12px] font-medium text-gg-muted mb-1',
+    prefix: 'flex items-center px-3.5 bg-gg-sage border border-gg-line rounded-xl text-[15px] text-gg-primary font-semibold',
+    input: 'border border-gg-line bg-white rounded-xl px-4 py-3 text-base text-gg-primary placeholder:text-gg-muted/60 focus:border-gg-primary focus:outline-none',
+    digit: 'w-11 h-[52px] text-center text-lg font-bold border border-gg-line bg-white text-gg-primary rounded-xl focus:border-gg-primary focus:outline-none',
+    button: 'w-full min-h-[52px] bg-gg-primary text-white font-bold rounded-xl text-[16px] disabled:opacity-50 active:bg-gg-primary-2',
+    link: 'min-h-[40px] text-gg-primary font-bold disabled:text-gg-muted',
+    done: 'text-gg-primary',
+  },
+  plain: {
+    sheet: 'bg-white',
+    head: 'bg-white border-b border-gray-100',
+    title: 'text-base font-extrabold text-gray-900 leading-tight',
+    label: 'block text-xs font-semibold text-gray-700 mb-1',
+    prefix: 'flex items-center px-3 bg-gray-100 rounded-xl text-sm text-gray-600 font-semibold',
+    input: 'border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none',
+    digit: 'w-11 h-12 text-center text-lg font-bold border border-gray-300 rounded-xl focus:border-green-500 focus:outline-none',
+    button: 'w-full bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm disabled:opacity-50 active:bg-green-800',
+    link: 'text-green-700 font-bold disabled:text-gray-400',
+    done: 'text-gray-900',
+  },
+}
+
 function maskPhone(p: string) {
   const d = p.replace(/\D/g, '').slice(-10)
   if (d.length !== 10) return p
@@ -34,6 +63,7 @@ export default function ForgotPasswordModal({
   onResetComplete?: () => void
 }) {
   const { L } = useLang()
+  const look = userType === 'consumer' ? LOOK.shop : LOOK.plain
   const [step, setStep] = useState<Step>('phone')
   const [phone, setPhone] = useState(initialPhone.replace(/\D/g, '').slice(-10))
   const [otp, setOtp] = useState<string[]>(Array(OTP_LEN).fill(''))
@@ -79,7 +109,7 @@ export default function ForgotPasswordModal({
       body: JSON.stringify({ phone: phoneDigits, userType }),
     }).catch(() => null)
     setLoading(false)
-    if (!res) { setError('Network error. Please try again.'); return }
+    if (!res) { setError(L('Network error. Please try again.', 'నెట్‌వర్క్ లోపం. మళ్ళీ ప్రయత్నించండి.')); return }
     const json = await res.json().catch(() => ({}))
     if (!res.ok) { setError(json.error ?? 'Could not send OTP.'); return }
     setOtp(Array(OTP_LEN).fill(''))
@@ -123,7 +153,7 @@ export default function ForgotPasswordModal({
       body: JSON.stringify({ phone: phoneDigits, userType, otp: otpValue }),
     }).catch(() => null)
     setLoading(false)
-    if (!res) { setError('Network error. Please try again.'); return }
+    if (!res) { setError(L('Network error. Please try again.', 'నెట్‌వర్క్ లోపం. మళ్ళీ ప్రయత్నించండి.')); return }
     const json = await res.json().catch(() => ({}))
     if (!res.ok || !json.resetToken) { setError(json.error ?? 'Could not verify OTP.'); return }
     setResetToken(json.resetToken)
@@ -142,7 +172,7 @@ export default function ForgotPasswordModal({
       body: JSON.stringify({ phone: phoneDigits, userType, resetToken, newPassword: password }),
     }).catch(() => null)
     setLoading(false)
-    if (!res) { setError('Network error. Please try again.'); return }
+    if (!res) { setError(L('Network error. Please try again.', 'నెట్‌వర్క్ లోపం. మళ్ళీ ప్రయత్నించండి.')); return }
     const json = await res.json().catch(() => ({}))
     if (!res.ok) { setError(json.error ?? 'Could not update password.'); return }
     setStep('done')
@@ -157,11 +187,11 @@ export default function ForgotPasswordModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-xl max-h-[92vh] overflow-y-auto"
+        className={`w-full sm:max-w-md ${look.sheet} rounded-t-3xl sm:rounded-3xl shadow-xl max-h-[92vh] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-gray-900 leading-tight">
+        <div className={`sticky top-0 ${look.head} px-5 py-4 flex items-center justify-between`}>
+          <h2 className={look.title}>
             {step === 'phone' && L('Reset Password', 'పాస్‌వర్డ్ రీసెట్ చేయండి')}
             {step === 'otp' && L('Enter OTP', 'OTP నమోదు చేయండి')}
             {step === 'password' && L('Set New Password', 'కొత్త పాస్‌వర్డ్ పెట్టండి')}
@@ -170,7 +200,7 @@ export default function ForgotPasswordModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={L('Close', 'మూసివేయి')}
             className="text-gray-400 text-2xl leading-none px-2 active:text-gray-600"
           >
             ×
@@ -185,11 +215,11 @@ export default function ForgotPasswordModal({
                 {L("Enter your phone number and we'll send you an OTP.", 'మీ ఫోన్ నంబర్‌కు OTP పంపుతాము.')}
               </p>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                <label className={look.label}>
                   {L('Phone Number', 'ఫోన్ నంబర్')}
                 </label>
                 <div className="flex items-stretch gap-2">
-                  <span className="flex items-center px-3 bg-gray-100 rounded-xl text-sm text-gray-600 font-semibold">
+                  <span className={look.prefix}>
                     +91
                   </span>
                   <input
@@ -201,7 +231,7 @@ export default function ForgotPasswordModal({
                     onKeyDown={(e) => e.key === 'Enter' && sendOtp()}
                     placeholder="9876543210"
                     maxLength={10}
-                    className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
+                    className={`flex-1 min-w-0 ${look.input}`}
                   />
                 </div>
               </div>
@@ -209,9 +239,9 @@ export default function ForgotPasswordModal({
               <button
                 onClick={sendOtp}
                 disabled={loading || phoneDigits.length !== 10}
-                className="w-full bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm disabled:opacity-50 active:bg-green-800"
+                className={look.button}
               >
-                {loading ? 'Please wait…' : L('Send OTP', 'OTP పంపండి')}
+                {loading ? L('Please wait…', 'దయచేసి ఆగండి…') : L('Send OTP', 'OTP పంపండి')}
               </button>
             </>
           )}
@@ -233,7 +263,7 @@ export default function ForgotPasswordModal({
                     maxLength={1}
                     onChange={(e) => setOtpDigit(i, e.target.value)}
                     onKeyDown={(e) => onOtpKey(i, e)}
-                    className="w-11 h-12 text-center text-lg font-bold border border-gray-300 rounded-xl focus:border-green-500 focus:outline-none"
+                    className={look.digit}
                   />
                 ))}
               </div>
@@ -241,17 +271,17 @@ export default function ForgotPasswordModal({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-gray-500">
                   {remaining > 0
-                    ? `OTP expires in ${fmt(remaining)}`
+                    ? L(`OTP expires in ${fmt(remaining)}`, `OTP గడువు ${fmt(remaining)}`)
                     : L('OTP expired', 'OTP గడువు తీరింది')}
                 </span>
                 <button
                   type="button"
                   onClick={sendOtp}
                   disabled={resendIn > 0 || loading}
-                  className="text-green-700 font-bold disabled:text-gray-400"
+                  className={look.link}
                 >
                   {resendIn > 0
-                    ? `Resend in ${resendIn}s`
+                    ? L(`Resend in ${resendIn}s`, `${resendIn} సెకన్లలో మళ్ళీ పంపండి`)
                     : L('Resend OTP', 'మళ్ళీ పంపండి')}
                 </button>
               </div>
@@ -261,9 +291,9 @@ export default function ForgotPasswordModal({
               <button
                 onClick={verifyOtp}
                 disabled={loading || otpValue.length !== OTP_LEN}
-                className="w-full bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm disabled:opacity-50 active:bg-green-800"
+                className={look.button}
               >
-                {loading ? 'Verifying…' : L('Verify OTP', 'OTP ధృవీకరించండి')}
+                {loading ? L('Verifying…', 'ధృవీకరిస్తోంది…') : L('Verify OTP', 'OTP ధృవీకరించండి')}
               </button>
             </>
           )}
@@ -272,7 +302,7 @@ export default function ForgotPasswordModal({
           {step === 'password' && (
             <>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                <label className={look.label}>
                   {L('New Password', 'కొత్త పాస్‌వర్డ్')}
                 </label>
                 <div className="relative">
@@ -281,21 +311,21 @@ export default function ForgotPasswordModal({
                     autoFocus
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 6 characters"
+                    placeholder={L('At least 6 characters', 'కనీసం 6 అక్షరాలు')}
                     maxLength={128}
-                    className="w-full border border-gray-200 rounded-xl px-4 py-3 pr-16 text-base focus:border-green-500 focus:outline-none"
+                    className={`w-full pr-16 ${look.input}`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPw((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-500 font-semibold"
                   >
-                    {showPw ? 'Hide' : 'Show'}
+                    {showPw ? L('Hide', 'దాచు') : L('Show', 'చూపు')}
                   </button>
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                <label className={look.label}>
                   {L('Confirm Password', 'పాస్‌వర్డ్ నిర్ధారించండి')}
                 </label>
                 <input
@@ -303,18 +333,18 @@ export default function ForgotPasswordModal({
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && submitNewPassword()}
-                  placeholder="Re-enter password"
+                  placeholder={L('Re-enter password', 'పాస్‌వర్డ్ మళ్ళీ రాయండి')}
                   maxLength={128}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
+                  className={`w-full ${look.input}`}
                 />
               </div>
               {error && <ErrorBox message={error} />}
               <button
                 onClick={submitNewPassword}
                 disabled={loading}
-                className="w-full bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm disabled:opacity-50 active:bg-green-800"
+                className={look.button}
               >
-                {loading ? 'Updating…' : L('Update Password', 'పాస్‌వర్డ్ అప్‌డేట్ చేయండి')}
+                {loading ? L('Updating…', 'అప్‌డేట్ అవుతోంది…') : L('Update Password', 'పాస్‌వర్డ్ అప్‌డేట్ చేయండి')}
               </button>
             </>
           )}
@@ -323,10 +353,10 @@ export default function ForgotPasswordModal({
           {step === 'done' && (
             <div className="text-center py-6">
               <div className="text-4xl mb-3">✅</div>
-              <p className="text-base font-bold text-gray-900">
+              <p className={`text-base font-bold ${look.done}`}>
                 {L('Password updated successfully!', 'పాస్‌వర్డ్ విజయవంతంగా అప్‌డేట్ అయింది')}
               </p>
-              <p className="text-xs text-gray-400 mt-3">Redirecting to login…</p>
+              <p className="text-xs text-gray-400 mt-3">{L('Redirecting to login…', 'లాగిన్‌కు వెళ్తోంది…')}</p>
             </div>
           )}
         </div>

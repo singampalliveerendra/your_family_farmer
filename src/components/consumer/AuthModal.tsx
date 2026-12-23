@@ -1,11 +1,15 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import BrandLogo from '@/components/BrandLogo'
+import { CART_INPUT, CART_LABEL, CartAlert } from '@/components/consumer/CartParts'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import ForgotPasswordModal from '@/components/ForgotPasswordModal'
 import { useLang } from '@/lib/LanguageContext'
 
 type Mode = 'login' | 'register'
+
+const FIELD = CART_INPUT.replace('min-h-[46px]', 'min-h-[52px]').replace('bg-gg-surface ', 'bg-white ').replace('px-3 py-2', 'px-4 py-2').replace('text-[15px]', 'text-[16px]')
 
 export default function AuthModal() {
   const { L } = useLang()
@@ -58,147 +62,159 @@ export default function AuthModal() {
     // On success the provider closes the modal and re-runs the queued action
   }
 
+  const switchTo = (next: Mode) => { setMode(next); setError(''); setSuspended(null) }
+
   return (
     <div
       className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/50"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="auth-title"
       onClick={closeAuth}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-xl max-h-[90vh] overflow-y-auto"
+        className="w-full sm:max-w-md bg-gg-surface rounded-t-[28px] sm:rounded-[28px] shadow-xl max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-gray-900 leading-tight">
-            {mode === 'login' ? L('Log in', 'లాగిన్') : L('Create account', 'ఖాతా సృష్టించండి')}
-          </h2>
+        <div className="sticky top-0 z-10 bg-gg-surface px-5 pt-4 pb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2.5 min-w-0"><BrandLogo variant="light" /></div>
           <button
             type="button"
             onClick={closeAuth}
             aria-label={L('Close', 'మూసివేయి')}
-            className="text-gray-400 text-2xl leading-none px-2 active:text-gray-600"
+            className="w-11 h-11 -mr-1.5 rounded-full flex items-center justify-center text-gg-primary active:bg-gg-surface-mid flex-shrink-0"
           >
-            ×
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
 
-        <div className="px-5 pt-3">
-          <div className="grid grid-cols-2 bg-gray-100 rounded-xl p-1 text-sm font-bold">
-            <button
-              type="button"
-              onClick={() => { setMode('login'); setError(''); setSuspended(null) }}
-              className={`py-2 rounded-lg transition-colors ${
-                mode === 'login' ? 'bg-white text-green-800 shadow-sm' : 'text-gray-500'
-              }`}
-            >
-              {L('Log in', 'లాగిన్')}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('register'); setError(''); setSuspended(null) }}
-              className={`py-2 rounded-lg transition-colors ${
-                mode === 'register' ? 'bg-white text-green-800 shadow-sm' : 'text-gray-500'
-              }`}
-            >
-              {L('Sign up', 'సైన్ అప్')}
-            </button>
+        <div className="px-5 pt-2">
+          <h2 id="auth-title" className="gg-serif text-[24px] font-bold text-gg-primary leading-tight">
+            {mode === 'login' ? L('Welcome back', 'మళ్ళీ స్వాగతం') : L('Create account', 'ఖాతా సృష్టించండి')}
+          </h2>
+          <p className="text-[14px] text-gg-muted mt-1 leading-snug">
+            {mode === 'login'
+              ? L('Log in to order and track your orders.', 'ఆర్డర్ చేయడానికి, మీ ఆర్డర్లు చూడటానికి లాగిన్ అవ్వండి.')
+              : L('Know your farmer. Order fresh food.', 'మీ రైతును తెలుసుకోండి. తాజా ఆహారం ఆర్డర్ చేయండి.')}
+          </p>
+          <div className="mt-4 grid grid-cols-2 bg-gg-surface-mid rounded-full p-1 text-[14px] font-bold">
+            {(['login', 'register'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => switchTo(m)}
+                className={`min-h-[42px] rounded-full transition-colors ${
+                  mode === m ? 'bg-gg-primary text-white' : 'text-gg-muted'
+                }`}
+              >
+                {m === 'login' ? L('Log in', 'లాగిన్') : L('Sign up', 'సైన్ అప్')}
+              </button>
+            ))}
           </div>
         </div>
 
-        <form className="px-5 py-4 space-y-3" onSubmit={handleSubmit}>
+        <form className="px-5 pt-4 pb-6 space-y-4" onSubmit={handleSubmit}>
           {mode === 'register' && (
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">
+              <label htmlFor="auth-name" className={CART_LABEL}>
                 {L('Your name', 'మీ పేరు')}
               </label>
               <input
+                id="auth-name"
                 type="text"
                 autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={L('Ramu', 'రాము')}
                 maxLength={80}
-                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
+                className={FIELD}
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">
+            <label htmlFor="auth-phone" className={CART_LABEL}>
               {L('Phone number', 'ఫోన్ నంబర్')}
             </label>
             <div className="flex items-stretch gap-2">
-              <span className="flex items-center px-3 bg-gray-100 rounded-xl text-sm text-gray-600 font-semibold">
+              <span className="flex items-center px-3.5 bg-gg-sage border border-gg-line rounded-xl text-[15px] text-gg-primary font-semibold">
                 +91
               </span>
               <input
+                id="auth-phone"
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="98765 43210"
-                className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
+                className={`flex-1 min-w-0 ${FIELD.replace('w-full ', '')}`}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">
+            <label htmlFor="auth-password" className={CART_LABEL}>
               {L('Password', 'పాస్‌వర్డ్')}
             </label>
             <div className="relative">
               <input
+                id="auth-password"
                 type={showPw ? 'text' : 'password'}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'login' ? '' : L('At least 6 characters', 'కనీసం 6 అక్షరాలు')}
                 maxLength={128}
-                className="w-full border border-gray-200 rounded-xl px-4 py-3 pr-16 text-base focus:border-green-500 focus:outline-none"
+                className={`${FIELD} pr-20`}
               />
               <button
                 type="button"
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-500 font-semibold"
+                className="absolute right-1 inset-y-1 px-3 rounded-lg text-[13px] text-gg-primary font-semibold"
               >
                 {showPw ? L('Hide', 'దాచు') : L('Show', 'చూపు')}
               </button>
             </div>
             {mode === 'register' && (
-              <p className="text-[11px] text-gray-500 mt-1">
+              <p className="text-[12px] text-gg-muted mt-1.5">
                 {L('Minimum 6 characters', 'కనీసం 6 అక్షరాలు')}
               </p>
+            )}
+            {mode === 'login' && (
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() => setShowForgot(true)}
+                  className="min-h-[40px] text-[14px] text-gg-primary font-semibold underline underline-offset-2"
+                >
+                  {L('Forgot Password?', 'పాస్‌వర్డ్ మర్చిపోయారా?')}
+                </button>
+              </div>
             )}
           </div>
 
           {suspended ? (
-            <div className="bg-red-600 text-white rounded-xl px-4 py-3 flex items-start gap-2.5">
-              <span className="text-lg leading-none mt-0.5" aria-hidden>🚫</span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-black uppercase tracking-wide leading-tight">
-                  {L('Account suspended', 'ఖాతా నిలిపివేయబడింది')}
-                </p>
-                {suspended.reason && (
-                  <p className="text-sm font-medium leading-snug mt-1 break-words">{suspended.reason}</p>
-                )}
-                <p className="text-xs text-red-100 leading-snug mt-1.5">
-                  {L('Please contact support.', 'దయచేసి సపోర్ట్‌ను సంప్రదించండి.')}
-                </p>
-              </div>
+            <div role="alert" className="bg-red-700 text-white rounded-2xl px-4 py-3">
+              <p className="text-[14px] font-bold leading-tight">
+                {L('Account suspended', 'ఖాతా నిలిపివేయబడింది')}
+              </p>
+              {suspended.reason && (
+                <p className="text-[14px] leading-snug mt-1 break-words">{suspended.reason}</p>
+              )}
+              <p className="text-[13px] leading-snug mt-1.5">
+                {L('Please contact support.', 'దయచేసి సపోర్ట్‌ను సంప్రదించండి.')}
+              </p>
             </div>
           ) : error ? (
-            <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
-              {error}
-            </p>
+            <CartAlert>{error}</CartAlert>
           ) : null}
 
           <button
             type="submit"
             disabled={!canSubmit}
-            className={`w-full font-bold py-3.5 rounded-xl text-sm ${
-              canSubmit ? 'bg-green-700 text-white active:bg-green-800' : 'bg-gray-200 text-gray-500'
+            className={`w-full min-h-[52px] font-bold rounded-xl text-[16px] ${
+              canSubmit ? 'bg-gg-primary text-white active:bg-gg-primary-2' : 'bg-gg-surface-mid text-gg-muted'
             }`}
           >
             {loading
@@ -208,20 +224,15 @@ export default function AuthModal() {
               : (mode === 'login' ? L('Log in', 'లాగిన్') : L('Create account', 'ఖాతా సృష్టించండి'))}
           </button>
 
-          {mode === 'login' && (
+          <p className="text-[14px] text-gg-muted text-center">
+            {mode === 'login' ? L('New here?', 'కొత్తవారా?') : L('Already have an account?', 'ఖాతా ఉందా?')}{' '}
             <button
               type="button"
-              onClick={() => setShowForgot(true)}
-              className="w-full text-center text-sm text-green-700 font-semibold underline"
+              onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}
+              className="min-h-[40px] px-1 font-bold text-gg-primary underline underline-offset-2"
             >
-              {L('Forgot Password?', 'పాస్‌వర్డ్ మర్చిపోయారా?')}
+              {mode === 'login' ? L('Create an account', 'ఖాతా సృష్టించండి') : L('Log in here', 'ఇక్కడ లాగిన్ అవ్వండి')}
             </button>
-          )}
-
-          <p className="text-[11px] text-gray-500 text-center pt-1 leading-relaxed">
-            {mode === 'login'
-              ? L('New here? Tap Sign up.', 'కొత్తవారా? సైన్ అప్ నొక్కండి.')
-              : L('Already have an account? Tap Log in.', 'ఖాతా ఉందా? లాగిన్ నొక్కండి.')}
           </p>
         </form>
       </div>
