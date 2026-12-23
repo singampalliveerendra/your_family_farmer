@@ -54,61 +54,47 @@ export default function ProduceReviewsModal({
   }, [listingId])
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={L('Buyer reviews', 'కొనుగోలుదారుల సమీక్షలు')} className="fixed inset-0 bg-gg-primary/40 z-[60] flex items-end sm:items-center justify-center sm:p-4" onClick={onClose}>
       <div
-        className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain"
+        className="bg-white rounded-t-[20px] sm:rounded-[20px] border-t border-gg-line w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain shadow-[0_-8px_24px_rgba(18,48,0,0.14)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 bg-white flex items-center justify-between px-4 py-3 border-b border-gray-100">
-          <div className="min-w-0">
-            <h3 className="font-extrabold text-gray-900 text-base truncate">{produceName}</h3>
-            <p className="text-xs text-gray-500">{L('Buyer reviews', 'కొనుగోలుదారుల సమీక్షలు')}</p>
+        <div className="sticky top-0 bg-white px-5 pt-3 pb-3 border-b border-gg-line/60">
+          <div aria-hidden className="w-10 h-1 rounded-full bg-gg-line mx-auto mb-3 sm:hidden" />
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="gg-serif text-[20px] font-semibold text-gg-primary leading-tight truncate">{produceName}</h3>
+              <p className="text-[13px] text-gg-muted mt-0.5">
+                {avg != null && count > 0
+                  ? <><span className="font-semibold text-gg-primary">{avg.toFixed(1)} ★</span> · {count} {count === 1 ? L('review', 'సమీక్ష') : L('reviews', 'సమీక్షలు')}</>
+                  : L('Buyer reviews', 'కొనుగోలుదారుల సమీక్షలు')}
+              </p>
+            </div>
+            <button type="button" onClick={onClose} aria-label={L('Close', 'మూసివేయి')} className="w-11 h-11 rounded-full bg-gg-surface border border-gg-line text-gg-primary flex items-center justify-center flex-shrink-0 active:bg-gg-sage">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
           </div>
-          <button onClick={onClose} className="text-gray-400 text-3xl leading-none p-1">×</button>
         </div>
 
-        <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3">
-          {avg != null && count > 0 && (
-            <div className="flex items-center gap-3 bg-green-50 border border-green-100 rounded-xl px-4 py-3">
-              <p className="text-3xl font-extrabold text-gray-900">{avg.toFixed(1)}</p>
-              <div>
-                <div className="flex">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <span key={s} className={`text-base ${s <= Math.round(avg) ? 'text-yellow-400' : 'text-gray-200'}`}>★</span>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {count} {count === 1 ? L('review', 'సమీక్ష') : L('reviews', 'సమీక్షలు')}
-                </p>
-              </div>
-            </div>
-          )}
-
+        <div className="px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] divide-y divide-gg-line/60">
           {loading ? (
-            <p className="text-center text-sm text-gray-400 py-8">{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
+            <p className="text-center text-[14px] text-gg-muted py-8">{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
           ) : reviews.length === 0 ? (
-            <p className="text-center text-sm text-gray-400 py-8">{L('No reviews yet.', 'ఇంకా సమీక్షలు లేవు.')}</p>
+            <p className="text-center text-[14px] text-gg-muted py-8">{L('No reviews yet.', 'ఇంకా సమీక్షలు లేవు.')}</p>
           ) : (
             reviews.map((r) => (
-              <div key={r.id} className="bg-white border border-gray-100 rounded-xl p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-800 font-bold text-xs flex-shrink-0">
-                      {r.reviewer_name.slice(0, 2).toUpperCase()}
-                    </div>
-                    <p className="text-sm font-semibold text-gray-900 truncate">{r.reviewer_name}</p>
-                  </div>
-                  <div className="flex flex-shrink-0">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <span key={s} className={`text-sm ${s <= r.star_rating ? 'text-yellow-400' : 'text-gray-200'}`}>★</span>
-                    ))}
-                  </div>
+              <article key={r.id} className="py-3.5 space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-semibold text-gg-primary truncate">{r.reviewer_name}</span>
+                  <span className="text-[12px] text-gg-muted whitespace-nowrap">
+                    {new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </span>
                 </div>
-                {r.review_text && <p className="text-sm text-gray-600 mt-2 leading-relaxed">{r.review_text}</p>}
-                <p className="text-[10px] text-gray-400 mt-1.5">
-                  {new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                <p role="img" aria-label={L(`${r.star_rating} out of 5 stars`, `5 లో ${r.star_rating} నక్షత్రాలు`)} className="text-[15px] leading-none tracking-[2px]">
+                  <span className="text-gg-primary">{'★'.repeat(r.star_rating)}</span><span className="text-gg-line">{'★'.repeat(Math.max(0, 5 - r.star_rating))}</span>
                 </p>
-              </div>
+                {r.review_text && <p className="text-[13px] text-gg-muted leading-relaxed break-words">{r.review_text}</p>}
+              </article>
             ))
           )}
         </div>

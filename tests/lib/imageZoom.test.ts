@@ -91,7 +91,8 @@ describe('produce galleries open the zoom viewer', () => {
     it(page, () => {
       const src = read(page)
       expect(src).toMatch(/import ImageViewer from '@\/components\/ImageViewer'/)
-      expect(src).toMatch(/onClick=\{\(\) => setViewerAt\(i\)\}/)
+      expect(src).toMatch(/onOpenPhoto=\{setViewerAt\}/)
+      expect(read('src/components/consumer/ProductDetail.tsx')).toMatch(/onClick=\{\(\) => onOpen\(i\)\}/)
       expect(src).toMatch(/<ImageViewer images=\{gallery\} startIndex=\{viewerAt\}/)
     })
   }

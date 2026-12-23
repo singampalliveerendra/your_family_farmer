@@ -94,7 +94,7 @@ describe('owner changes, 2026-12-21 (second round)', () => {
   it('banner has Explore farmers; slides, cards and both details pages use the 👨‍🌾 View profile pill', () => {
     expect(slider).toMatch(/href="\/consumer\/farmers"/)
     expect(slider).toMatch(/href=\{`\/farmer\/\$\{farmer\.slug\}`\}/)
-    for (const f of [slider, tile, src('src/app/consumer/produce/[id]/page.tsx'), src('src/app/consumer/harvest/[harvestId]/page.tsx')]) {
+    for (const f of [slider, tile, src('src/components/consumer/ProductDetail.tsx')]) {
       expect(f).toMatch(/<ViewProfilePill\b/)
     }
     expect(src('src/components/produce/ViewProfilePill.tsx')).toMatch(/👨‍🌾/)
@@ -163,8 +163,9 @@ describe('owner changes, 2026-12-22', () => {
     expect(slider).not.toMatch(/farmer\?\.village/)
   })
   it('the place still shows on both details pages', () => {
+    expect(src('src/components/consumer/ProductDetail.tsx')).toMatch(/\{farmer\.village\}/)
     for (const f of ['src/app/consumer/produce/[id]/page.tsx', 'src/app/consumer/harvest/[harvestId]/page.tsx']) {
-      expect(src(f)).toMatch(/\{farmer\.village\}/)
+      expect(src(f)).toMatch(/<ProductDetail\b/)
     }
   })
   it('other farmers follow the nearby ones by themselves: no "Show all harvests" button', () => {

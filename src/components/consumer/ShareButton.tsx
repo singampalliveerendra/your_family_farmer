@@ -21,7 +21,7 @@ export type ShareInfo = {
 }
 
 // The photo is fetched once per URL and reused. Started on the first touch of
-// the button (and on page load for the product pages' Share pill), so by the
+// the button (and on page load for the product pages' Share button), so by the
 // time the tap lands it is usually ready — the share sheet must open while the
 // tap is still "live", and a slow download can outlast that.
 const photoCache = new Map<string, Promise<File | null>>()
@@ -76,9 +76,12 @@ function buildMessage(info: ShareInfo, url: string, L: Tr): string {
 export default function ShareButton({
   info,
   variant = 'icon',
+  className = '',
 }: {
   info: ShareInfo
-  variant?: 'icon' | 'pill'
+  /** 'round' sits over the photo on a product's own page; its look is `className`. */
+  variant?: 'icon' | 'round'
+  className?: string
 }) {
   const { L } = useLang()
   const [toast, setToast] = useState('')
@@ -88,11 +91,11 @@ export default function ShareButton({
   }
 
   const warmPhoto = () => { if (info.imageUrl) void loadPhoto(info.imageUrl, info.name) }
-  // The pill sits on the product's own page, where its photo is already on
+  // The round one sits on the product's own page, where its photo is already on
   // screen — fetch it up front. Cards wait for a touch: a feed of 15 doesn't
   // need 15 downloads nobody asked for.
   useEffect(() => {
-    if (variant === 'pill') warmPhoto()
+    if (variant === 'round') warmPhoto()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant, info.imageUrl])
 
@@ -162,16 +165,15 @@ export default function ShareButton({
 
   return (
     <>
-      {variant === 'pill' ? (
+      {variant === 'round' ? (
         <button
           type="button"
           onClick={onShare}
           onPointerDown={warmPhoto}
           aria-label={L('Share', 'షేర్')}
-          className="flex items-center gap-1.5 text-green-100 text-sm font-semibold active:opacity-70"
+          className={`${className} active:scale-95 transition-transform`}
         >
-          <ShareIcon className="w-4 h-4" />
-          {L('Share', 'షేర్')}
+          <ShareIcon className="w-[18px] h-[18px]" />
         </button>
       ) : (
         <button
