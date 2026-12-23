@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { MouseEvent } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { BackIcon } from '@/components/consumer/CartParts'
 import { canGoBack, readBackStack } from '@/lib/backNav'
 
 const TONES = {
@@ -34,10 +35,13 @@ export default function BackButton({
   fallback,
   tone = 'dark',
   className = '',
+  round = false,
 }: {
   fallback: string
   tone?: keyof typeof TONES
   className?: string
+  /** Arrow only, over a photo (the product pages); its look is `className`. */
+  round?: boolean
 }) {
   const { L } = useLang()
   const router = useRouter()
@@ -55,10 +59,10 @@ export default function BackButton({
     <Link
       href={fallback}
       onClick={onClick}
-      className={`inline-flex items-center gap-1 min-h-[44px] -my-3 text-sm font-semibold ${TONES[tone]} ${className}`}
+      aria-label={round ? L('Back', 'వెనక్కు') : undefined}
+      className={round ? className : `inline-flex items-center gap-1 min-h-[44px] -my-3 text-sm font-semibold ${TONES[tone]} ${className}`}
     >
-      <span aria-hidden>←</span>
-      {L('Back', 'వెనక్కు')}
+      {round ? <BackIcon /> : <><span aria-hidden>←</span>{L('Back', 'వెనక్కు')}</>}
     </Link>
   )
 }

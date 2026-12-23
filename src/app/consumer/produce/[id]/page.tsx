@@ -5,18 +5,10 @@ import { cartPackFields, addPriceTag, packPriceTag, packTierLines } from '@/lib/
 import { reachFor } from '@/lib/retailReach'
 import { readSavedBuyer } from '@/lib/savedBuyer'
 import { farmerCoords } from '@/lib/location'
-import { useEffect, useState, useRef, useCallback } from 'react'
-import Link from 'next/link'
-import ViewProfilePill from '@/components/produce/ViewProfilePill'
-import Image from 'next/image'
+import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import { useLang } from '@/lib/LanguageContext'
-import { localizeText } from '@/lib/textTranslations'
-import { methodLabel, categoryLabel } from '@/lib/produceLabels'
-import { shownCategory } from '@/lib/produceCategory'
-import LanguageToggle from '@/components/LanguageToggle'
-import { useCart, CartFab, EditableQty } from '@/components/consumer/Cart'
-import { BOTTOM_NAV_OFFSET } from '@/lib/bottomNav'
+import { useCart, CartFab } from '@/components/consumer/Cart'
 import { supabase } from '@/lib/supabase'
 import { isRetailVisible } from '@/lib/wholesaleVisibility'
 import { readWithSellingUntil, sellerOpen, type SellerVis } from '@/lib/sellerVisibility'
@@ -26,15 +18,12 @@ import { formatHarvestDate, nextHarvestDate } from '@/lib/harvestSchedule'
 import PreorderConfirm from '@/components/consumer/PreorderConfirm'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
 import { normalizeStep, stepUp, stepDown, formatQty } from '@/lib/saleStep'
-import { harvestClock } from '@/lib/harvest'
-import { normalizeUrl, linkHost } from '@/lib/links'
 import ProduceReviewsModal from '@/components/consumer/ProduceReviewsModal'
-import ShareButton from '@/components/consumer/ShareButton'
 import { coverImageUrl } from '@/lib/productShare'
 import { growerLine } from '@/lib/source-farmers'
-import { canDeliver, normalizeDeliveryMode } from '@/lib/fulfillment'
-import BackButton from '@/components/BackButton'
 import ImageViewer from '@/components/ImageViewer'
+import ProductDetail, { ProductLoading, ProductMissing } from '@/components/consumer/ProductDetail'
+import { deliveryNotes } from '@/lib/productDelivery'
 
 type Farmer = {
   id: string
@@ -47,6 +36,7 @@ type Farmer = {
   pickup_locations?: string[] | null
   pickup_slots?: unknown
   account_type?: string | null
+  photo_url?: string | null
 }
 
 type Listing = {
@@ -94,26 +84,6 @@ type Listing = {
 type SourceFarmer = { name: string; village: string | null }
 
 
-// A Postgres `date` (or full timestamp) → short readable date, e.g. "5 Jul 2026".
-function fmtDate(d?: string | null): string {
-  if (!d) return ''
-  const dt = new Date(d.slice(0, 10) + 'T00:00:00')
-  if (isNaN(dt.getTime())) return ''
-  return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-// Harvesting cadence + count → "Twice a week", "3 times a day", etc.
-function fmtFrequency(freq?: string | null, count?: number | null, L?: (en: string, te: string) => string): string {
-  if (!freq) return ''
-  const tr = L ?? ((en: string) => en)
-  const period = freq === 'daily' ? tr('day', 'రోజు') : tr('week', 'వారం')
-  const n = count && count > 0 ? count : null
-  if (!n) return freq === 'daily' ? tr('Daily', 'రోజువారీ') : tr('Weekly', 'వారానికి')
-  if (n === 1) return tr('Once a', 'ఒకసారి') + ' ' + period
-  if (n === 2) return tr('Twice a', 'రెండుసార్లు') + ' ' + period
-  return `${n} ${tr('times a', 'సార్లు')} ${period}`
-}
-
 export default function ProduceDetailPage() {
   const params = useParams<{ id: string }>()
   const id = params?.id
@@ -138,16 +108,8 @@ export default function ProduceDetailPage() {
   // and has not yet answered the "wait for the next one?" sheet.
   const [askPreorder, setAskPreorder] = useState(false)
 
-  // Swipe gallery
-  const [activeImg, setActiveImg] = useState(0)
-  const galleryRef = useRef<HTMLDivElement>(null)
   // Tapping a photo opens it full-screen with pinch / double-tap zoom.
   const [viewerAt, setViewerAt] = useState<number | null>(null)
-  const onGalleryScroll = () => {
-    const el = galleryRef.current
-    if (!el) return
-    setActiveImg(Math.round(el.scrollLeft / el.clientWidth))
-  }
 
   const load = useCallback(async () => {
     if (!id) return
@@ -164,7 +126,7 @@ export default function ProduceDetailPage() {
       // without the column yet reads without it (sellerVisibility.ts).
       readWithSellingUntil((withVis) => supabase
         .from('produce_listings')
-        .select(`*, farmer:farmers!farmer_id(id, name, village, slug, method, pickup_locations, pickup_slots, account_type${withVis ? ', selling_until' : ''})`)
+        .select(`*, farmer:farmers!farmer_id(id, name, village, slug, method, pickup_locations, pickup_slots, account_type, photo_url${withVis ? ', selling_until' : ''})`)
         .eq('id', id)
         .maybeSingle()),
       // Every unpaused pick, newest first: the first row drives the clock, the
@@ -229,22 +191,8 @@ export default function ProduceDetailPage() {
 
   useEffect(() => { void load() }, [load])
 
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="w-9 h-9 border-4 border-green-700 border-t-transparent rounded-full animate-spin" />
-      </main>
-    )
-  }
-  if (notFound || !item) {
-    return (
-      <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-3 px-6 text-center">
-        <div className="text-4xl">🌱</div>
-        <p className="text-gray-600 font-semibold">{L('This harvest is no longer available.', 'ఈ కోత ఇప్పుడు అందుబాటులో లేదు.')}</p>
-        <Link href="/consumer" className="text-green-700 font-bold underline">{L('Back to browse', 'తిరిగి వెళ్ళండి')} →</Link>
-      </main>
-    )
-  }
+  if (loading) return <ProductLoading />
+  if (notFound || !item) return <ProductMissing />
 
   const unit = item.unit || 'kg'
   // Smallest quantity this produce sells in (250 g mirchi, 1 kg rice).
@@ -252,9 +200,6 @@ export default function ProduceDetailPage() {
   // Display only. `unit` itself stays exactly as stored — it travels into the
   // cart and then the order row, so a Telugu string there would corrupt data.
   const unitLabel = localizeUnit(unit, lang)
-  const emoji = item.emoji ?? '🌿'
-  const method = item.method?.toLowerCase() ?? 'natural'
-  const methodShort = methodLabel(method, lang)
   const gallery = (item.image_urls && item.image_urls.length ? item.image_urls : (item.image_url ? [item.image_url] : []))
     .filter(Boolean) as string[]
   const grower = growerLine(farmer?.account_type, sourceFarmer)
@@ -364,330 +309,55 @@ export default function ProduceDetailPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 pb-32">
-      {/* Header bar */}
-      <div className="sticky top-0 z-40 bg-green-900">
-        <div className="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
-          <BackButton fallback="/consumer" className="!text-green-200" />
-          <div className="flex items-center gap-4">
-            <ShareButton
-              variant="pill"
-              info={{
-                id: item.id,
-                name: item.name,
-                variety: item.variety,
-                emoji: item.emoji,
-                method: item.method,
-                pricePerUnit: priceTag?.amount,
-                unit: packTag ? `${packTag.pack} pack` : priceTag?.per ?? unit,
-                farmerName: farmer?.name,
-                farmerVillage: farmer?.village,
-                imageUrl: coverImageUrl(item),
-              }}
-            />
-            <LanguageToggle />
-          </div>
-        </div>
-      </div>
-
-      {/* Centered column so the page stays structured on desktop, not full-bleed */}
-      <div className="max-w-lg mx-auto">
-      {/* Gallery */}
-      <div className="relative bg-white">
-        {gallery.length ? (
-          <>
-            <div
-              ref={galleryRef}
-              onScroll={onGalleryScroll}
-              className="flex w-full overflow-x-auto snap-x snap-mandatory scrollbar-hide"
-            >
-              {gallery.map((url, i) => (
-                <button
-                  key={url}
-                  type="button"
-                  onClick={() => setViewerAt(i)}
-                  className="relative snap-center shrink-0 w-full h-72 cursor-zoom-in"
-                  aria-label={L('Open photo to zoom', 'జూమ్ చేయడానికి ఫోటో తెరవండి')}
-                >
-                  <Image src={url} alt={item.name} fill sizes="(max-width: 640px) 100vw, 512px" className="object-cover" />
-                </button>
-              ))}
-            </div>
-            <span className="absolute bottom-7 right-3 bg-black/55 text-white text-[11px] font-semibold rounded-full px-2 py-1 pointer-events-none">
-              🔍 {L('Tap to zoom', 'జూమ్ కోసం నొక్కండి')}
-            </span>
-            {gallery.length > 1 && (
-              <div className="absolute bottom-7 left-0 right-0 flex justify-center gap-1.5 pointer-events-none drop-shadow">
-                {gallery.map((_, i) => (
-                  <span key={i} className={`h-1.5 rounded-full transition-all ${i === activeImg ? 'w-4 bg-white' : 'w-1.5 bg-white/70'}`} />
-                ))}
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="w-full h-72 bg-green-50 flex items-center justify-center text-7xl">{emoji}</div>
-        )}
-        <span className="absolute top-3 right-3 bg-green-700 text-white text-[11px] font-bold rounded-full px-2 py-1 shadow">
-          {methodShort}
-        </span>
-      </div>
-
-      <div className="px-4 -mt-4 relative space-y-3">
-        {/* Name + price card */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
-          <h1 className="text-xl font-extrabold text-gray-900 leading-tight">{localizeName(item.name, lang, item.translations)}</h1>
-          {item.variety && <p className="text-sm text-gray-500 mt-0.5">{localizeName(item.variety, lang, item.translations, 'variety')}</p>}
-
-          {/* Farmer doesn't deliver this one — said here, not first in the cart. */}
-          {transport && (
-            <p className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#27486a] bg-[#e5ecf3] rounded-full px-2.5 py-1">
-              🚚 {['cargo', 'both'].includes(String((item as { courier_type?: unknown }).courier_type))
-                // Cargo, anywhere in India (2026-11-11): ToPay, or the farmer pays.
-                ? ((item as { delivery_paid_by?: unknown }).delivery_paid_by === 'farmer'
-                    ? L('Sent by cargo · free delivery', 'కార్గో ద్వారా పంపుతారు · ఉచిత డెలివరీ')
-                    : L('Sent by cargo · pay the cargo company on delivery (ToPay)', 'కార్గో ద్వారా పంపుతారు · డెలివరీ సమయంలో కార్గో కంపెనీకి చెల్లించండి (ToPay)'))
-                : transport.charge > 0 ? L(`Delivers to you by courier · ₹${transport.charge} transport`, `కొరియర్ ద్వారా మీకు డెలివరీ · రవాణా ₹${transport.charge}`) : L('Delivers to you by courier · free transport', 'కొరియర్ ద్వారా మీకు డెలివరీ · రవాణా ఉచితం')}
-            </p>
-          )}
-          {reach?.kind === 'out_of_range' && (
-            <p className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-amber-800 bg-amber-50 rounded-full px-2.5 py-1">
-              📍 {L('This farmer does not deliver to your area — pickup only', 'ఈ రైతు మీ ప్రాంతానికి డెలివరీ చేయరు — పికప్ మాత్రమే')}
-            </p>
-          )}
-          {!canDeliver(normalizeDeliveryMode(item.delivery_mode)) && (
-            <p className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-gray-700 bg-gray-100 rounded-full px-2.5 py-1">
-              🚶 {L('Pickup only — the farmer doesn’t deliver this', 'పికప్ మాత్రమే — రైతు దీన్ని డెలివరీ చేయరు')}
-            </p>
-          )}
-
-          {/* Harvest clock — "Harvested 2 hours ago", from the latest harvest. */}
-          {latestHarvest && (
-            <div className="mt-2 flex items-center gap-2 flex-wrap">
-              {/* Harvest clock only — the freshness countdown is no longer
-                  shown to buyers (see the consumer grid for why). */}
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-green-700 bg-green-50 rounded-full px-2.5 py-1">
-                ⏱ {harvestClock(latestHarvest.at, L)}
-              </span>
-            </div>
-          )}
-
-          {(item.review_count ?? 0) > 0 && item.rating_avg != null && (
-            <button onClick={() => setShowReviews(true)} className="flex items-center gap-1.5 mt-2 active:opacity-70">
-              <span className="inline-flex items-center gap-0.5 bg-green-700 text-white text-xs font-bold rounded px-1.5 py-0.5">
-                {item.rating_avg.toFixed(1)} ★
-              </span>
-              <span className="text-xs text-gray-500 underline">
-                {item.review_count} {item.review_count === 1 ? L('review', 'సమీక్ష') : L('reviews', 'సమీక్షలు')}
-              </span>
-            </button>
-          )}
-
-          {/* Farmer Price — the price the farmer receives (USP: a major share
-              goes to the farmer). The platform fee is shown separately at checkout. */}
-          <div className="mt-3">
-            <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">
-              🧑‍🌾 {L('Farmer Price', 'రైతు ధర')}
-            </p>
-            <div className="mt-0.5 flex items-baseline gap-1">
-              <span className="text-3xl font-extrabold text-green-800">
-                {priceTag?.price ?? '—'}
-              </span>
-              <span className="text-sm text-gray-500">/{packTag ? `${packTag.pack} ${L('pack', 'ప్యాక్')}` : priceTag?.per ?? unitLabel}</span>
-              {/* Sold by the half kilo: the kilo price stays next to it. */}
-              {priceTag?.perUnit && <span className="text-sm text-gray-500">· {priceTag.perUnit}</span>}
-            </div>
-          </div>
-
-          {(liveStock != null || isOutOfStock) && (
-            <p className={`text-xs font-semibold mt-1 ${isOutOfStock ? 'text-amber-700' : 'text-gray-500'}`}>
-              {isOutOfStock
-                ? (nextHarvestLabel
-                    ? L(`Next harvest around ${nextHarvestLabel}`, `తదుపరి కోత సుమారు ${nextHarvestLabel}`)
-                    : L('Waiting for the next harvest', 'తదుపరి కోత కోసం వేచి ఉంది'))
-                : `${formatQty(liveStock)} ${unitLabel} ${L('left', 'మిగిలి ఉంది')}`}
-            </p>
-          )}
-
-          {tiers.length > 1 && (
-            <div className="mt-3 border-t border-gray-100 pt-3">
-              <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide mb-1.5">{L('Buy more, save more', 'ఎక్కువ కొంటే తక్కువ ధర')}</p>
-              <div className="flex flex-wrap gap-2">
-                {tiers.map((t) => (
-                  <div key={t.label} className="bg-green-50 rounded-lg px-2.5 py-1.5">
-                    <p className="text-xs font-bold text-green-900">₹{t.price}<span className="font-medium text-gray-500">/{packTag ? L('pack', 'ప్యాక్') : unitLabel}</span></p>
-                    <p className="text-[10px] text-gray-500">{t.label}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Farmer card */}
-        {farmer && (
-          <Link href={farmerHref} className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm flex items-center justify-between active:bg-gray-50">
-            <div className="min-w-0">
-              {/* An aggregator's listing is attributed to one source farmer
-                  (every harvest under it inherits that farmer), so the buyer
-                  sees both who sells it and who grew it. */}
-              {farmer.account_type === 'aggregator' && (
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{L('Sold by', 'అమ్మేవారు')}</p>
-              )}
-              <p className="text-sm font-bold text-gray-900 truncate">
-                {farmer.account_type === 'aggregator' ? '🤝' : '👨‍🌾'} {farmer.name}
-              </p>
-              <p className="text-xs text-gray-500 truncate">{farmer.village}</p>
-              {grower ? (
-                <div className="mt-2.5 pt-2.5 border-t border-gray-100">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{L('Grown by', 'పండించినవారు')}</p>
-                  <p className="text-sm font-bold text-gray-900 truncate">👨‍🌾 {grower.name}</p>
-                  {grower.village && <p className="text-xs text-gray-500 truncate">📍 {grower.village}</p>}
-                </div>
-              ) : farmer.account_type === 'aggregator' && (
-                <p className="text-[11px] text-gray-500 leading-snug mt-1">
-                  {L(
-                    'An aggregator. Each harvest names the farmer who grew it.',
-                    'ఒక సమీకరణదారు. ప్రతి కోతలో దానిని పండించిన రైతు పేరు ఉంటుంది.',
-                  )}
-                </p>
-              )}
-            </div>
-            <span className="flex-shrink-0"><ViewProfilePill size="md" /></span>
-          </Link>
-        )}
-
-        {/* Quality / details */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
-          <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">{L('Details', 'వివరాలు')}</p>
-          <div className="flex flex-wrap gap-1.5">
-            <span className="bg-green-100 text-green-800 text-[11px] font-semibold px-2 py-0.5 rounded-full">{methodShort}</span>
-            {categoryLabel(shownCategory(item), lang) && (
-              <span className="bg-gray-100 text-gray-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">{categoryLabel(shownCategory(item), lang)}</span>
-            )}
-            {item.pesticide_result && (
-              <span className="bg-blue-100 text-blue-800 text-[11px] font-semibold px-2 py-0.5 rounded-full">{item.pesticide_result}</span>
-            )}
-            {item.soil_ph != null && (
-              <span className="bg-purple-100 text-purple-800 text-[11px] font-semibold px-2 py-0.5 rounded-full">pH {item.soil_ph}</span>
-            )}
-            {item.brix != null && (
-              <span className="bg-amber-100 text-amber-800 text-[11px] font-semibold px-2 py-0.5 rounded-full">BRIX {item.brix}</span>
-            )}
-          </div>
-
-          {(item.availability_from || item.availability_to) && (
-            <div>
-              <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">📅 {L('Available', 'అందుబాటు')}</p>
-              <p className="text-sm text-gray-600 leading-snug mt-0.5">
-                {[fmtDate(item.availability_from), fmtDate(item.availability_to)].filter(Boolean).join(' – ')}
-              </p>
-            </div>
-          )}
-
-          {/* Harvest freshness — the actual pick date/time, how fresh it still
-              is, and its shelf life, so the buyer can judge freshness fully. */}
-          {latestHarvest && (
-            <div>
-              <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">🌾 {L('Harvest', 'కోత')}</p>
-              <p className="text-sm font-bold text-green-800 leading-snug mt-0.5">⏱ {harvestClock(latestHarvest.at, L)}</p>
-              <p className="text-sm text-gray-600 leading-snug mt-0.5">
-                {L('Harvest Date Time', 'కోత తేదీ సమయం')}: {new Date(latestHarvest.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-              </p>
-              {latestHarvest.shelf != null && (
-                <p className="text-sm text-gray-600 leading-snug mt-0.5">
-                  {/* The plain shelf-life figure stays — it's a useful fact
-                      about the crop. Only the running countdown is dropped. */}
-                  {L('Shelf life', 'తాజా')}: {latestHarvest.shelf} {L('days', 'రోజులు')}
-                </p>
-              )}
-            </div>
-          )}
-
-          {item.harvest_frequency && (
-            <div>
-              <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">🔁 {L('Harvesting', 'కోత')}</p>
-              <p className="text-sm text-gray-600 leading-snug mt-0.5">{fmtFrequency(item.harvest_frequency, item.harvest_frequency_count, L)}</p>
-            </div>
-          )}
-
-          {item.how_we_grow && (
-            <div>
-              <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">🌱 {L('How we grow', 'మేము ఎలా పండిస్తాము')}</p>
-              <p className="text-sm text-gray-600 leading-snug whitespace-pre-line mt-0.5">{localizeText(item.how_we_grow, lang, item.translations, 'how_we_grow')}</p>
-            </div>
-          )}
-
-          {/* Farmer's video for this produce. normalizeUrl both adds the missing
-              scheme and rejects anything that isn't http(s), so a pasted
-              javascript: string can never become a live link on this page. */}
-          {normalizeUrl(item.video_url) && (
-            <div>
-              <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">🎥 {L('Video', 'వీడియో')}</p>
-              <a
-                href={normalizeUrl(item.video_url)!}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 mt-1 text-sm font-semibold text-green-700 underline active:opacity-70"
-              >
-                {L('Watch video', 'వీడియో చూడండి')}
-                {linkHost(item.video_url) && (
-                  <span className="text-xs text-gray-500 no-underline">({linkHost(item.video_url)})</span>
-                )}
-              </a>
-            </div>
-          )}
-
-          {item.description && (
-            <div>
-              <p className="text-[11px] font-bold text-green-700 uppercase tracking-wide">{L('Description', 'వివరణ')}</p>
-              <p className="text-sm text-gray-600 leading-snug whitespace-pre-line mt-0.5">{localizeText(item.description, lang, item.translations, 'description')}</p>
-            </div>
-          )}
-        </div>
-      </div>
-      </div>
-
-      {/* Sticky add-to-cart bar, stacked on the bottom menu. The extra bottom
-          padding is room for the menu's raised cart button, which pokes up
-          into this bar. */}
-      <div className="fixed left-0 right-0 z-30 bg-white border-t border-gray-200 px-4 pt-3 pb-8 max-w-lg mx-auto" style={{ bottom: BOTTOM_NAV_OFFSET }}>
-        {stockMsg && (
-          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 text-center mb-2">{stockMsg}</p>
-        )}
-        {!canAdd ? (
-          <Link href={farmerHref} className="flex items-center justify-center w-full h-12 bg-green-800 text-white font-bold rounded-xl">
-            {L('View farmer', 'రైతును చూడండి')}
-          </Link>
-        ) : !inCart ? (
-          <button
-            onClick={() => {
-              // No login to add (2026-12-18): it is asked at "Place order".
-              // Out of stock is now a question, not a wall: ask before anything
-              // reaches the cart, and only add once they have said yes.
-              if (isOutOfStock) { setAskPreorder(true); return }
-              void doAdd()
-            }}
-            disabled={adding}
-            className="w-full h-12 bg-green-800 active:opacity-90 text-white font-bold rounded-xl disabled:opacity-60"
-          >
-            {adding ? L('Checking…', 'తనిఖీ…') : L('+ Add to cart', '+ కార్ట్‌లో చేర్చు')}
-          </button>
-        ) : (
-          <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl h-12 px-3">
-            <button onClick={() => { setQty(item.id, stepDown(inCart.qty, saleStep)); setStockMsg('') }} className="w-9 h-9 rounded-lg bg-white border border-green-300 text-green-800 text-xl font-bold" aria-label={L('Decrease', 'తగ్గించు')}>−</button>
-            <EditableQty
-              qty={inCart.qty}
-              step={saleStep}
-              unit={unitLabel}
-              max={stockCap}
-              onChange={(n) => { setQty(item.id, n); setStockMsg('') }}
-              inputClassName="font-extrabold text-green-900 text-base"
-              unitClassName="font-extrabold text-green-900"
-            />
-            <button onClick={handleInc} disabled={atMax} className={`w-9 h-9 rounded-lg text-xl font-bold ${atMax ? 'bg-gray-200 text-gray-400' : 'bg-green-700 text-white'}`} aria-label={L('Increase', 'పెంచు')}>+</button>
-          </div>
-        )}
-      </div>
+    <main className="min-h-screen bg-gg-surface pb-36">
+      <ProductDetail
+        item={item}
+        farmer={farmer}
+        farmerHref={farmerHref}
+        grower={grower}
+        photos={gallery}
+        onOpenPhoto={setViewerAt}
+        share={{
+          id: item.id,
+          name: item.name,
+          variety: item.variety,
+          emoji: item.emoji,
+          method: item.method,
+          pricePerUnit: priceTag?.amount,
+          unit: packTag ? `${packTag.pack} pack` : priceTag?.per ?? unit,
+          farmerName: farmer?.name,
+          farmerVillage: farmer?.village,
+          imageUrl: coverImageUrl(item),
+        }}
+        price={priceTag && { price: priceTag.price, per: packTag ? `${packTag.pack} ${L('pack', 'ప్యాక్')}` : priceTag.per, perUnit: priceTag.perUnit }}
+        tiers={tiers}
+        tierUnit={packTag ? L('pack', 'ప్యాక్') : unitLabel}
+        unitLabel={unitLabel}
+        stock={isOutOfStock
+          ? { out: true, text: nextHarvestLabel
+              ? L(`Next harvest around ${nextHarvestLabel}`, `తదుపరి కోత సుమారు ${nextHarvestLabel}`)
+              : L('Waiting for the next harvest', 'తదుపరి కోత కోసం వేచి ఉంది') }
+          : liveStock != null ? { out: false, text: `${formatQty(liveStock)} ${unitLabel} ${L('left', 'మిగిలి ఉంది')}` } : null}
+        delivery={deliveryNotes(item as Parameters<typeof deliveryNotes>[0], reach, L)}
+        harvest={latestHarvest}
+        onReviews={() => setShowReviews(true)}
+        bar={{
+          canAdd,
+          adding,
+          qty: inCart ? inCart.qty : null,
+          step: saleStep,
+          max: stockCap,
+          atMax,
+          message: stockMsg,
+          // No login to add (2026-12-18): it is asked at "Place order".
+          // Out of stock is a question, not a wall: ask before anything
+          // reaches the cart, and only add once they have said yes.
+          onAdd: () => { if (isOutOfStock) setAskPreorder(true); else void doAdd() },
+          onQty: (n) => { setQty(item.id, n); setStockMsg('') },
+          onDec: () => { if (inCart) setQty(item.id, stepDown(inCart.qty, saleStep)); setStockMsg('') },
+          onInc: handleInc,
+        }}
+      />
 
       <CartFab raised />
 

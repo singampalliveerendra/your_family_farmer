@@ -34,53 +34,45 @@ export default function PreorderConfirm({
 
   return (
     <div
-      className="fixed inset-0 z-[160] bg-black/60 flex items-end sm:items-center justify-center px-4"
+      className="fixed inset-0 z-[160] bg-gg-primary/40 flex items-end sm:items-center justify-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="preorder-title"
     >
-      <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
-        <div className="flex items-start gap-3">
-          <span className="text-2xl leading-none" aria-hidden>🌾</span>
-          <div className="min-w-0">
-            <h2 id="preorder-title" className="text-base font-extrabold text-gray-900 leading-tight">
-              {L('The latest harvest is finished', 'తాజా కోత అయిపోయింది')}
-            </h2>
-            <p className="text-sm text-gray-600 leading-snug mt-1">
-              {when
-                ? L(
-                    `${produceName} is picked again around ${when}. Your order waits for that harvest.`,
-                    `${produceName} సుమారు ${when} న మళ్లీ కోస్తారు. మీ ఆర్డర్ ఆ కోత కోసం వేచి ఉంటుంది.`,
-                  )
-                : L(
-                    `${produceName} will be picked again soon, but the farmer has not set a date. Your order waits for the next harvest.`,
-                    `${produceName} త్వరలో మళ్లీ కోస్తారు, కానీ రైతు తేదీ పెట్టలేదు. మీ ఆర్డర్ తదుపరి కోత కోసం వేచి ఉంటుంది.`,
-                  )}
-            </p>
-          </div>
+      <div className="bg-white w-full max-w-md rounded-t-[20px] sm:rounded-[20px] border-t border-gg-line p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-4 shadow-[0_-8px_24px_rgba(18,48,0,0.14)]">
+        <div aria-hidden className="w-10 h-1 rounded-full bg-gg-line mx-auto sm:hidden" />
+        <div>
+          <h2 id="preorder-title" className="gg-serif text-[20px] font-semibold text-gg-primary leading-snug">
+            {L('This harvest is finished. Wait for the next one?', 'ఈ కోత అయిపోయింది. తదుపరి కోత కోసం వేచి ఉంటారా?')}
+          </h2>
+          <p className="text-[14px] text-gg-muted leading-relaxed mt-1.5">
+            {when
+              ? L(
+                  `${produceName} is picked again around ${when}. Your order waits for that harvest.`,
+                  `${produceName} సుమారు ${when} న మళ్లీ కోస్తారు. మీ ఆర్డర్ ఆ కోత కోసం వేచి ఉంటుంది.`,
+                )
+              : L(
+                  `${produceName} will be picked again soon, but the farmer has not set a date. Your order waits for the next harvest.`,
+                  `${produceName} త్వరలో మళ్లీ కోస్తారు, కానీ రైతు తేదీ పెట్టలేదు. మీ ఆర్డర్ తదుపరి కోత కోసం వేచి ఉంటుంది.`,
+                )}
+          </p>
         </div>
 
         {/* The farmer can still decline — say so here rather than after the
             money has moved. */}
-        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-snug">
+        <p className="text-[12px] text-gg-on-warn-bg bg-gg-warn-bg rounded-xl px-3 py-2.5 leading-snug">
           {L(
             'You pay at checkout as usual. If the farmer cannot supply it, the order is declined and you are refunded in full.',
             'మీరు ఎప్పటిలాగే చెల్లిస్తారు. రైతు సరఫరా చేయలేకపోతే, ఆర్డర్ తిరస్కరించబడి మీకు పూర్తి డబ్బు తిరిగి వస్తుంది.',
           )}
         </p>
 
-        <div className="space-y-2">
-          <button
-            onClick={onConfirm}
-            className="w-full bg-green-700 text-white font-extrabold py-3.5 rounded-2xl text-sm active:bg-green-800 leading-tight"
-          >
-            {L('Yes, add to cart', 'అవును, కార్ట్‌లో చేర్చు')}
+        <div className="space-y-2.5">
+          <button type="button" onClick={onConfirm} className="w-full min-h-[48px] rounded-2xl bg-gg-primary text-white text-[15px] font-semibold active:opacity-90">
+            {L('Yes, pre-order', 'అవును, ముందుగా ఆర్డర్ చేయండి')}
           </button>
-          <button
-            onClick={onCancel}
-            className="w-full bg-white border border-gray-200 text-gray-700 font-bold py-3 rounded-2xl text-sm active:bg-gray-50"
-          >
-            {L('No, not now', 'వద్దు, ఇప్పుడు కాదు')}
+          <button type="button" onClick={onCancel} className="w-full min-h-[48px] rounded-2xl bg-gg-surface border border-gg-line text-gg-primary text-[15px] font-semibold active:bg-gg-sage">
+            {L('Not now', 'ఇప్పుడు వద్దు')}
           </button>
         </div>
       </div>
