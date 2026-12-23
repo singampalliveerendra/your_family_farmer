@@ -1,7 +1,8 @@
 'use client'
 
 import { cartCargoFields } from '@/lib/courierOptions'
-import { cartPackFields, addPriceTag, packPriceTag, packTierLines } from '@/lib/packPricing'
+import { cartPackFields, addPriceTag, packPriceTag } from '@/lib/packPricing'
+import { buyMoreTiers } from '@/lib/priceTiers'
 import { reachFor } from '@/lib/retailReach'
 import { readSavedBuyer } from '@/lib/savedBuyer'
 import { farmerCoords } from '@/lib/location'
@@ -279,18 +280,7 @@ export default function HarvestDetailPage() {
   // Sold in packs (2026-11-10): the price of one pack, and buy-more in packs.
   const packTag = packPriceTag(item)
   const priceTag = addPriceTag(item, lang)
-  const tiers: { label: string; price: number }[] = packTag ? packTierLines(item, L) : []
-  if (!packTag) {
-  if (item.price_tier_1_price != null) {
-    tiers.push({ label: `${L('Up to', 'వరకు')} ${formatQty(item.price_tier_1_qty ?? 1)} ${unitLabel}`, price: item.price_tier_1_price })
-  }
-  if (item.price_tier_2_qty != null && item.price_tier_2_price != null) {
-    tiers.push({ label: `${formatQty(item.price_tier_2_qty)}+ ${unitLabel}`, price: item.price_tier_2_price })
-  }
-  if (item.price_tier_3_price != null) {
-    tiers.push({ label: `${L('Bulk', 'బల్క్')}`, price: item.price_tier_3_price })
-  }
-  }
+  const tiers = buyMoreTiers(item, unitLabel, L)
 
 
   return (
