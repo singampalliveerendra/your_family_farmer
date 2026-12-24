@@ -10,8 +10,14 @@ import { useOrderPolling } from '@/lib/useOrderPolling'
 import { FARMER_PUBLIC_COLUMNS } from '@/lib/farmerColumns'
 import Link from 'next/link'
 import NextImage from 'next/image'
-import LanguageToggle from '@/components/LanguageToggle'
 import BuyerViewSwitch from '@/components/farmer/BuyerViewSwitch'
+import {
+  BellIcon, BTN_OUTLINE, BTN_PRIMARY, BTN_SAGE, BTN_TEXT, BTN_TEXT_RED, CameraIcon, CloseIcon, FormIcon, GalleryIcon, IconDot,
+  PencilIcon, PeopleIcon, RowChevron, rupees, SELLER_CARD, SELLER_ERROR, SELLER_INPUT, SELLER_LABEL, SELLER_NOTE, SELLER_ROW,
+  SELLER_TITLE, SellerField, SellerLanguage, SellerSection, ShareIcon, SheetHeader, StoreIcon, TargetIcon,
+} from '@/components/farmer/SellerParts'
+import { CallIcon, ChatIcon, StarIcon } from '@/components/consumer/OrderParts'
+import { AccountAvatar, SettingsGroup } from '@/components/consumer/AccountParts'
 import { SELLER_OPEN_EVENT, SELLER_VIEW_EVENT } from '@/lib/bottomNav'
 import DefaultDashboardSetting from '@/components/DefaultDashboardSetting'
 import SellerSwitchRole from '@/components/farmer/SellerSwitchRole'
@@ -255,7 +261,7 @@ const isProfileComplete = (f: Farmer | null) =>
 
 export default function FarmerDashboard() {
   const router = useRouter()
-  const { tx, L } = useLang()
+  const { tx, L, lang } = useLang()
   // Mounted at BOTH /farmer/dashboard and /aggregator/dashboard. The pathname is
   // how the one component knows which address it was reached at, so a seller who
   // arrives at the wrong one — from login, a bookmark, a shared link — gets sent
@@ -588,75 +594,58 @@ export default function FarmerDashboard() {
   const displayName = farmer!.name?.trim() || tx.welcome
 
   return (
-    <main className="min-h-screen bg-gray-50 pb-16">
-      {/* Header */}
-      <div className="bg-green-900 px-4 pt-6 pb-10">
-        <div className="flex justify-end mb-2">
-          <LanguageToggle />
+    <main className="min-h-screen bg-gg-surface pb-8 text-gg-primary">
+      <div className="mx-auto max-w-lg space-y-3.5 px-4 pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-gg-muted">
+            {farmer?.account_type === 'aggregator'
+              ? L('Aggregator Dashboard', 'సమీకరణదారు డాష్‌బోర్డ్')
+              : tx.farmerDashboard}
+          </p>
+          <SellerLanguage />
         </div>
-        <div className="flex items-start justify-between">
-          <div>
-            {/* Overall rating across all harvests, sits above the dashboard title.
-                Tapping it opens the public profile on its Reviews tab. */}
-            {overallRating != null && (
-              <Link
-                href={`/farmer/${farmer!.slug}?tab=reviews`}
-                className="flex items-center gap-1 mb-1 w-fit active:opacity-70"
-                aria-label={L('View all reviews', 'అన్ని సమీక్షలు చూడండి')}
-              >
-                <span className="text-amber-400 text-sm leading-none">★</span>
-                <span className="text-white text-sm font-bold leading-none">{overallRating.toFixed(1)}</span>
-                <span className="text-green-400 text-[11px] leading-none underline">
-                  ({totalReviews}{' '}
-                  {totalReviews === 1 ? L('review', 'సమీక్ష') : L('reviews', 'సమీక్షలు')})
-                </span>
-              </Link>
-            )}
-            <p className="text-green-400 text-xs font-semibold mb-0.5 uppercase tracking-wide">
-              {farmer?.account_type === 'aggregator'
-                ? L('Aggregator Dashboard', 'సమీకరణదారు డాష్‌బోర్డ్')
-                : tx.farmerDashboard}
-            </p>
-            <h1 className="text-white text-xl font-extrabold leading-tight">{displayName}</h1>
-            <p className="text-green-300 text-sm mt-0.5">
-              {profileComplete
-                ? `${farmer!.village}, ${farmer!.district}`
-                : tx.completeProfilePrompt}
-            </p>
-            <p className="text-green-500 text-xs mt-1">+91 {farmer!.phone}</p>
-          </div>
-          <div className="flex flex-col items-end gap-2 flex-shrink-0">
-            {profileComplete ? (
-              <Link
-                href={`/farmer/${farmer!.slug}`}
-                className="bg-white text-green-800 text-xs font-bold px-3 py-2 rounded-xl"
-              >
-                {tx.viewProfile} ↗
-              </Link>
-            ) : (
-              <span className="bg-amber-400 text-amber-900 text-[10px] font-bold px-2 py-1 rounded-full">
-                {tx.incomplete}
-              </span>
-            )}
-            {/* Catalogue images of everything in stock, for WhatsApp. Links to
-                the public page, so only once the profile is complete. */}
-            {profileComplete && <ShareProduceButton farmer={farmer!} />}
-            {/* Edit profile, Settings and Logout lived here too — duplicates of
-                the bottom bar's Settings sheet (Account, Log out …). Removed
-                2026-11-05 on the client's word: one place for all of it. */}
-          </div>
-        </div>
-        <h2 className="text-white text-lg sm:text-xl font-extrabold leading-snug mt-4">
-          {L('Your Harvest. Your Price. Your Consumer', 'మీ కోత. మీ ధర. మీ కొనుగోలుదారు')}
-        </h2>
-      </div>
 
-      <div className="px-4 -mt-5 space-y-4">
-        {/* An aggregator's farmer registry — a LINK, not the panel itself
-            (client request 2026-08-14). It stopped being day-to-day work once
-            the farmer moved from the harvest form to the produce form: they now
-            answer it once per produce, not once per pick, so the registry is
-            setup and does not deserve the top of the dashboard. */}
+        {/* Who you are, as buyers see it. Edit profile and Log out live in the
+            bottom bar's Settings sheet only (client, 2026-11-05). */}
+        <section className={SELLER_CARD}>
+          <h1 className="gg-serif break-words text-[26px] font-semibold leading-tight">{displayName}</h1>
+          <p className="mt-1.5 text-[15px] leading-snug text-gg-muted">
+            {profileComplete
+              ? `${farmer!.village}, ${farmer!.district}`
+              : tx.completeProfilePrompt}
+          </p>
+          <p className="mt-0.5 text-[15px] text-gg-muted">+91 {farmer!.phone}</p>
+          {/* Overall rating across all harvests; opens the public profile on
+              its Reviews tab. */}
+          {overallRating != null && (
+            <Link
+              href={`/farmer/${farmer!.slug}?tab=reviews`}
+              className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-gg-sage px-4 text-[14px] font-semibold active:opacity-70"
+              aria-label={L('View all reviews', 'అన్ని సమీక్షలు చూడండి')}
+            >
+              <StarIcon size={17} />
+              {overallRating.toFixed(1)} ({totalReviews} {totalReviews === 1 ? L('review', 'సమీక్ష') : L('reviews', 'సమీక్షలు')})
+            </Link>
+          )}
+          {profileComplete ? (
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <Link href={`/farmer/${farmer!.slug}`} className={BTN_PRIMARY}>
+                <StoreIcon /> {tx.viewProfile}
+              </Link>
+              {/* Catalogue images of everything in stock, for WhatsApp. Links to
+                  the public page, so only once the profile is complete. */}
+              <ShareProduceButton farmer={farmer!} className={BTN_OUTLINE} label={<><ShareIcon /> {L('Share produce', 'పంట పంచుకోండి')}</>} />
+            </div>
+          ) : (
+            <span className="mt-3 inline-block rounded-full bg-gg-warn-bg px-3 py-1 text-[13px] font-semibold text-gg-on-warn-bg">
+              {tx.incomplete}
+            </span>
+          )}
+          <p className="mt-3.5 border-t border-gg-line/60 pt-3 text-[14px] leading-snug text-gg-muted">
+            {L('Your Harvest. Your Price. Your Consumer', 'మీ కోత. మీ ధర. మీ కొనుగోలుదారు')}
+          </p>
+        </section>
+
         {/* Aggregator plan status (Phase 4) — farmers are free and never see it. */}
         {farmer?.account_type === 'aggregator' && (
           <SubscriptionStatusCard
@@ -670,24 +659,22 @@ export default function FarmerDashboard() {
           />
         )}
 
+        {/* An aggregator's farmer registry — a LINK, not the panel itself
+            (client request 2026-08-14): they answer it once per produce, so the
+            registry is setup, not day-to-day work. */}
         {farmer?.account_type === 'aggregator' && (
-          <Link
-            href="/aggregator/farmers"
-            className="flex items-center gap-3 bg-white border border-gray-100 shadow-sm rounded-2xl p-4 active:bg-gray-50"
-          >
-            <span className="text-2xl flex-shrink-0">🤝</span>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-extrabold text-green-800">
-                {L('Farmers you aggregate from', 'మీరు సేకరించే రైతులు')}
-              </p>
-              <p className="text-[11px] text-gray-500 leading-snug mt-0.5">
+          <Link href="/aggregator/farmers" className={`${SELLER_CARD} flex items-center gap-3 active:bg-gg-surface-low`}>
+            <IconDot><PeopleIcon /></IconDot>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold leading-snug">{L('Farmers you aggregate from', 'మీరు సేకరించే రైతులు')}</span>
+              <span className={`${SELLER_NOTE} mt-0.5 block`}>
                 {L(
                   'Add or edit the farmers you buy from. Each produce you list names one of them.',
                   'మీరు కొనుగోలు చేసే రైతులను జోడించండి లేదా సవరించండి. మీరు జాబితా చేసే ప్రతి ఉత్పత్తి వారిలో ఒకరిని పేర్కొంటుంది.',
                 )}
-              </p>
-            </div>
-            <span className="text-gray-300 text-xl flex-shrink-0">›</span>
+              </span>
+            </span>
+            <RowChevron />
           </Link>
         )}
 
@@ -698,23 +685,16 @@ export default function FarmerDashboard() {
 
         {/* Complete profile banner */}
         {!profileComplete && (
-          <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 flex items-start gap-3">
-            <span className="text-2xl flex-shrink-0">📝</span>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-extrabold text-amber-900 text-base leading-tight">
-                {tx.completeProfileTitle}
-              </h3>
-              <p className="text-amber-700 text-xs mt-0.5">
-                {tx.completeProfileHelp}
-              </p>
-              <button
-                onClick={() => setShowProfileEdit(true)}
-                className="mt-3 bg-amber-600 text-white font-bold px-4 py-2.5 rounded-xl text-sm"
-              >
+          <section className="flex items-start gap-3 rounded-2xl bg-gg-warn-bg p-4 text-gg-on-warn-bg">
+            <span className="mt-0.5 flex-shrink-0"><FormIcon /></span>
+            <div className="min-w-0 flex-1">
+              <h2 className="gg-serif text-[18px] font-semibold leading-tight">{tx.completeProfileTitle}</h2>
+              <p className="mt-1 text-[14px] leading-snug">{tx.completeProfileHelp}</p>
+              <button type="button" onClick={() => setShowProfileEdit(true)} className={`${BTN_PRIMARY} mt-3 !px-5`}>
                 {tx.fillDetails}
               </button>
             </div>
-          </div>
+          </section>
         )}
 
         {/* Pending orders need your response — slim, urgent, links to the
@@ -722,20 +702,18 @@ export default function FarmerDashboard() {
         {pendingCount > 0 && (
           <Link
             href="/farmer/dashboard/orders?status=pending"
-            className="flex items-center justify-between gap-3 bg-orange-50 border-2 border-orange-300 rounded-2xl px-4 py-3 active:bg-orange-100"
+            className="flex items-center gap-3 rounded-2xl border border-[#d9932b] bg-[#fff6e8] p-4 active:opacity-80"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-2xl flex-shrink-0">⚠️</span>
-              <div className="min-w-0">
-                <p className="font-extrabold text-orange-900 text-sm leading-tight">
-                  {pendingCount} {pendingCount === 1
-                    ? L('order needs your response', 'ఆర్డర్‌కు మీ స్పందన కావాలి')
-                    : L('orders need your response', 'ఆర్డర్‌లకు మీ స్పందన కావాలి')}
-                </p>
-                <p className="text-[11px] text-orange-700 mt-0.5">{L('Tap to approve or decline', 'ఆమోదించడానికి/తిరస్కరించడానికి నొక్కండి')}</p>
-              </div>
-            </div>
-            <span className="text-orange-700 font-bold text-lg flex-shrink-0">→</span>
+            <IconDot tone="warn"><BellIcon /></IconDot>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold leading-snug">
+                {pendingCount} {pendingCount === 1
+                  ? L('order needs your response', 'ఆర్డర్‌కు మీ స్పందన కావాలి')
+                  : L('orders need your response', 'ఆర్డర్‌లకు మీ స్పందన కావాలి')}
+              </span>
+              <span className={`${SELLER_NOTE} mt-0.5 block`}>{L('Tap to approve or decline', 'ఆమోదించడానికి/తిరస్కరించడానికి నొక్కండి')}</span>
+            </span>
+            <RowChevron />
           </Link>
         )}
 
@@ -753,45 +731,18 @@ export default function FarmerDashboard() {
             2) Active listings, 3) Approved this week, 4) Revenue. Tiles deep-link
             into the relevant Orders view rather than separate dashboard sections. */}
         <div className="grid grid-cols-2 gap-3">
-          {/* 1. Today's orders — placed/due today; opens Orders ?time=today */}
-          <Link
-            href="/farmer/dashboard/orders?time=today"
-            className={`border rounded-2xl p-4 text-left active:opacity-80 ${
-              todayCount > 0 ? 'border-orange-300 bg-orange-50' : 'border-gray-200 bg-gray-50'
-            }`}
-          >
-            <div className={`text-3xl font-black ${todayCount > 0 ? 'text-orange-700' : 'text-gray-500'}`}>{todayCount}</div>
-            <div className="text-sm font-semibold text-gray-800 mt-1 leading-tight">{L("Today's orders", 'నేటి ఆర్డర్లు')}</div>
-            <div className="text-[11px] font-bold text-orange-700 mt-2 flex items-center gap-1">
-              {L('View', 'చూడండి')} <span aria-hidden>→</span>
-            </div>
+          <Link href="/farmer/dashboard/orders?time=today" className={`${SELLER_CARD} active:bg-gg-surface-low`}>
+            <StatTile value={todayCount} label={L("Today's orders", 'నేటి ఆర్డర్లు')} action={L('View', 'చూడండి')} />
           </Link>
-          {/* 2. Active listings — opens the managed produce list */}
-          <button
-            onClick={() => setShowListings(true)}
-            className="border-green-200 bg-green-50 border rounded-2xl p-4 text-left active:bg-green-100 relative"
-          >
-            <div className="text-3xl font-black text-green-800">{activeListings}</div>
-            <div className="text-sm font-semibold text-gray-800 mt-1 leading-tight">{tx.activeListings}</div>
-            <div className="text-[11px] font-bold text-green-700 mt-2 flex items-center gap-1">
-              {tx.manage} <span aria-hidden>→</span>
-            </div>
+          <button type="button" onClick={() => setShowListings(true)} className={`${SELLER_CARD} text-left active:bg-gg-surface-low`}>
+            <StatTile value={activeListings} label={tx.activeListings} action={tx.manage} />
           </button>
-          {/* 3. Approved this week — opens Orders filtered to approved, all time */}
-          <Link
-            href="/farmer/dashboard/orders?status=approved&time=all"
-            className="border-green-200 bg-green-50 border rounded-2xl p-4 text-left active:bg-green-100"
-          >
-            <div className="text-3xl font-black text-green-800">{approvedCount}</div>
-            <div className="text-sm font-semibold text-gray-800 mt-1 leading-tight">{tx.approvedThisWeek}</div>
-            <div className="text-[11px] font-bold text-green-700 mt-2 flex items-center gap-1">
-              {L('View all', 'అన్నీ చూడండి')} <span aria-hidden>→</span>
-            </div>
+          <Link href="/farmer/dashboard/orders?status=approved&time=all" className={`${SELLER_CARD} active:bg-gg-surface-low`}>
+            <StatTile value={approvedCount} label={tx.approvedThisWeek} action={L('View all', 'అన్నీ చూడండి')} />
           </Link>
-          {/* 4. Revenue */}
-          <div className="border-purple-200 bg-purple-50 border rounded-2xl p-4">
-            <div className="text-3xl font-black text-purple-800">{totalRevenue > 0 ? `₹${totalRevenue}` : '—'}</div>
-            <div className="text-sm font-semibold text-gray-800 mt-1 leading-tight">{tx.totalRevenue}</div>
+          {/* The same 7 days as "Approved this week", so it says so. */}
+          <div className={SELLER_CARD}>
+            <StatTile value={totalRevenue > 0 ? rupees(totalRevenue) : '—'} label={L('Revenue this week', 'ఈ వారం ఆదాయం')} />
           </div>
         </div>
 
@@ -806,18 +757,16 @@ export default function FarmerDashboard() {
             its own page now, keeping the dashboard clean. */}
         <Link
           href="/farmer/dashboard/orders"
-          className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center justify-between gap-3 active:bg-gray-50"
+          className={`${SELLER_CARD} flex items-center justify-between gap-3 active:bg-gg-surface-low`}
         >
           <div className="min-w-0">
-            <h2 className="font-extrabold text-gray-900 text-base leading-tight">
-              {tx.ordersTab}
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
+            <h2 className={SELLER_TITLE}>{tx.ordersTab}</h2>
+            <p className={`${SELLER_NOTE} mt-1`}>
               {L('View, filter & manage all your orders', 'మీ అన్ని ఆర్డర్‌లను చూడండి & నిర్వహించండి')}
             </p>
           </div>
-          <span className="text-green-700 font-bold text-sm whitespace-nowrap flex-shrink-0">
-            {L('Open', 'తెరవండి')} →
+          <span className="flex flex-shrink-0 items-center gap-1 text-[14px] font-semibold">
+            {L('Open', 'తెరవండి')} <RowChevron />
           </span>
         </Link>
 
@@ -827,86 +776,59 @@ export default function FarmerDashboard() {
         <BuyerViewSwitch slug={farmer!.slug} />
 
         {/* Individual crop requests raised by consumers in this farmer's area */}
-        <div className="bg-amber-50 rounded-2xl border-2 border-amber-200 p-4">
-            <h2 className="font-extrabold text-gray-900 text-base leading-tight flex items-center gap-2">
-              <span>📣</span>
-              {L('Crop requests near you', 'మీ ప్రాంతంలో పంట అభ్యర్థనలు')}
-              {demandRequests.length > 0 && (
-                <span className="ml-auto text-xs font-bold text-amber-800 bg-amber-200 rounded-full px-2 py-0.5">
-                  {demandRequests.length}
-                </span>
-              )}
-            </h2>
-            <p className="text-xs text-gray-600 mt-0.5 mb-3">
-              {L('Buyers asked for these. Call them if you can supply.',
-                 'కొనుగోలుదారులు వీటిని అడిగారు. మీరు సరఫరా చేయగలిగితే కాల్ చేయండి.')}
+        <SellerSection
+          title={L('Crop requests near you', 'మీ ప్రాంతంలో పంట అభ్యర్థనలు')}
+          note={L('Buyers asked for these. Call them if you can supply.',
+            'కొనుగోలుదారులు వీటిని అడిగారు. మీరు సరఫరా చేయగలిగితే కాల్ చేయండి.')}
+          right={demandRequests.length > 0 && (
+            <span className="flex-shrink-0 rounded-full bg-gg-sage px-2.5 py-0.5 text-[13px] font-semibold">{demandRequests.length}</span>
+          )}
+        >
+          {demandRequests.length === 0 ? (
+            <p className="py-3 text-center text-[14px] text-gg-muted">
+              {L('No crop requests in your area yet.', 'మీ ప్రాంతంలో ఇంకా పంట అభ్యర్థనలు లేవు.')}
             </p>
-
-            {demandRequests.length === 0 && (
-              <p className="text-center text-gray-500 text-sm py-4">
-                {L('No crop requests in your area yet.',
-                   'మీ ప్రాంతంలో ఇంకా పంట అభ్యర్థనలు లేవు.')}
-              </p>
-            )}
-
-            <div className="space-y-2">
+          ) : (
+            <ul className="divide-y divide-gg-line/60">
               {demandRequests.map((r) => (
-                <div key={r.id} className="bg-white rounded-xl border border-amber-100 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-bold text-gray-900 text-sm truncate">
-                        {r.crop_name}
-                        {r.quantity_kg != null && (
-                          <span className="font-normal text-gray-600"> — {r.quantity_kg} kg</span>
-                        )}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {r.requester_name || L('Buyer', 'కొనుగోలుదారు')}
-                        {r.delivery_location && ` · ${r.delivery_location}`}
-                      </p>
-                      {r.needed_by_date && (
-                        <p className="text-xs text-amber-800 mt-0.5">
-                          {L('Needed by', 'కావలసిన తేదీ')} {r.needed_by_date}
-                        </p>
-                      )}
+                <li key={r.id} className="py-3.5 first:pt-0 last:pb-0">
+                  <p className="break-words text-[16px] font-semibold leading-snug">
+                    {r.crop_name}{r.quantity_kg != null && ` · ${r.quantity_kg} kg`}
+                  </p>
+                  <p className={`${SELLER_NOTE} mt-0.5 break-words`}>
+                    {r.requester_name || L('Buyer', 'కొనుగోలుదారు')}
+                    {r.delivery_location && ` · ${r.delivery_location}`}
+                  </p>
+                  {r.needed_by_date && (
+                    <p className="mt-0.5 text-[13px] font-medium text-gg-on-warn-bg">
+                      {L('Needed by', 'కావలసిన తేదీ')} {shortDate(r.needed_by_date, lang)}
+                    </p>
+                  )}
+                  {r.requester_phone && (
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                      <a href={`tel:${r.requester_phone}`} className={BTN_SAGE}><CallIcon /> {L('Call', 'కాల్')}</a>
+                      <a
+                        href={`https://wa.me/91${r.requester_phone.replace(/\D/g, '').slice(-10)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={BTN_OUTLINE}
+                      >
+                        <ChatIcon /> WhatsApp
+                      </a>
                     </div>
-                    {r.requester_phone && (
-                      <div className="flex gap-1.5 flex-shrink-0">
-                        <a
-                          href={`tel:${r.requester_phone}`}
-                          className="bg-green-700 text-white rounded-lg px-3 py-2 text-xs font-bold"
-                        >
-                          {L('Call', 'కాల్')}
-                        </a>
-                        <a
-                          href={`https://wa.me/91${r.requester_phone.replace(/\D/g, '').slice(-10)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="bg-white border border-green-700 text-green-700 rounded-lg px-3 py-2 text-xs font-bold"
-                        >
-                          WhatsApp
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                  )}
+                </li>
               ))}
-            </div>
-        </div>
+            </ul>
+          )}
+        </SellerSection>
 
         {/* Demand vs supply chart for the area */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4">
-          <h2 className="font-extrabold text-gray-900 text-base leading-tight">
-            {tx.demandVsSupply}
-          </h2>
-          <p className="text-xs text-gray-500 mt-0.5 mb-4">
-            {tx.demandVsSupplyHelp}
-          </p>
-
+        <SellerSection title={tx.demandVsSupply} note={tx.demandVsSupplyHelp}>
           {supplyDemand.length === 0 ? (
-            <div className="text-center py-6">
-              <p className="text-gray-400 text-sm">{tx.noDemandSignals}</p>
-              <p className="text-gray-400 text-xs mt-1">{tx.shareProfileLink}</p>
+            <div className="py-3 text-center text-[14px] text-gg-muted">
+              <p>{tx.noDemandSignals}</p>
+              <p className="mt-1">{tx.shareProfileLink}</p>
             </div>
           ) : (
             <DemandSupplyChart
@@ -915,32 +837,29 @@ export default function FarmerDashboard() {
               supplyLabel={tx.supply}
             />
           )}
-        </div>
+        </SellerSection>
 
         {/* Add listing button */}
         {profileComplete ? (
           !showForm && (
             <button
+              type="button"
               onClick={() => { setFormSaleMode(null); setShowForm(true) }}
-              className="w-full bg-white border-2 border-green-700 text-green-700 font-bold py-4 rounded-2xl text-base flex items-center justify-center gap-2 active:bg-green-50"
+              className={`${BTN_OUTLINE} w-full !min-h-[52px] !border-gg-primary`}
             >
-              <span className="text-xl leading-none">+</span>
-              {tx.addNewProduce}
+              + {tx.addNewProduce}
             </button>
           )
         ) : (
-          <div className="w-full bg-gray-100 text-gray-500 font-semibold py-4 rounded-2xl text-sm text-center">
+          <p className="rounded-2xl bg-gg-surface-mid px-4 py-4 text-center text-[14px] font-medium text-gg-muted">
             {tx.completeBeforeAdd}
-          </div>
+          </p>
         )}
 
         {/* Quick edit (2026-12-10): price + stock of every produce at once. */}
         {profileComplete && !showForm && (
-          <Link
-            href="/farmer/dashboard/quick-edit"
-            className="w-full bg-white border border-gray-200 text-green-800 font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 active:bg-gray-50"
-          >
-            ✏️ {L('Quick edit price & stock', 'ధర & స్టాక్ త్వరిత సవరణ')}
+          <Link href="/farmer/dashboard/quick-edit" className={`${BTN_SAGE} w-full`}>
+            <PencilIcon /> {L('Quick edit price & stock', 'ధర & స్టాక్ త్వరిత సవరణ')}
           </Link>
         )}
 
@@ -1008,55 +927,43 @@ export default function FarmerDashboard() {
         >
           <div
             role="dialog"
+            aria-modal="true"
             aria-label={L('Settings', 'సెట్టింగ్‌లు')}
-            className="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl p-5 max-h-[92vh] overflow-y-auto"
+            className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-gg-surface text-gg-primary sm:max-w-sm sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-extrabold text-gray-900 text-lg">⚙️ {L('Settings', 'సెట్టింగ్‌లు')}</h2>
+            <SheetHeader title={L('Settings', 'సెట్టింగ్‌లు')} onClose={() => setShowSettings(false)} />
+            <div className="space-y-4 overflow-y-auto overscroll-contain px-4 pb-8 pt-4">
+              {/* Account first: the bottom bar's Settings tab is the way to the
+                  profile now, so it leads the sheet. */}
               <button
-                onClick={() => setShowSettings(false)}
-                aria-label={L('Close', 'మూసివేయి')}
-                className="text-gray-400 text-2xl leading-none px-1"
+                type="button"
+                onClick={() => { setShowSettings(false); setShowProfileEdit(true) }}
+                className={`${SELLER_CARD} flex w-full items-center gap-3 text-left active:bg-gg-surface-low`}
               >
-                ×
-              </button>
-            </div>
-            {/* Same order as the consumer Settings page — account links, the default
-                dashboard, log out, then Switch role — so a seller can get across
-                from here too, not only from the Buyer view card further down. */}
-            {/* Account first: the bottom bar's Settings tab is the way to the
-                profile now, so it leads the sheet. */}
-            <button
-              onClick={() => { setShowSettings(false); setShowProfileEdit(true) }}
-              className="w-full flex items-center gap-3 bg-green-50 active:bg-green-100 rounded-2xl px-3 py-3 mb-2 text-left"
-            >
-              <span className="w-10 h-10 rounded-full bg-green-700 text-white flex items-center justify-center text-lg flex-shrink-0" aria-hidden>👤</span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-extrabold text-gray-900">{L('Account', 'ఖాతా')}</span>
-                <span className="block text-[11px] text-gray-500 truncate">
-                  {farmer?.name ?? ''}{farmer?.phone ? ` · +91 ${farmer.phone}` : ''} — {L('edit profile', 'ప్రొఫైల్ మార్చండి')}
+                <AccountAvatar name={farmer?.name} />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-[16px] font-semibold leading-snug">{farmer?.name?.trim() || L('Account', 'ఖాతా')}</span>
+                  {farmer?.phone && <span className="mt-0.5 block text-[14px] text-gg-muted">+91 {farmer.phone}</span>}
+                  <span className="mt-1 block text-[14px] font-semibold">{L('Edit profile', 'ప్రొఫైల్ మార్చండి')}</span>
                 </span>
-              </span>
-              <span className="text-gray-400 text-xl leading-none">›</span>
-            </button>
-            <Link
-              href="/farmer/complaints"
-              className="block py-2.5 text-sm text-gray-800 active:bg-gray-100"
-            >
-              {L('🛟 My complaints', 'నా ఫిర్యాదులు')}
-            </Link>
-            <div className="py-2.5 border-t border-gray-100">
-              <DefaultDashboardSetting />
-            </div>
-            <button
-              onClick={() => { setShowSettings(false); void handleLogout() }}
-              className="block w-full text-left py-2.5 text-sm text-red-600 active:bg-red-50 font-semibold border-t border-gray-100"
-            >
-              {L('↪ Log out', 'లాగౌట్')}
-            </button>
-            <div className="border-t border-gray-100">
+                <RowChevron />
+              </button>
+              <SettingsGroup>
+                <Link href="/farmer/complaints" className={SELLER_ROW}>
+                  <span className="flex-1">{L('My complaints', 'నా ఫిర్యాదులు')}</span>
+                  <RowChevron />
+                </Link>
+                <div className="p-4"><DefaultDashboardSetting shop /></div>
+              </SettingsGroup>
               <SellerSwitchRole current={farmer?.account_type === 'aggregator' ? 'aggregator' : 'farmer'} />
+              <button
+                type="button"
+                onClick={() => { setShowSettings(false); void handleLogout() }}
+                className="min-h-[50px] w-full rounded-2xl border border-red-200 bg-red-50 text-[15px] font-semibold text-red-700 active:bg-red-100"
+              >
+                {L('Log out', 'లాగౌట్')}
+              </button>
             </div>
           </div>
         </div>
@@ -1098,49 +1005,48 @@ function NotificationPermissionBanner() {
   if (perm === 'unsupported' || perm === 'granted') return null
   if (dismissed) return null
 
-  if (perm === 'denied') {
-    return (
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-start gap-3">
-        <span className="text-xl flex-shrink-0">🔕</span>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-bold text-amber-900 leading-snug">
-            {L('Notifications blocked', 'నోటిఫికేషన్‌లు బ్లాక్')}
-          </p>
-          <p className="text-[11px] text-amber-700 mt-0.5 leading-snug">
-            Enable notifications in your browser settings to get alerted on new orders.
-          </p>
-        </div>
-        <button onClick={handleDismiss} className="text-amber-700 text-xl leading-none px-1">×</button>
-      </div>
-    )
-  }
-
+  const blocked = perm === 'denied'
   return (
-    <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 flex items-start gap-3">
-      <span className="text-xl flex-shrink-0">🔔</span>
-      <div className="flex-1 min-w-0">
-        <p className="text-xs font-bold text-blue-900 leading-snug">
-          {L('Get notified instantly', 'తక్షణ నోటిఫికేషన్')}
+    <section className={`${SELLER_CARD} flex items-start gap-3`}>
+      <IconDot tone={blocked ? 'warn' : 'sage'}><BellIcon /></IconDot>
+      <div className="min-w-0 flex-1">
+        <p className="text-[16px] font-semibold leading-snug">
+          {blocked ? L('Notifications blocked', 'నోటిఫికేషన్‌లు బ్లాక్') : L('Get notified instantly', 'తక్షణ నోటిఫికేషన్')}
         </p>
-        <p className="text-[11px] text-blue-700 mt-0.5 leading-snug">
-          Allow notifications to be alerted the moment a buyer places an order.
+        <p className={`${SELLER_NOTE} mt-0.5`}>
+          {blocked
+            ? L('Enable notifications in your browser settings to get alerted on new orders.', 'కొత్త ఆర్డర్ల సమాచారం కోసం మీ బ్రౌజర్ సెట్టింగ్‌లలో నోటిఫికేషన్‌లు ఆన్ చేయండి.')
+            : L('Allow notifications to be alerted the moment a buyer places an order.', 'కొనుగోలుదారు ఆర్డర్ చేసిన వెంటనే తెలియడానికి నోటిఫికేషన్‌లను అనుమతించండి.')}
         </p>
-        <div className="flex gap-2 mt-2">
-          <button
-            onClick={handleEnable}
-            className="bg-blue-600 text-white font-bold px-3 py-1.5 rounded-lg text-xs active:bg-blue-700"
-          >
-            {L('Enable', 'ఆన్ చేయండి')}
-          </button>
-          <button
-            onClick={handleDismiss}
-            className="border border-blue-300 text-blue-700 font-semibold px-3 py-1.5 rounded-lg text-xs"
-          >
-            {L('Not now', 'ఇప్పుడు కాదు')}
-          </button>
-        </div>
+        {!blocked && (
+          <div className="mt-3 flex gap-2.5">
+            <button type="button" onClick={handleEnable} className={`${BTN_PRIMARY} !px-5`}>{L('Enable', 'ఆన్ చేయండి')}</button>
+            <button type="button" onClick={handleDismiss} className={`${BTN_OUTLINE} !px-4`}>{L('Not now', 'ఇప్పుడు కాదు')}</button>
+          </div>
+        )}
       </div>
-    </div>
+      {blocked && (
+        <button type="button" onClick={handleDismiss} aria-label={L('Close', 'మూసివేయి')} className="-mr-2 -mt-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-gg-muted active:bg-gg-surface-low">
+          <CloseIcon />
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** "2026-12-28" → 28 Dec. Anything else is shown as it is. */
+function shortDate(ymd: string, lang: string): string {
+  const d = new Date(`${ymd.slice(0, 10)}T00:00:00`)
+  return Number.isNaN(d.getTime()) ? ymd : d.toLocaleDateString(lang === 'te' ? 'te-IN' : 'en-IN', { day: 'numeric', month: 'short' })
+}
+
+function StatTile({ value, label, action }: { value: string | number; label: string; action?: string }) {
+  return (
+    <>
+      <span className="gg-serif block break-words text-[26px] font-semibold leading-tight">{value}</span>
+      <span className="mt-1.5 block text-[14px] leading-snug text-gg-muted">{label}</span>
+      {action && <span className="mt-2.5 block text-[14px] font-semibold">{action}</span>}
+    </>
   )
 }
 
@@ -1502,177 +1408,121 @@ function ProfileEditModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[92vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white flex items-center justify-between px-4 py-3 border-b border-gray-100">
-          <div>
-            <h3 className="font-extrabold text-gray-900 text-base">
-              {isAggregator ? L('Your aggregator profile', 'మీ సమీకరణదారు ప్రొఫైల్') : tx.profileModalTitle}
-            </h3>
-            <p className="text-xs text-gray-500">{tx.profileModalSubtitle}</p>
-          </div>
-          <button onClick={onClose} className="text-gray-400 text-3xl leading-none p-1">×</button>
-        </div>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isAggregator ? L('Your aggregator profile', 'మీ సమీకరణదారు ప్రొఫైల్') : tx.profileModalTitle}
+        className="flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-gg-surface text-gg-primary sm:rounded-3xl"
+      >
+        <SheetHeader
+          title={isAggregator ? L('Your aggregator profile', 'మీ సమీకరణదారు ప్రొఫైల్') : tx.profileModalTitle}
+          note={tx.profileModalSubtitle}
+          language
+          onClose={onClose}
+        />
 
-        <div className="p-4 space-y-4">
-          {/* ── Section 1: Farm Profile ── */}
-          <div className="pt-1 border-t-2 border-green-100 first:border-t-0">
-            <h4 className="text-sm font-extrabold text-green-800">
-              {isAggregator ? L('Organisation Profile', 'సంస్థ వివరాలు') : L('Farm Profile', 'పొలం వివరాలు')}
-            </h4>
-            <p className="text-[11px] text-gray-500">{L('Name, photo, certifications', 'పేరు, ఫోటో, ధృవపత్రాలు')}</p>
-          </div>
+        <div className="space-y-4 overflow-y-auto overscroll-contain p-4">
+          {/* ── Who and what ── */}
+          <SellerSection
+            title={isAggregator ? L('Organisation Profile', 'సంస్థ వివరాలు') : L('Farm Profile', 'పొలం వివరాలు')}
+            note={L('Name, photo, certifications', 'పేరు, ఫోటో, ధృవపత్రాలు')}
+          >
+            <div className="space-y-4">
+              <Field
+                label={isAggregator ? L('Organisation name *', 'సంస్థ పేరు *') : tx.yourNameLabel}
+                placeholder={isAggregator ? 'Go Grameen' : 'Ramu Reddy'}
+                value={name}
+                onChange={setName}
+              />
+              <Field label={tx.villageLabel} placeholder={L('Tadepalligudem', 'తాడేపల్లిగూడెం')} value={village} onChange={setVillage} />
+              <Field label={tx.districtLabel} placeholder={L('West Godavari', 'పశ్చిమ గోదావరి')} value={district} onChange={setDistrict} />
+              <SellerField label={tx.farmingMethodLabel}>
+                {(id) => (
+                  <select id={id} value={method} onChange={(e) => setMethod(e.target.value)} className={SELLER_INPUT}>
+                    <option value="natural">{tx.methodNatural}</option>
+                    <option value="organic">{tx.methodOrganic}</option>
+                    <option value="low_chemical">{tx.methodLowChemical}</option>
+                    <option value="chemical">{tx.methodChemical}</option>
+                  </select>
+                )}
+              </SellerField>
+              <Field
+                label={isAggregator ? L('Operating since (year)', 'ఎప్పటి నుండి (సంవత్సరం)') : tx.farmingSinceLabel}
+                placeholder="e.g. 2005"
+                value={sinceYear}
+                onChange={setSinceYear}
+                type="number"
+              />
+              {/* Farm & soil details — shown on the public profile (Story & Quality
+                  tabs). Previously only moderators could fill these. */}
+              <Field label={L('WhatsApp number', 'వాట్సాప్ నంబర్')} placeholder="e.g. 9876543210" value={whatsapp} onChange={setWhatsapp} type="tel" />
+              <div className="grid grid-cols-2 items-end gap-3">
+                <Field label={L('Farm size (acres)', 'పొలం పరిమాణం (ఎకరాలు)')} placeholder="e.g. 2.5" value={farmSize} onChange={setFarmSize} type="number" />
+                <Field label={L('Soil organic carbon (%)', 'నేల సేంద్రియ కార్బన్ (%)')} placeholder="e.g. 0.85" value={soilCarbon} onChange={setSoilCarbon} type="number" />
+              </div>
+              <Field label={L('Soil pH', 'నేల pH')} placeholder="e.g. 6.8" value={soilPh} onChange={setSoilPh} type="number" />
+              <SellerField label={L('Water source', 'నీటి వనరు')}>
+                {(id) => (
+                  <select id={id} value={waterSource} onChange={(e) => setWaterSource(e.target.value)} className={SELLER_INPUT}>
+                    <option value="">{L('Select a water source…', 'నీటి వనరును ఎంచుకోండి…')}</option>
+                    <option value="Borewell">{L('Borewell', 'బోర్‌వెల్')}</option>
+                    <option value="Open well">{L('Open well', 'బావి')}</option>
+                    <option value="Rain-fed">{L('Rain-fed', 'వర్షాధారం')}</option>
+                    <option value="Canal">{L('Canal', 'కాలువ')}</option>
+                    <option value="River">{L('River', 'నది')}</option>
+                    <option value="Pond / Tank">{L('Pond / Tank', 'చెరువు')}</option>
+                  </select>
+                )}
+              </SellerField>
+              <SellerField label={L('How we grow', 'మేము ఎలా పండిస్తాము')}>
+                {(id) => (
+                  <textarea
+                    id={id}
+                    value={storyQuote}
+                    onChange={(e) => setStoryQuote(e.target.value)}
+                    rows={3}
+                    placeholder={L('A line about your farm and how you grow…', 'మీ పొలం గురించి ఒక మాట…')}
+                    className={SELLER_INPUT}
+                  />
+                )}
+              </SellerField>
+            </div>
+          </SellerSection>
 
-          <Field
-            label={isAggregator ? L('Organisation name *', 'సంస్థ పేరు *') : tx.yourNameLabel}
-            placeholder={isAggregator ? 'Go Grameen' : 'Ramu Reddy'}
-            value={name}
-            onChange={setName}
-          />
-          <Field
-            label={tx.villageLabel}
-            placeholder={L('Tadepalligudem', 'తాడేపల్లిగూడెం')}
-            value={village}
-            onChange={setVillage}
-          />
-          <Field
-            label={tx.districtLabel}
-            placeholder={L('West Godavari', 'పశ్చిమ గోదావరి')}
-            value={district}
-            onChange={setDistrict}
-          />
-
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {tx.farmingMethodLabel}
-            </label>
-            <select
-              value={method}
-              onChange={(e) => setMethod(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-green-500 focus:outline-none"
-            >
-              <option value="natural">{tx.methodNatural}</option>
-              <option value="organic">{tx.methodOrganic}</option>
-              <option value="low_chemical">{tx.methodLowChemical}</option>
-              <option value="chemical">{tx.methodChemical}</option>
-            </select>
-          </div>
-
-          <Field
-            label={isAggregator ? L('Operating since (year)', 'ఎప్పటి నుండి (సంవత్సరం)') : tx.farmingSinceLabel}
-            placeholder="e.g. 2005"
-            value={sinceYear}
-            onChange={setSinceYear}
-            type="number"
-          />
-
-          {/* Farm & soil details — shown on the public profile (Story & Quality
-              tabs). Previously only moderators could fill these. */}
-          <Field
-            label={L('WhatsApp number', 'వాట్సాప్ నంబర్')}
-            placeholder="e.g. 9876543210"
-            value={whatsapp}
-            onChange={setWhatsapp}
-            type="tel"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              label={L('Farm size (acres)', 'పొలం పరిమాణం')}
-              placeholder="e.g. 2.5"
-              value={farmSize}
-              onChange={setFarmSize}
-              type="number"
-            />
-            <Field
-              label={L('Soil organic carbon (%)', 'నేల సేంద్రియ కార్బన్')}
-              placeholder="e.g. 0.85"
-              value={soilCarbon}
-              onChange={setSoilCarbon}
-              type="number"
-            />
-          </div>
-          <Field
-            label={L('Soil pH', 'నేల pH')}
-            placeholder="e.g. 6.8"
-            value={soilPh}
-            onChange={setSoilPh}
-            type="number"
-          />
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {L('Water source', 'నీటి వనరు')}
-            </label>
-            <select
-              value={waterSource}
-              onChange={(e) => setWaterSource(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-green-500 focus:outline-none"
-            >
-              <option value="">{L('Select a water source…', 'నీటి వనరును ఎంచుకోండి…')}</option>
-              <option value="Borewell">{L('Borewell', 'బోర్‌వెల్')}</option>
-              <option value="Open well">{L('Open well', 'బావి')}</option>
-              <option value="Rain-fed">{L('Rain-fed', 'వర్షాధారం')}</option>
-              <option value="Canal">{L('Canal', 'కాలువ')}</option>
-              <option value="River">{L('River', 'నది')}</option>
-              <option value="Pond / Tank">{L('Pond / Tank', 'చెరువు')}</option>
-            </select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {L('How we grow', 'మేము ఎలా పండిస్తాము')}
-            </label>
-            <textarea
-              value={storyQuote}
-              onChange={(e) => setStoryQuote(e.target.value)}
-              rows={3}
-              placeholder={L('A line about your farm and how you grow…', 'మీ పొలం గురించి ఒక మాట…')}
-              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-            />
-          </div>
-
-          {/* Farm GPS location */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {L('Farm location', 'పొలం లొకేషన్')}
-            </label>
-            <p className="text-[11px] text-gray-500 mb-2 leading-snug">
-              {L('Set your farm location so nearby buyers discover your harvests first.', 'దగ్గరలో ఉన్న కొనుగోలుదారులు మీ కోతలను ముందుగా కనుగొంటారు.')}
-            </p>
+          {/* ── Farm GPS location ── */}
+          <SellerSection
+            title={L('Farm location', 'పొలం లొకేషన్')}
+            note={L('Set your farm location so nearby buyers discover your harvests first.', 'దగ్గరలో ఉన్న కొనుగోలుదారులు మీ కోతలను ముందుగా కనుగొంటారు.')}
+          >
             {farmerLat && farmerLng ? (
-              <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl px-4 py-3">
-                <span className="text-sm font-semibold text-green-800">
-                  ✓ 📍 {farmerLocationName || 'Location set'}
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-gg-sage py-1 pl-3.5 pr-3">
+                <span className="min-w-0 break-words text-[15px] font-medium">
+                  ✓ {farmerLocationName || L('Location set', 'లొకేషన్ సెట్ అయింది')}
                 </span>
                 <button
                   type="button"
                   onClick={() => { setFarmerLat(null); setFarmerLng(null); setFarmerLocationName('') }}
-                  className="text-xs text-green-700 underline font-semibold"
+                  className={`${BTN_TEXT} flex-shrink-0`}
                 >
                   {L('Change', 'మార్చు')}
                 </button>
               </div>
             ) : (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={handleFarmerGPS}
-                  disabled={locating}
-                  className="w-full flex items-center justify-center gap-2 bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm active:bg-green-800 disabled:opacity-50"
-                >
+              <div className="space-y-3">
+                <button type="button" onClick={handleFarmerGPS} disabled={locating} className={`${BTN_SAGE} w-full`}>
                   {locating ? (
                     <>
-                      <span className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-gg-primary border-t-transparent" />
                       {L('Getting location...', 'లొకేషన్ తెస్తోంది')}
                     </>
                   ) : (
-                    <>{L('📍 Use GPS (most accurate)', 'GPS వాడండి')}</>
+                    <><TargetIcon /> {L('Use GPS (most accurate)', 'GPS వాడండి')}</>
                   )}
                 </button>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 border-t border-gray-200" />
-                  <span className="text-[10px] text-gray-400 font-semibold">{L('OR', 'లేదా')}</span>
-                  <div className="flex-1 border-t border-gray-200" />
-                </div>
+                <p className="text-center text-[13px] font-semibold text-gg-muted">{L('OR', 'లేదా')}</p>
                 <LocationSearch
+                  shop
                   placeholder={L('Search farm location', 'పొలం లొకేషన్ వెతకండి')}
                   onSelect={(lat, lng, name) => {
                     setFarmerLat(lat)
@@ -1682,257 +1532,296 @@ function ProfileEditModal({
                 />
               </div>
             )}
-            {locError && (
-              <p className="text-xs text-red-600 bg-red-50 rounded-xl px-3 py-2 mt-2">{locError}</p>
-            )}
-          </div>
+            {locError && <p role="alert" className={`${SELLER_ERROR} mt-2`}>{locError}</p>}
+          </SellerSection>
 
-          {/* Farm cover photo */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {tx.coverPhotoLabel}
-            </label>
-            <p className="text-[11px] text-gray-500 mb-2">{tx.coverPhotoHelp}</p>
-            <ProfilePhotoUpload
-              preview={coverPreview}
-              existingUrl={existingCoverUrl}
-              onPick={(e) => handlePickFile(e, setCoverFile, setCoverPreview, coverPreview)}
-              onClear={() => { if (coverPreview) URL.revokeObjectURL(coverPreview); setCoverFile(null); setCoverPreview(''); setExistingCoverUrl('') }}
-              takeLabel={tx.takePhoto}
-              galleryLabel={tx.fromGallery}
-              aspectClass="aspect-[3/1]"
-            />
-          </div>
-
-          {/* Farmer avatar */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {tx.avatarLabel}
-            </label>
-            <p className="text-[11px] text-gray-500 mb-2">{tx.avatarHelp}</p>
-            <ProfilePhotoUpload
-              preview={avatarPreview}
-              existingUrl={existingAvatarUrl}
-              onPick={(e) => handlePickFile(e, setAvatarFile, setAvatarPreview, avatarPreview)}
-              onClear={() => { if (avatarPreview) URL.revokeObjectURL(avatarPreview); setAvatarFile(null); setAvatarPreview(''); setExistingAvatarUrl('') }}
-              takeLabel={tx.takePhoto}
-              galleryLabel={tx.fromGallery}
-              aspectClass="aspect-square max-w-[120px]"
-            />
-          </div>
-
-          {/* Pesticide cert */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {tx.pesticideCertLabel}
-            </label>
-            <p className="text-[11px] text-gray-500 mb-2">{tx.pesticideCertHelp}</p>
-            {existingCertUrl && !certPreview ? (
-              <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl p-3">
-                <span className="text-green-700 font-semibold text-sm">{tx.certUploaded}</span>
-                <a href={existingCertUrl} target="_blank" rel="noopener noreferrer"
-                  className="text-xs text-green-700 underline font-semibold ml-auto">{tx.viewCertificate}</a>
-                <button type="button" onClick={() => setExistingCertUrl('')}
-                  className="text-xs text-red-500 underline">{tx.removeCert}</button>
-              </div>
-            ) : (
-              <ProfilePhotoUpload
+          {/* ── Photos ── */}
+          <SellerSection title={L('Photos', 'ఫోటోలు')}>
+            <div className="space-y-4 divide-y divide-gg-line/60 [&>*:not(:last-child)]:pb-4">
+              <PhotoBlock title={tx.coverPhotoLabel} help={tx.coverPhotoHelp}>
+                <ProfilePhotoUpload
+                  preview={coverPreview}
+                  existingUrl={existingCoverUrl}
+                  onPick={(e) => handlePickFile(e, setCoverFile, setCoverPreview, coverPreview)}
+                  onClear={() => { if (coverPreview) URL.revokeObjectURL(coverPreview); setCoverFile(null); setCoverPreview(''); setExistingCoverUrl('') }}
+                  takeLabel={tx.takePhoto}
+                  galleryLabel={tx.fromGallery}
+                  aspectClass="aspect-[3/1]"
+                />
+              </PhotoBlock>
+              <PhotoBlock title={tx.avatarLabel} help={tx.avatarHelp}>
+                <ProfilePhotoUpload
+                  preview={avatarPreview}
+                  existingUrl={existingAvatarUrl}
+                  onPick={(e) => handlePickFile(e, setAvatarFile, setAvatarPreview, avatarPreview)}
+                  onClear={() => { if (avatarPreview) URL.revokeObjectURL(avatarPreview); setAvatarFile(null); setAvatarPreview(''); setExistingAvatarUrl('') }}
+                  takeLabel={tx.takePhoto}
+                  galleryLabel={tx.fromGallery}
+                  aspectClass="aspect-square max-w-[120px]"
+                />
+              </PhotoBlock>
+              <CertificateField
+                title={tx.pesticideCertLabel}
+                help={tx.pesticideCertHelp}
                 preview={certPreview}
-                existingUrl=""
+                existingUrl={existingCertUrl}
                 onPick={(e) => handlePickFile(e, setCertFile, setCertPreview, certPreview)}
                 onClear={() => { if (certPreview) URL.revokeObjectURL(certPreview); setCertFile(null); setCertPreview('') }}
-                takeLabel={tx.takePhoto}
-                galleryLabel={tx.uploadCert}
-                aspectClass="aspect-[4/3]"
+                onRemove={() => setExistingCertUrl('')}
               />
-            )}
-          </div>
+            </div>
+          </SellerSection>
 
           {/* ── Aggregator details ──
-              Step 2 of aggregator registration. Hidden entirely for farmers, so
-              their profile editor is unchanged. */}
+              Step 2 of aggregator registration. Hidden entirely for farmers. */}
           {isAggregator && (
-            <>
-              <div className="pt-3 border-t-2 border-green-100">
-                <h4 className="text-sm font-extrabold text-green-800">
-                  {L('Aggregator details', 'అగ్రిగేటర్ వివరాలు')}
-                </h4>
-                <p className="text-[11px] text-gray-500">
-                  {L('Shown to buyers on your profile', 'మీ ప్రొఫైల్‌లో కొనుగోలుదారులకు కనిపిస్తుంది')}
-                </p>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-                  {L('Person behind the organisation', 'సంస్థ నిర్వాహకుడి పేరు')}
-                </label>
-                <input
-                  type="text"
-                  value={contactPerson}
-                  onChange={(e) => setContactPerson(e.target.value)}
-                  maxLength={80}
+            <SellerSection
+              title={L('Aggregator details', 'అగ్రిగేటర్ వివరాలు')}
+              note={L('Shown to buyers on your profile', 'మీ ప్రొఫైల్‌లో కొనుగోలుదారులకు కనిపిస్తుంది')}
+            >
+              <div className="space-y-4">
+                <Field
+                  label={L('Person behind the organisation', 'సంస్థ నిర్వాహకుడి పేరు')}
                   placeholder={L('Full name', 'పూర్తి పేరు')}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
+                  value={contactPerson}
+                  onChange={setContactPerson}
+                  maxLength={80}
                 />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-                  {L('How we aggregate', 'మేము ఎలా సేకరిస్తాము')}
-                </label>
-                <p className="text-[11px] text-gray-500 mb-2">
-                  {L(
+                <SellerField
+                  label={L('How we aggregate', 'మేము ఎలా సేకరిస్తాము')}
+                  help={L(
                     'How you source, handle and pay the farmers you work with.',
                     'మీరు రైతుల నుండి ఎలా సేకరిస్తారు, ఎలా చెల్లిస్తారు.',
                   )}
-                </p>
-                <textarea
-                  value={howWeAggregate}
-                  onChange={(e) => setHowWeAggregate(e.target.value)}
-                  maxLength={800}
-                  rows={4}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
+                >
+                  {(id) => <textarea id={id} value={howWeAggregate} onChange={(e) => setHowWeAggregate(e.target.value)} maxLength={800} rows={4} className={SELLER_INPUT} />}
+                </SellerField>
+                <CertificateField
+                  title={L('Certificate of Business', 'వ్యాపార ధృవీకరణ పత్రం')}
+                  preview={bizCertPreview}
+                  existingUrl={existingBizCertUrl}
+                  onPick={(e) => handlePickFile(e, setBizCertFile, setBizCertPreview, bizCertPreview)}
+                  onClear={() => { if (bizCertPreview) URL.revokeObjectURL(bizCertPreview); setBizCertFile(null); setBizCertPreview('') }}
+                  onRemove={() => setExistingBizCertUrl('')}
                 />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-                  {L('Certificate of Business', 'వ్యాపార ధృవీకరణ పత్రం')}
-                </label>
-                {existingBizCertUrl && !bizCertPreview ? (
-                  <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl p-3">
-                    <span className="text-green-700 font-semibold text-sm">{tx.certUploaded}</span>
-                    <a href={existingBizCertUrl} target="_blank" rel="noopener noreferrer"
-                      className="text-xs text-green-700 underline font-semibold ml-auto">{tx.viewCertificate}</a>
-                    <button type="button" onClick={() => setExistingBizCertUrl('')}
-                      className="text-xs text-red-500 underline">{tx.removeCert}</button>
-                  </div>
-                ) : (
-                  <ProfilePhotoUpload
-                    preview={bizCertPreview}
-                    existingUrl=""
-                    onPick={(e) => handlePickFile(e, setBizCertFile, setBizCertPreview, bizCertPreview)}
-                    onClear={() => { if (bizCertPreview) URL.revokeObjectURL(bizCertPreview); setBizCertFile(null); setBizCertPreview('') }}
-                    takeLabel={tx.takePhoto}
-                    galleryLabel={tx.uploadCert}
-                    aspectClass="aspect-[4/3]"
-                  />
-                )}
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-                  {L('Certificate of Organic produce', 'సేంద్రియ ధృవీకరణ పత్రం')}
-                </label>
-                <p className="text-[11px] text-gray-500 mb-2">
-                  {L(
+                <CertificateField
+                  title={L('Certificate of Organic produce', 'సేంద్రియ ధృవీకరణ పత్రం')}
+                  help={L(
                     'Aggregators may list produce from organic farmers only.',
                     'అగ్రిగేటర్లు సేంద్రియ రైతుల పంటలను మాత్రమే జాబితా చేయగలరు.',
                   )}
-                </p>
-                {existingOrgCertUrl && !orgCertPreview ? (
-                  <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl p-3">
-                    <span className="text-green-700 font-semibold text-sm">{tx.certUploaded}</span>
-                    <a href={existingOrgCertUrl} target="_blank" rel="noopener noreferrer"
-                      className="text-xs text-green-700 underline font-semibold ml-auto">{tx.viewCertificate}</a>
-                    <button type="button" onClick={() => setExistingOrgCertUrl('')}
-                      className="text-xs text-red-500 underline">{tx.removeCert}</button>
-                  </div>
-                ) : (
-                  <ProfilePhotoUpload
-                    preview={orgCertPreview}
-                    existingUrl=""
-                    onPick={(e) => handlePickFile(e, setOrgCertFile, setOrgCertPreview, orgCertPreview)}
-                    onClear={() => { if (orgCertPreview) URL.revokeObjectURL(orgCertPreview); setOrgCertFile(null); setOrgCertPreview('') }}
-                    takeLabel={tx.takePhoto}
-                    galleryLabel={tx.uploadCert}
-                    aspectClass="aspect-[4/3]"
-                  />
-                )}
+                  preview={orgCertPreview}
+                  existingUrl={existingOrgCertUrl}
+                  onPick={(e) => handlePickFile(e, setOrgCertFile, setOrgCertPreview, orgCertPreview)}
+                  onClear={() => { if (orgCertPreview) URL.revokeObjectURL(orgCertPreview); setOrgCertFile(null); setOrgCertPreview('') }}
+                  onRemove={() => setExistingOrgCertUrl('')}
+                />
               </div>
-            </>
+            </SellerSection>
           )}
 
-          {/* ── Section 2: Pickup & Schedule ── */}
-          <div className="pt-3 border-t-2 border-green-100">
-            <h4 className="text-sm font-extrabold text-green-800">{L('Pickup & Schedule', 'పికప్ & షెడ్యూల్')}</h4>
-            <p className="text-[11px] text-gray-500">{L('Where and when buyers collect', 'కొనుగోలుదారులు ఎక్కడ, ఎప్పుడు తీసుకుంటారు')}</p>
-          </div>
+          {/* ── Pickup & Schedule ── */}
+          <SellerSection
+            title={L('Pickup & Schedule', 'పికప్ & షెడ్యూల్')}
+            note={L('Where and when buyers collect', 'కొనుగోలుదారులు ఎక్కడ, ఎప్పుడు తీసుకుంటారు')}
+          >
+            <div className="space-y-4">
+              <SellerField
+                label={L('Farm Address', 'పొలం చిరునామా')}
+                help={L('Where should the delivery rider come to collect the harvest? Include door number, street and landmark.', 'డెలివరీ రైడర్ ఎక్కడకు వచ్చి కోత తీసుకోవాలి? డోర్ నంబర్, వీధి, ల్యాండ్‌మార్క్ ఇవ్వండి.')}
+              >
+                {(id) => (
+                  <textarea
+                    id={id}
+                    value={farmAddress}
+                    onChange={(e) => setFarmAddress(e.target.value)}
+                    rows={3}
+                    maxLength={400}
+                    placeholder={L('H. No. 12-34, Mango Grove Road, near water tank, Anand Nagar', 'ఇం. నం. 12-34, మామిడి తోట రోడ్, నీటి ట్యాంక్ దగ్గర, ఆనంద్ నగర్')}
+                    className={`${SELLER_INPUT} resize-none`}
+                  />
+                )}
+              </SellerField>
 
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {L('Farm Address', 'పొలం చిరునామా')}
-            </label>
-            <p className="text-[11px] text-gray-500 mb-2 leading-snug">
-              {L('Where should the delivery rider come to collect the harvest? Include door number, street and landmark.', 'డెలివరీ రైడర్ ఎక్కడకు వచ్చి కోత తీసుకోవాలి? డోర్ నంబర్, వీధి, ల్యాండ్‌మార్క్ ఇవ్వండి.')}
-            </p>
-            <textarea
-              value={farmAddress}
-              onChange={(e) => setFarmAddress(e.target.value)}
-              rows={3}
-              maxLength={400}
-              placeholder={L('H. No. 12-34, Mango Grove Road, near water tank, Anand Nagar', 'ఇం. నం. 12-34, మామిడి తోట రోడ్, నీటి ట్యాంక్ దగ్గర, ఆనంద్ నగర్')}
-              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none resize-none"
-            />
-          </div>
+              <div className="border-t border-gg-line/60 pt-4">
+                <SellerField label={tx.pickupLocationsLabel} help={tx.pickupLocationsHelp}>
+                  {(id) => (
+                    <div className="flex gap-2">
+                      <input
+                        id={id}
+                        type="text"
+                        placeholder={tx.pickupPlaceholder}
+                        value={newPickup}
+                        onChange={(e) => setNewPickup(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') { e.preventDefault(); addPickup() }
+                        }}
+                        className={`${SELLER_INPUT} min-w-0 flex-1`}
+                      />
+                      <button type="button" onClick={addPickup} className={`${BTN_SAGE} flex-shrink-0 !px-4`}>{tx.addBtn}</button>
+                    </div>
+                  )}
+                </SellerField>
+                {pickupLocations.length === 0 && (
+                  <p className={`${SELLER_NOTE} mt-2`}>
+                    {L('Add a pickup location above to set its timings.', 'సమయాలు సెట్ చేయడానికి పైన పికప్ స్థలాన్ని జోడించండి.')}
+                  </p>
+                )}
+              </div>
 
-          {/* Social channels. A farm page a buyer can go and look at does more
+              {/* Each pickup location carries its own pickup timings. */}
+              {pickupLocations.map((loc) => {
+                const timings = schedule[loc] ?? []
+                const digits = (pickupPhones[loc] ?? '').replace(/\D/g, '')
+                return (
+                  <div key={loc} className="rounded-2xl border border-gg-line p-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 break-words text-[16px] font-semibold">{loc}</span>
+                      <button
+                        type="button"
+                        onClick={() => removePickup(loc)}
+                        className={`${BTN_TEXT_RED} flex-shrink-0`}
+                        aria-label={L(`Remove ${loc}`, `${loc} తీసివేయి`)}
+                      >
+                        {L('Remove location', 'స్థలం తీసివేయి')}
+                      </button>
+                    </div>
+
+                    {/* Whom the buyer calls at THIS point. Usually the shop
+                        or the person who keeps the produce there, which is
+                        why it is per-location and not the farmer's number. */}
+                    <div className="mt-1.5">
+                      <SellerField label={L('Contact number here (optional)', 'ఇక్కడి ఫోన్ నంబర్ (ఐచ్ఛికం)')}>
+                        {(id) => (
+                          <div className="relative">
+                            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[16px] text-gg-muted">+91</span>
+                            <input
+                              id={id}
+                              type="tel"
+                              inputMode="numeric"
+                              value={pickupPhones[loc] ?? ''}
+                              onChange={(e) =>
+                                setPickupPhones((prev) => ({
+                                  ...prev,
+                                  [loc]: e.target.value.replace(/\D/g, '').slice(0, 10),
+                                }))
+                              }
+                              maxLength={10}
+                              placeholder={L('Shop or contact', 'సంప్రదించే నంబర్')}
+                              className={`${SELLER_INPUT} !pl-[52px]`}
+                            />
+                          </div>
+                        )}
+                      </SellerField>
+                      <p className={`${SELLER_NOTE} mt-1.5`}>
+                        {L('Buyers see this number with the pickup address.', 'పికప్ చిరునామాతో పాటు కొనుగోలుదారులకు ఈ నంబర్ కనిపిస్తుంది.')}
+                      </p>
+                      {digits.length > 0 && digits.length < 10 && (
+                        <p className="mt-1 text-[13px] font-semibold text-red-700">
+                          {L('Enter a 10-digit number, or leave it blank.', '10 అంకెల నంబర్ ఇవ్వండి, లేదా ఖాళీగా వదిలేయండి.')}
+                        </p>
+                      )}
+                    </div>
+
+                    <p className={`${SELLER_NOTE} mt-4`}>
+                      {L('Days & times buyers can pick up from here.', 'ఇక్కడ నుండి కొనుగోలుదారులు పికప్ చేసుకునే రోజులు & సమయాలు.')}
+                    </p>
+                    {timings.map((slot, idx) => (
+                      <div key={idx} className="mt-2 border-t border-gg-line/60 pt-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[14px] font-semibold">{L('Timing', 'సమయం')} {idx + 1}</span>
+                          <button type="button" onClick={() => removeTiming(loc, idx)} aria-label={L(`Remove timing ${idx + 1}`, `సమయం ${idx + 1} తీసివేయి`)} className={BTN_TEXT_RED}>
+                            {L('Remove', 'తీసివేయి')}
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {ALL_DAYS.map((day) => (
+                            <button
+                              key={day}
+                              type="button"
+                              aria-pressed={slot.days.includes(day)}
+                              onClick={() => toggleTimingDay(loc, idx, day)}
+                              className={`min-h-[42px] min-w-[52px] rounded-full border px-3 text-[14px] font-semibold ${
+                                slot.days.includes(day)
+                                  ? 'border-gg-primary bg-gg-primary text-white'
+                                  : 'border-gg-line bg-white text-gg-muted'
+                              }`}
+                            >
+                              {L(day.slice(0, 3), DAYS_TE[day])}
+                            </button>
+                          ))}
+                        </div>
+                        {slot.days.length > 0 && (
+                          <div className="mt-3 grid grid-cols-2 gap-2.5">
+                            <SellerField label={tx.pickupFrom}>
+                              {(id) => <input id={id} type="time" value={slot.time_from} onChange={(e) => setTimingTime(loc, idx, 'time_from', e.target.value)} className={SELLER_INPUT} />}
+                            </SellerField>
+                            <SellerField label={tx.pickupTo}>
+                              {(id) => <input id={id} type="time" value={slot.time_to} onChange={(e) => setTimingTime(loc, idx, 'time_to', e.target.value)} className={SELLER_INPUT} />}
+                            </SellerField>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => addTiming(loc)} className={`${BTN_TEXT} mt-1.5`}>
+                      {L('+ Add timing', '+ సమయం జోడించు')}
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </SellerSection>
+
+          {/* ── Social channels ── A farm page a buyer can go and look at does more
               for trust than anything we can say about a new seller ourselves.
               All optional — the profile shows only what's filled in. */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {L('Your channels (optional)', 'మీ ఛానెల్‌లు')}
-            </label>
-            <p className="text-[11px] text-gray-500 mb-2 leading-snug">
-              {L('Already post about your farm? Add the links and buyers can follow you.', 'మీ పొలం గురించి పోస్ట్ చేస్తున్నారా? లింక్‌లు జోడిస్తే కొనుగోలుదారులు ఫాలో అవుతారు.')}
-            </p>
-            <div className="space-y-2">
+          <SellerSection
+            title={L('Your channels (optional)', 'మీ ఛానెల్‌లు (ఐచ్ఛికం)')}
+            note={L('Already post about your farm? Add the links and buyers can follow you.', 'మీ పొలం గురించి పోస్ట్ చేస్తున్నారా? లింక్‌లు జోడిస్తే కొనుగోలుదారులు ఫాలో అవుతారు.')}
+          >
+            <div className="space-y-4">
               {([
-                { label: 'Facebook',  icon: '📘', value: facebookUrl,  set: setFacebookUrl,  ph: 'facebook.com/yourfarm' },
-                { label: 'Instagram', icon: '📸', value: instagramUrl, set: setInstagramUrl, ph: 'instagram.com/yourfarm' },
-                { label: 'YouTube',   icon: '▶️', value: youtubeUrl,   set: setYoutubeUrl,   ph: 'youtube.com/@yourfarm' },
+                { label: 'Facebook',  value: facebookUrl,  set: setFacebookUrl,  ph: 'facebook.com/yourfarm' },
+                { label: 'Instagram', value: instagramUrl, set: setInstagramUrl, ph: 'instagram.com/yourfarm' },
+                { label: 'YouTube',   value: youtubeUrl,   set: setYoutubeUrl,   ph: 'youtube.com/@yourfarm' },
               ] as const).map((row) => (
                 <div key={row.label}>
-                  <div className="flex items-center gap-2">
-                    <span className="w-8 text-center text-lg" aria-hidden>{row.icon}</span>
-                    <input
-                      type="url"
-                      inputMode="url"
-                      aria-label={row.label}
-                      value={row.value}
-                      onChange={(e) => row.set(e.target.value.slice(0, 300))}
-                      placeholder={row.ph}
-                      className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-                    />
-                  </div>
-                  {row.value.trim() && !isLikelyUrl(row.value) && (
-                    <p className="text-[11px] text-amber-700 mt-1 ml-10">
-                      {L('That does not look like a link.', 'ఇది లింక్‌లా లేదు.')}
-                    </p>
-                  )}
+                  <SellerField label={row.label}>
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="url"
+                        inputMode="url"
+                        value={row.value}
+                        onChange={(e) => row.set(e.target.value.slice(0, 300))}
+                        placeholder={row.ph}
+                        className={SELLER_INPUT}
+                      />
+                    )}
+                  </SellerField>
+                  <NotALink url={row.value} />
                 </div>
               ))}
 
               {/* Any other link: a WhatsApp group, Telegram channel, website… */}
               {hasOtherLinks && otherLinks.map((row, i) => (
-                <div key={i} className="rounded-xl border border-gray-200 bg-gray-50 p-2.5 space-y-2">
+                <div key={i} className="space-y-2 rounded-2xl border border-gg-line p-3">
                   <div className="flex items-center gap-2">
-                    <span className="w-8 text-center text-lg" aria-hidden>🔗</span>
                     <input
                       type="text"
                       aria-label={L(`Name of link ${i + 1}`, `లింక్ ${i + 1} పేరు`)}
                       value={row.label}
                       onChange={(e) => setOtherLink(i, { label: e.target.value.slice(0, MAX_LINK_LABEL) })}
                       placeholder={L('Name, e.g. Our WhatsApp group', 'పేరు, ఉదా. మా వాట్సాప్ గ్రూప్')}
-                      className="flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
+                      className={`${SELLER_INPUT} min-w-0 flex-1`}
                     />
                     <button
                       type="button"
                       onClick={() => setOtherLinks((rows) => rows.filter((_, j) => j !== i))}
                       aria-label={L(`Remove link ${i + 1}`, `లింక్ ${i + 1} తీసివేయండి`)}
-                      className="w-10 h-10 shrink-0 rounded-xl text-gray-500 active:bg-gray-200 text-lg"
+                      className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-gg-muted active:bg-gg-surface-low"
                     >
-                      ✕
+                      <CloseIcon />
                     </button>
                   </div>
                   <input
@@ -1942,191 +1831,18 @@ function ProfileEditModal({
                     value={row.url}
                     onChange={(e) => setOtherLink(i, { url: e.target.value.slice(0, MAX_LINK_URL) })}
                     placeholder="chat.whatsapp.com/..."
-                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
+                    className={SELLER_INPUT}
                   />
-                  {row.url.trim() && !isLikelyUrl(row.url) && (
-                    <p className="text-[11px] text-amber-700">
-                      {L('That does not look like a link.', 'ఇది లింక్‌లా లేదు.')}
-                    </p>
-                  )}
+                  <NotALink url={row.url} />
                 </div>
               ))}
               {hasOtherLinks && otherLinks.length < MAX_OTHER_LINKS && (
-                <button
-                  type="button"
-                  onClick={() => setOtherLinks((rows) => [...rows, { label: '', url: '' }])}
-                  className="w-full min-h-[44px] rounded-xl border-2 border-dashed border-green-600 text-green-700 text-sm font-bold active:bg-green-50"
-                >
-                  ➕ {L('Add another link (WhatsApp group, website…)', 'మరో లింక్ జోడించండి (వాట్సాప్ గ్రూప్, వెబ్‌సైట్…)')}
+                <button type="button" onClick={() => setOtherLinks((rows) => [...rows, { label: '', url: '' }])} className={`${BTN_TEXT} text-left`}>
+                  + {L('Add another link (WhatsApp group, website…)', 'మరో లింక్ జోడించండి (వాట్సాప్ గ్రూప్, వెబ్‌సైట్…)')}
                 </button>
               )}
             </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-              {tx.pickupLocationsLabel}
-            </label>
-            <p className="text-[11px] text-gray-500 mb-2 leading-snug">
-              {tx.pickupLocationsHelp}
-            </p>
-            <div className="flex gap-2 mb-2">
-              <input
-                type="text"
-                placeholder={tx.pickupPlaceholder}
-                value={newPickup}
-                onChange={(e) => setNewPickup(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); addPickup() }
-                }}
-                className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={addPickup}
-                className="bg-green-700 text-white font-bold px-4 rounded-xl text-sm"
-              >
-                {tx.addBtn}
-              </button>
-            </div>
-            {pickupLocations.length === 0 && (
-              <p className="text-[11px] text-gray-400 italic">
-                {L('Add a pickup location above to set its timings.', 'సమయాలు సెట్ చేయడానికి పైన పికప్ స్థలాన్ని జోడించండి.')}
-              </p>
-            )}
-
-            {/* Each pickup location carries its own pickup timings. */}
-            <div className="space-y-4 mt-1">
-              {pickupLocations.map((loc) => {
-                const timings = schedule[loc] ?? []
-                return (
-                  <div key={loc} className="border border-green-200 rounded-2xl overflow-hidden">
-                    <div className="flex items-center justify-between bg-green-50 px-3 py-2.5 border-b border-green-100">
-                      <span className="text-sm font-bold text-green-900 truncate">📍 {loc}</span>
-                      <button
-                        type="button"
-                        onClick={() => removePickup(loc)}
-                        className="text-red-500 text-xs font-bold active:text-red-700 whitespace-nowrap"
-                        aria-label={`Remove ${loc}`}
-                      >
-                        {L('✕ Remove location', 'స్థలం తీసివేయి')}
-                      </button>
-                    </div>
-
-                    <div className="p-3">
-                      {/* Whom the buyer calls at THIS point. Usually the shop
-                          or the person who keeps the produce there, which is
-                          why it is per-location and not the farmer's number. */}
-                      <div className="mb-3">
-                        <label className="text-[11px] font-bold text-gray-600 uppercase tracking-wide block mb-1">
-                          {L('Contact number here (optional)', 'ఇక్కడి ఫోన్ నంబర్')}
-                        </label>
-                        <div className="flex gap-2">
-                          <span className="flex items-center px-3 bg-white border border-gray-200 rounded-xl text-sm text-gray-600 font-medium">
-                            +91
-                          </span>
-                          <input
-                            type="tel"
-                            inputMode="numeric"
-                            value={pickupPhones[loc] ?? ''}
-                            onChange={(e) =>
-                              setPickupPhones((prev) => ({
-                                ...prev,
-                                [loc]: e.target.value.replace(/\D/g, '').slice(0, 10),
-                              }))
-                            }
-                            maxLength={10}
-                            placeholder={L('Shop / contact at this point', 'ఈ స్థలంలో సంప్రదించే నంబర్')}
-                            className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:border-green-500 focus:outline-none"
-                          />
-                        </div>
-                        <p className="text-[11px] text-gray-500 mt-1 leading-snug">
-                          {L('Buyers see this number with the pickup address.', 'పికప్ చిరునామాతో పాటు కొనుగోలుదారులకు ఈ నంబర్ కనిపిస్తుంది.')}
-                        </p>
-                        {(() => {
-                          const d = (pickupPhones[loc] ?? '').replace(/\D/g, '')
-                          return d.length > 0 && d.length < 10 ? (
-                            <p className="text-[11px] text-red-600 mt-1">
-                              {L('Enter a 10-digit number, or leave it blank.', '10 అంకెల నంబర్ ఇవ్వండి, లేదా ఖాళీగా వదిలేయండి.')}
-                            </p>
-                          ) : null
-                        })()}
-                      </div>
-
-                      <p className="text-[11px] text-gray-500 mb-2 leading-snug">
-                        {L('Days & times buyers can pick up from here.', 'ఇక్కడ నుండి కొనుగోలుదారులు పికప్ చేసుకునే రోజులు & సమయాలు.')}
-                      </p>
-
-                      <div className="space-y-3">
-                        {timings.map((slot, idx) => (
-                          <div key={idx} className="border border-gray-200 rounded-xl p-3 bg-gray-50">
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-[11px] font-bold text-gray-500">
-                                {L('Timing', 'సమయం')} {idx + 1}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => removeTiming(loc, idx)}
-                                className="text-red-500 text-xs font-bold active:text-red-700"
-                              >
-                                {L('✕ Remove', 'తీసివేయి')}
-                              </button>
-                            </div>
-                            <div className="flex flex-wrap gap-2 mb-3">
-                              {ALL_DAYS.map((day) => (
-                                <button
-                                  key={day}
-                                  type="button"
-                                  onClick={() => toggleTimingDay(loc, idx, day)}
-                                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                                    slot.days.includes(day)
-                                      ? 'bg-green-700 text-white border-green-700'
-                                      : 'bg-white text-gray-600 border-gray-200'
-                                  }`}
-                                >
-                                  {day.slice(0, 3)}
-                                </button>
-                              ))}
-                            </div>
-                            {slot.days.length > 0 && (
-                              <div className="grid grid-cols-2 gap-2">
-                                <div>
-                                  <p className="text-[11px] text-gray-500 mb-1">{tx.pickupFrom}</p>
-                                  <input
-                                    type="time"
-                                    value={slot.time_from}
-                                    onChange={(e) => setTimingTime(loc, idx, 'time_from', e.target.value)}
-                                    className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
-                                  />
-                                </div>
-                                <div>
-                                  <p className="text-[11px] text-gray-500 mb-1">{tx.pickupTo}</p>
-                                  <input
-                                    type="time"
-                                    value={slot.time_to}
-                                    onChange={(e) => setTimingTime(loc, idx, 'time_to', e.target.value)}
-                                    className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
-                                  />
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => addTiming(loc)}
-                        className="mt-2 text-sm font-bold text-green-700 active:text-green-900"
-                      >
-                        {L('+ Add timing', 'సమయం జోడించు')}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+          </SellerSection>
 
           {/* The UPI ID field that sat here is gone (2026-11-04): buyers pay
               through Cashfree, and the weekly payout goes to the bank account
@@ -2137,53 +1853,35 @@ function ProfileEditModal({
               farmer record. */}
           <PayoutDetailsForm />
 
-          {/* Change Password */}
-          <div className="border border-gray-200 rounded-xl overflow-hidden">
+          {/* ── Change Password ── closed until tapped. */}
+          <section className={`${SELLER_CARD} !p-0`}>
             <button
               type="button"
+              aria-expanded={showPwSection}
               onClick={() => { setShowPwSection((v) => !v); setPwError(''); setPwSuccess(false) }}
-              className="w-full flex items-center justify-between px-4 py-3 text-sm font-semibold text-gray-700 bg-gray-50 active:bg-gray-100"
+              className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
             >
-              <span>{L('🔑 Change Password', 'పాస్‌వర్డ్ మార్చండి')}</span>
-              <span className="text-gray-400 text-lg leading-none">{showPwSection ? '−' : '+'}</span>
+              <span className={SELLER_TITLE}>{L('Change Password', 'పాస్‌వర్డ్ మార్చండి')}</span>
+              <span className={showPwSection ? 'rotate-90' : ''}><RowChevron /></span>
             </button>
 
             {showPwSection && (
-              <div className="px-4 py-3 space-y-3">
+              <div className="space-y-4 px-4 pb-4">
                 {pwSuccess ? (
-                  <p className="text-sm text-green-700 bg-green-50 rounded-xl px-3 py-2 text-center font-semibold">
-                    {L('✓ Password updated!', 'పాస్‌వర్డ్ మార్చబడింది!')}
+                  <p role="status" className="rounded-xl bg-gg-success-bg px-3 py-2.5 text-center text-[14px] font-semibold text-gg-on-success-bg">
+                    ✓ {L('Password updated!', 'పాస్‌వర్డ్ మార్చబడింది!')}
                   </p>
                 ) : (
                   <>
-                    <input
-                      type="password"
-                      placeholder={L('Current password', 'ప్రస్తుత పాస్‌వర్డ్')}
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-                    />
-                    <input
-                      type="password"
-                      placeholder={L('New password', 'కొత్త పాస్‌వర్డ్')}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-                    />
-                    <input
-                      type="password"
-                      placeholder={L('Confirm password', 'నిర్ధారించండి')}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-                    />
-                    {pwError && (
-                      <p className="text-xs text-red-600 bg-red-50 rounded-xl px-3 py-2">{pwError}</p>
-                    )}
+                    <Field type="password" label={L('Current password', 'ప్రస్తుత పాస్‌వర్డ్')} value={currentPassword} onChange={setCurrentPassword} autoComplete="current-password" />
+                    <Field type="password" label={L('New password (at least 6 characters)', 'కొత్త పాస్‌వర్డ్ (కనీసం 6 అక్షరాలు)')} value={newPassword} onChange={setNewPassword} autoComplete="new-password" />
+                    <Field type="password" label={L('Confirm password', 'నిర్ధారించండి')} value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" />
+                    {pwError && <p role="alert" className={SELLER_ERROR}>{pwError}</p>}
                     <button
+                      type="button"
                       onClick={handleChangePassword}
                       disabled={pwLoading || !currentPassword || newPassword.length < 6}
-                      className="w-full bg-gray-800 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-50 active:bg-gray-900"
+                      className={`${BTN_SAGE} w-full`}
                     >
                       {pwLoading ? L('Updating…', 'మారుస్తోంది…') : L('Update Password', 'పాస్‌వర్డ్ అప్‌డేట్ చేయండి')}
                     </button>
@@ -2191,38 +1889,84 @@ function ProfileEditModal({
                 )}
               </div>
             )}
-          </div>
+          </section>
 
           {/* Delivery settings (2026-11-27): set once here, used by every
               produce — its own Save, so it never waits on the profile form. */}
-          <div className="rounded-2xl border border-gray-200 p-3">
-            <DeliverySettingsCard endpoint="/api/farmer/delivery-settings" fetcher={farmerFetch} L={L} />
-          </div>
+          <DeliverySettingsCard shop endpoint="/api/farmer/delivery-settings" fetcher={farmerFetch} L={L} />
+        </div>
 
-          {error && (
-            <p className="text-sm text-red-600 bg-red-50 rounded-xl px-3 py-2">{error}</p>
-          )}
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="flex-1 border-2 border-gray-300 text-gray-700 font-bold py-4 rounded-xl text-base disabled:opacity-50 active:bg-gray-50"
-            >
+        {/* Always in reach on this long form, with what went wrong beside it. */}
+        <div className="flex-shrink-0 space-y-2.5 border-t border-gg-line/60 bg-white px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
+          {error && <p role="alert" className={SELLER_ERROR}>{error}</p>}
+          <div className="flex gap-2.5">
+            <button type="button" onClick={onClose} disabled={loading} className={`${BTN_OUTLINE} flex-1`}>
               {tx.cancel}
             </button>
-            <button
-              onClick={handleSave}
-              disabled={loading || !name.trim() || !village.trim()}
-              className="flex-1 bg-green-700 text-white font-bold py-4 rounded-xl text-base disabled:opacity-50 active:bg-green-800"
-            >
+            <button type="button" onClick={handleSave} disabled={loading || !name.trim() || !village.trim()} className={`${BTN_PRIMARY} flex-1`}>
               {loading ? tx.saving : tx.saveProfile}
             </button>
           </div>
         </div>
       </div>
     </div>
+  )
+}
+
+const DAYS_TE: Record<string, string> = {
+  Monday: 'సోమ', Tuesday: 'మంగళ', Wednesday: 'బుధ', Thursday: 'గురు', Friday: 'శుక్ర', Saturday: 'శని', Sunday: 'ఆది',
+}
+
+function NotALink({ url }: { url: string }) {
+  const { L } = useLang()
+  if (!url.trim() || isLikelyUrl(url)) return null
+  return <p className="mt-1.5 text-[13px] font-medium text-gg-on-warn-bg">{L('That does not look like a link.', 'ఇది లింక్‌లా లేదు.')}</p>
+}
+
+function PhotoBlock({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={title}>
+      <p className={`${SELLER_LABEL} !mb-0 !font-semibold`}>{title}</p>
+      {help && <p className={`${SELLER_NOTE} mt-0.5`}>{help}</p>}
+      <div className="mt-2.5">{children}</div>
+    </div>
+  )
+}
+
+/** A certificate: either the saved one (view / remove) or the way to add one. */
+function CertificateField({ title, help, preview, existingUrl, onPick, onClear, onRemove }: {
+  title: string
+  help?: string
+  preview: string
+  existingUrl: string
+  onPick: (e: React.ChangeEvent<HTMLInputElement>) => void
+  onClear: () => void
+  onRemove: () => void
+}) {
+  const { tx } = useLang()
+  return (
+    <PhotoBlock title={title} help={help}>
+      {existingUrl && !preview ? (
+        <div className="rounded-xl bg-gg-sage px-3.5 pt-2.5">
+          <p className="text-[14px] font-medium">{tx.certUploaded}</p>
+          <div className="flex justify-between gap-3">
+            <a href={existingUrl} target="_blank" rel="noopener noreferrer" className={BTN_TEXT}>{tx.viewCertificate}</a>
+            <button type="button" onClick={onRemove} className={`${BTN_TEXT_RED} flex-shrink-0`}>{tx.removeCert}</button>
+          </div>
+        </div>
+      ) : (
+        <ProfilePhotoUpload
+          preview={preview}
+          existingUrl=""
+          onPick={onPick}
+          onClear={onClear}
+          takeLabel={tx.takePhoto}
+          galleryLabel={tx.uploadCert}
+          aspectClass="aspect-[4/3]"
+          stacked
+        />
+      )}
+    </PhotoBlock>
   )
 }
 
@@ -2235,6 +1979,7 @@ function ProfilePhotoUpload({
   takeLabel,
   galleryLabel,
   aspectClass,
+  stacked = false,
 }: {
   preview: string
   existingUrl: string
@@ -2243,32 +1988,37 @@ function ProfilePhotoUpload({
   takeLabel: string
   galleryLabel: string
   aspectClass: string
+  /** One button per line, for the long certificate wording. */
+  stacked?: boolean
 }) {
+  const { L } = useLang()
   const shown = preview || existingUrl
   if (shown) {
     return (
-      <div className={`relative ${aspectClass} rounded-xl overflow-hidden border border-gray-200 bg-gray-50`}>
+      <div className={`relative ${aspectClass} overflow-hidden rounded-xl border border-gg-line bg-gg-surface-low`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={shown} alt="" className="w-full h-full object-cover" />
+        <img src={shown} alt="" className="h-full w-full object-cover" />
         <button
           type="button"
           onClick={onClear}
-          className="absolute top-2 right-2 bg-white/90 text-gray-700 rounded-full w-8 h-8 flex items-center justify-center text-base font-bold shadow"
+          aria-label={L('Remove photo', 'ఫోటో తీసివేయండి')}
+          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center"
         >
-          ×
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gg-primary shadow"><CloseIcon size={16} /></span>
         </button>
       </div>
     )
   }
+  const pick = `${BTN_OUTLINE} relative cursor-pointer !text-[14px] focus-within:border-gg-primary`
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <label className="flex items-center justify-center gap-2 border-2 border-dashed border-green-300 rounded-xl py-4 px-2 text-green-700 text-xs font-bold cursor-pointer active:bg-green-50">
-        <span>📷</span> {takeLabel}
-        <input type="file" accept="image/*" onChange={onPick} className="hidden" />
+    <div className={`grid gap-2.5 ${stacked ? '' : 'grid-cols-2'}`}>
+      <label className={pick}>
+        <CameraIcon /> {takeLabel}
+        <input type="file" accept="image/*" onChange={onPick} className="sr-only" />
       </label>
-      <label className="flex items-center justify-center gap-2 border-2 border-dashed border-green-300 rounded-xl py-4 px-2 text-green-700 text-xs font-bold cursor-pointer active:bg-green-50">
-        <span>🖼</span> {galleryLabel}
-        <input type="file" accept="image/*" onChange={onPick} className="hidden" />
+      <label className={pick}>
+        <GalleryIcon /> {galleryLabel}
+        <input type="file" accept="image/*" onChange={onPick} className="sr-only" />
       </label>
     </div>
   )
@@ -2280,26 +2030,33 @@ function Field({
   value,
   onChange,
   type = 'text',
+  maxLength,
+  autoComplete,
 }: {
   label: string
   placeholder?: string
   value: string
   onChange: (v: string) => void
   type?: string
+  maxLength?: number
+  autoComplete?: string
 }) {
   return (
-    <div>
-      <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1.5">
-        {label}
-      </label>
-      <input
-        type={type}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-      />
-    </div>
+    <SellerField label={label}>
+      {(id) => (
+        <input
+          id={id}
+          type={type}
+          step={type === 'number' ? 'any' : undefined}
+          placeholder={placeholder}
+          value={value}
+          maxLength={maxLength}
+          autoComplete={autoComplete}
+          onChange={(e) => onChange(e.target.value)}
+          className={SELLER_INPUT}
+        />
+      )}
+    </SellerField>
   )
 }
 
@@ -4352,53 +4109,41 @@ function EarningsCard({
   orderCount: number
   weekly: number[]
 }) {
-  const { tx, L } = useLang()
+  const { tx } = useLang()
   const maxWeek = Math.max(...weekly, 1)
+  // The same four buckets as loadOrders: days 1-7, 8-14, 15-21, 22+.
+  const thisWeek = Math.min(3, Math.floor((new Date().getDate() - 1) / 7))
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-4">
-      <h2 className="font-extrabold text-gray-900 text-base leading-tight">
-        {tx.earningsTitle}
-      </h2>
-
+    <SellerSection
+      title={tx.earningsTitle}
+      right={revenue > 0 && <span className={`${SELLER_NOTE} flex-shrink-0 pt-1`}>{tx.earningsOrders.replace('{n}', String(orderCount))}</span>}
+    >
       {revenue === 0 ? (
-        <p className="text-gray-400 text-sm mt-3">{tx.earningsNoData}</p>
+        <p className="text-[14px] text-gg-muted">{tx.earningsNoData}</p>
       ) : (
         <>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-3xl font-black text-green-800">
-              {tx.earningsRevenue.replace('{amount}', String(revenue))}
-            </span>
-          </div>
-          <p className="text-xs text-gray-500 mt-0.5">
-            {tx.earningsOrders.replace('{n}', String(orderCount))}
+          <p className="gg-serif break-words text-[26px] font-semibold leading-tight">
+            {tx.earningsRevenue.replace('₹{amount}', rupees(revenue))}
           </p>
-
-          {/* 4-week bar chart */}
-          <div className="flex items-end gap-2 mt-4 h-14">
-            {weekly.map((amt, i) => {
-              const pct = Math.round((amt / maxWeek) * 100)
-              return (
-                <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                  <div className="w-full bg-gray-100 rounded-t-md relative" style={{ height: '40px' }}>
-                    <div
-                      className="absolute bottom-0 left-0 right-0 bg-green-600 rounded-t-md transition-all"
-                      style={{ height: `${pct}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] text-gray-400 font-medium">
-                    {tx.weekLabel.replace('{n}', String(i + 1))}
-                  </span>
-                  {amt > 0 && (
-                    <span className="text-[9px] font-bold text-green-700">₹{amt}</span>
-                  )}
+          {/* One bar per week of the month; this week's is the dark one. */}
+          <div className="mt-4 grid grid-cols-4 gap-3">
+            {weekly.map((amt, i) => (
+              <div key={i} className="text-center">
+                <div className="flex h-20 items-end">
+                  <div
+                    className={`w-full rounded-t-lg ${i === thisWeek ? 'bg-gg-primary' : 'bg-[#cfdccb]'}`}
+                    style={{ height: `${amt > 0 ? Math.max(6, Math.round((amt / maxWeek) * 100)) : 2}%` }}
+                  />
                 </div>
-              )
-            })}
+                <p className="mt-1.5 text-[13px] text-gg-muted">{tx.weekLabel.replace('{n}', String(i + 1))}</p>
+                {amt > 0 && <p className="text-[13px] font-semibold tabular-nums">{rupees(amt)}</p>}
+              </div>
+            ))}
           </div>
         </>
       )}
-    </div>
+    </SellerSection>
   )
 }
 
@@ -4435,7 +4180,7 @@ function FarmPhotosSection({ farmerId }: { farmerId: string }) {
     // Signed upload to the seller's own folder, then the gallery row — both
     // through the server (security fix).
     const up = await uploadFarmImage(compressed, 'gallery')
-    if (up.err || !up.url) { setError(up.err ?? 'Upload failed'); setUploading(false); return }
+    if (up.err || !up.url) { setError(up.err ?? L('Could not upload the photo.', 'ఫోటో అప్‌లోడ్ కాలేదు.')); setUploading(false); return }
     const r = await farmerFetch('/api/farmer/media', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -4444,7 +4189,7 @@ function FarmPhotosSection({ farmerId }: { farmerId: string }) {
     const j = r ? await r.json().catch(() => null) : null
     const inserted = j?.photo
     if (!r || !r.ok || !inserted) {
-      setError(`Could not save photo: ${j?.error ?? 'unknown error'}`)
+      setError(`${L('Could not save the photo.', 'ఫోటో సేవ్ కాలేదు.')} ${j?.error ?? ''}`.trim())
       setUploading(false)
       return
     }
@@ -4462,66 +4207,60 @@ function FarmPhotosSection({ farmerId }: { farmerId: string }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-4">
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h2 className="font-extrabold text-gray-900 text-base leading-tight">{L('Farm Photos', 'పొలం ఫోటోలు')}</h2>
-          <p className="text-xs text-gray-500 mt-0.5">{L('Visible on your public profile', 'మీ పబ్లిక్ ప్రొఫైల్‌లో కనిపిస్తుంది')}</p>
-        </div>
-        <label className={`flex items-center gap-1.5 bg-green-700 text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer active:bg-green-800 ${uploading ? 'opacity-50 pointer-events-none' : ''}`}>
-          {uploading ? (
-            <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <span>+</span>
-          )}
-          {uploading ? 'Uploading…' : 'Add Photo'}
-          <input type="file" accept="image/*" onChange={handlePick} className="hidden" />
+    <SellerSection
+      title={L('Farm Photos', 'పొలం ఫోటోలు')}
+      note={L('Visible on your public profile', 'మీ పబ్లిక్ ప్రొఫైల్‌లో కనిపిస్తుంది')}
+      right={
+        <label className={`${BTN_SAGE} relative flex-shrink-0 cursor-pointer !text-[14px] ${uploading ? 'pointer-events-none opacity-50' : ''}`}>
+          {uploading ? L('Uploading…', 'అప్‌లోడ్ అవుతోంది…') : L('Add photo', 'ఫోటో జోడించండి')}
+          <input type="file" accept="image/*" onChange={handlePick} disabled={uploading} className="sr-only" />
         </label>
-      </div>
-
-      {error && (
-        <p className="text-xs text-red-600 bg-red-50 rounded-xl px-3 py-2 mb-3">{error}</p>
-      )}
+      }
+    >
+      {error && <p role="alert" className={`${SELLER_ERROR} mb-3`}>{error}</p>}
 
       {photos.length === 0 && !uploading ? (
-        <div className="text-center py-8 border-2 border-dashed border-gray-200 rounded-xl">
-          <p className="text-3xl mb-2">📷</p>
-          <p className="text-sm font-semibold text-gray-500">{L('No farm photos yet', 'ఇంకా పొలం ఫోటోలు లేవు')}</p>
-          <p className="text-xs text-gray-400 mt-1">{L('Add photos of your farm, fields, and harvests', 'మీ పొలం, చేలు, కోతల ఫోటోలు జోడించండి')}</p>
+        <div className="rounded-xl bg-gg-surface px-4 py-6 text-center">
+          <p className="text-[15px] font-medium">{L('No farm photos yet', 'ఇంకా పొలం ఫోటోలు లేవు')}</p>
+          <p className={`${SELLER_NOTE} mt-1`}>{L('Add photos of your farm, fields, and harvests', 'మీ పొలం, చేలు, కోతల ఫోటోలు జోడించండి')}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-3 gap-2">
           {photos.map((photo) => (
-            <div key={photo.id} className="relative aspect-square rounded-xl overflow-hidden border border-gray-100 bg-gray-50">
+            <div key={photo.id} className="relative aspect-square overflow-hidden rounded-xl border border-gg-line bg-gg-surface-low">
               <NextImage src={photo.url} alt="" fill sizes="33vw" className="object-cover" />
               <button
+                type="button"
                 onClick={() => handleDelete(photo)}
                 disabled={deletingId === photo.id}
-                className="absolute top-1 right-1 w-6 h-6 bg-black/60 text-white rounded-full text-xs font-bold flex items-center justify-center"
+                aria-label={L('Remove photo', 'ఫోటో తీసివేయండి')}
+                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center"
               >
-                {deletingId === photo.id ? '…' : '×'}
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-gg-primary shadow">
+                  {deletingId === photo.id ? '…' : <CloseIcon size={14} />}
+                </span>
               </button>
             </div>
           ))}
           {uploading && (
-            <div className="aspect-square rounded-xl border-2 border-dashed border-green-300 bg-green-50 flex items-center justify-center">
-              <span className="w-6 h-6 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+            <div className="flex aspect-square items-center justify-center rounded-xl bg-gg-sage">
+              <span className="h-6 w-6 animate-spin rounded-full border-2 border-gg-primary border-t-transparent" />
             </div>
           )}
         </div>
       )}
-    </div>
+    </SellerSection>
   )
 }
 
 /* ─── Loading screen ────────────────────────────────────────── */
 function LoadingScreen() {
-  const { tx, L } = useLang()
+  const { tx } = useLang()
   return (
-    <main className="min-h-screen bg-gray-50 flex items-center justify-center">
-      <div className="text-center space-y-3">
-        <div className="w-12 h-12 border-4 border-green-700 border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-gray-500 text-sm">{tx.loadingLabel}</p>
+    <main className="flex min-h-screen items-center justify-center bg-gg-surface">
+      <div className="space-y-3 text-center">
+        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-[3px] border-gg-primary border-t-transparent" />
+        <p className="text-[14px] text-gg-muted">{tx.loadingLabel}</p>
       </div>
     </main>
   )
@@ -4529,16 +4268,13 @@ function LoadingScreen() {
 
 /* ─── Farmer not found ──────────────────────────────────────── */
 function FarmerNotFound({ onLogout }: { onLogout: () => void }) {
-  const { tx, L } = useLang()
+  const { tx } = useLang()
   return (
-    <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4">
-      <div className="text-center max-w-sm space-y-4">
-        <div className="text-6xl">🌾</div>
-        <h2 className="text-xl font-extrabold text-gray-900">{tx.sessionExpired}</h2>
-        <p className="text-gray-500 text-sm">{tx.sessionExpiredHelp}</p>
-        <button onClick={onLogout} className="bg-green-700 text-white font-bold px-6 py-3 rounded-xl text-sm">
-          {tx.loginAgain}
-        </button>
+    <main className="flex min-h-screen flex-col items-center justify-center bg-gg-surface px-6 text-gg-primary">
+      <div className="max-w-sm text-center">
+        <h1 className="gg-serif text-[24px] font-semibold leading-tight">{tx.sessionExpired}</h1>
+        <p className="mt-2 text-[15px] leading-snug text-gg-muted">{tx.sessionExpiredHelp}</p>
+        <button type="button" onClick={onLogout} className={`${BTN_PRIMARY} mt-5 !px-6`}>{tx.loginAgain}</button>
       </div>
     </main>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import { readWithSaleMode, retailOnly } from '@/lib/wholesaleVisibility'
 import { useLang } from '@/lib/LanguageContext'
@@ -57,7 +57,7 @@ export default function ShareProduceButton({
 }: {
   farmer: ShareFarmer
   className?: string
-  label?: string
+  label?: ReactNode
 }) {
   const { L, lang } = useLang()
   const [busy, setBusy] = useState(false)

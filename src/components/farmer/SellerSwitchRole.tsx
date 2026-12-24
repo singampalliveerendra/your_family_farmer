@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { useLang } from '@/lib/LanguageContext'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { sellerSwitchTargets, type SellerRole } from '@/lib/buyerView'
+import { SettingsGroup } from '@/components/consumer/AccountParts'
+import { RowChevron, SELLER_ERROR, SELLER_ROW } from '@/components/farmer/SellerParts'
 
 /**
  * "Switch role" for the seller's ⚙️ Settings sheet — the same list the consumer
@@ -39,29 +41,24 @@ export default function SellerSwitchRole({ current }: { current: SellerRole }) {
   }
 
   const label: Record<'farmer' | 'aggregator' | 'rider', string> = {
-    farmer: L('🧑‍🌾 Login as Farmer', 'రైతుగా లాగిన్'),
-    aggregator: L('🤝 Login as Aggregator', 'సమీకరణదారుగా లాగిన్'),
-    rider: L('🛵 Login as Delivery', 'డెలివరీగా లాగిన్'),
+    farmer: L('Login as Farmer', 'రైతుగా లాగిన్'),
+    aggregator: L('Login as Aggregator', 'సమీకరణదారుగా లాగిన్'),
+    rider: L('Login as Delivery', 'డెలివరీగా లాగిన్'),
   }
 
   return (
-    <div className="text-sm">
-      <p className="py-2 text-[11px] text-gray-500 leading-tight">
-        {L('Switch role', 'పాత్ర మార్చండి')}
-      </p>
-      <button
-        onClick={shop}
-        disabled={busy}
-        className="block w-full text-left py-2.5 text-gray-800 active:bg-gray-100 disabled:opacity-60"
-      >
-        {busy ? L('Opening…', 'తెరుస్తోంది…') : L('🛒 Shop as Consumer', 'కొనుగోలుదారుగా')}
+    <SettingsGroup title={L('Switch role', 'పాత్ర మార్చండి')}>
+      <button type="button" onClick={shop} disabled={busy} className={SELLER_ROW}>
+        <span className="flex-1">{busy ? L('Opening…', 'తెరుస్తోంది…') : L('Shop as Consumer', 'కొనుగోలుదారుగా')}</span>
+        <RowChevron />
       </button>
-      {error && <p className="text-xs font-semibold text-red-600 pb-2 leading-snug">{error}</p>}
+      {error && <p role="alert" className={`${SELLER_ERROR} m-3`}>{error}</p>}
       {sellerSwitchTargets(current).map((t) => (
-        <Link key={t.role} href={t.href} className="block py-2.5 text-gray-800 active:bg-gray-100">
-          {label[t.role]}
+        <Link key={t.role} href={t.href} className={SELLER_ROW}>
+          <span className="flex-1">{label[t.role]}</span>
+          <RowChevron />
         </Link>
       ))}
-    </div>
+    </SettingsGroup>
   )
 }

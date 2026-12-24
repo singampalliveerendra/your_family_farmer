@@ -33,7 +33,8 @@ export default function BottomNav() {
 function BarShell({ children }: { children: ReactNode }) {
   return (
     <>
-      <div aria-hidden className="h-[calc(72px+env(safe-area-inset-bottom,0px))]" />
+      {/* Cream under the cream pages, so no pale strip shows behind the bar. */}
+      <div aria-hidden className="h-[calc(72px+env(safe-area-inset-bottom,0px))] [.bg-gg-surface~&]:bg-gg-surface" />
       <nav
         className="bottom-nav-in fixed inset-x-0 bottom-0 z-40 bg-white border-t border-gg-line"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}

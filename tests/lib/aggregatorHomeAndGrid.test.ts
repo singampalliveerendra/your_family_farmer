@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { planBadge } from '@/lib/planBadge'
-import { overlayStepGone } from '@/lib/overlayHistory'
+import { nextOverlayId, overlayStepGone } from '@/lib/overlayHistory'
 
 // 2026-11-05 client round: slim plan line + Bulk market / Sell bulk buttons,
 // no "Shop as a consumer" card, the bulk market on the consumer grid's tile,
@@ -49,6 +49,13 @@ describe('Back closes the overlay on top', () => {
     expect(overlayStepGone({ yffOverlay: 1 }, 2)).toBe(true)   // preview (2) closes, form (1) stays
     expect(overlayStepGone({ yffOverlay: 1 }, 1)).toBe(false)
     expect(overlayStepGone({ yffOverlay: 3 }, 2)).toBe(false)
+  })
+  it('still closes after the page reloaded with a sheet open', () => {
+    // The history kept step 2 from before the reload; the page counts from 0 again.
+    const id = nextOverlayId(0, { yffOverlay: 2 })
+    expect(id).toBe(3)
+    expect(overlayStepGone({ yffOverlay: 2 }, id)).toBe(true)
+    expect(nextOverlayId(4, null)).toBe(5)
   })
   it('the produce form, its Preview, profile edit and My produce all use it', () => {
     const dash = src('src/app/farmer/dashboard/page.tsx')

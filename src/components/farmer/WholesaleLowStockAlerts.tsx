@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useLang } from '@/lib/LanguageContext'
+import { BTN_OUTLINE, BTN_PRIMARY, BTN_SAGE, CloseIcon, SELLER_CARD, SELLER_ERROR, SELLER_INPUT, SELLER_NOTE, SELLER_TITLE } from '@/components/farmer/SellerParts'
 import { farmerFetch, isFarmerSessionExpired } from '@/lib/farmer-auth-client'
 import { formatQty } from '@/lib/saleStep'
 import {
@@ -141,7 +142,7 @@ export default function WholesaleLowStockAlerts({
   if (visible.length === 0) return null
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {visible.map((item) => {
         const { row } = item
         const unit = row.unit || 'kg'
@@ -149,55 +150,47 @@ export default function WholesaleLowStockAlerts({
         const lower = suggestedMinimum(row, item.harvests)
         const working = busy === row.id
         return (
-          <div key={row.id} className="relative bg-amber-50 border-2 border-amber-300 rounded-2xl p-3 space-y-2.5" role="alert">
+          <div key={row.id} className={`relative ${SELLER_CARD}`} role="alert">
             <button
               type="button"
               onClick={() => dismissItem(item)}
               aria-label={L(`Dismiss alert for ${row.name}`, `${row.name} హెచ్చరికను మూసివేయండి`)}
-              className="absolute top-1 right-1 flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-amber-800 active:bg-amber-100"
+              className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full text-gg-muted active:bg-gg-surface-low"
             >
-              <span aria-hidden>✕</span>
+              <CloseIcon />
             </button>
-            <div className="flex items-start gap-2.5 pr-8">
-              <span className="text-2xl leading-none" aria-hidden>🚚</span>
-              <div className="min-w-0">
-                <p className="font-extrabold text-amber-900 text-sm leading-tight">
-                  {L(`Wholesale hidden: ${row.name}`, `హోల్‌సేల్ దాచబడింది: ${row.name}`)}
-                </p>
-                <p className="text-[12px] text-amber-800 mt-0.5 leading-snug">
-                  {L(
-                    `Only ${formatQty(left)} ${unit} left — your minimum is ${formatQty(Number(row.wholesale_min_qty))} ${unit}. Wholesale buyers can't see it until you choose:`,
-                    `${formatQty(left)} ${unit} మాత్రమే మిగిలింది — మీ కనీస పరిమాణం ${formatQty(Number(row.wholesale_min_qty))} ${unit}. మీరు ఎంచుకునే వరకు హోల్‌సేల్ కొనుగోలుదారులకు ఇది కనిపించదు:`,
-                  )}
-                </p>
-              </div>
-            </div>
+            <p className={`${SELLER_TITLE} pr-10`}>
+              {L(`Wholesale hidden: ${row.name}`, `హోల్‌సేల్ దాచబడింది: ${row.name}`)}
+            </p>
+            <p className={`${SELLER_NOTE} mt-1.5`}>
+              {L(
+                `Only ${formatQty(left)} ${unit} left, your minimum is ${formatQty(Number(row.wholesale_min_qty))} ${unit}. Wholesale buyers can't see it until you choose:`,
+                `${formatQty(left)} ${unit} మాత్రమే మిగిలింది, మీ కనీస పరిమాణం ${formatQty(Number(row.wholesale_min_qty))} ${unit}. మీరు ఎంచుకునే వరకు హోల్‌సేల్ కొనుగోలుదారులకు ఇది కనిపించదు:`,
+              )}
+            </p>
 
-            <div className="grid grid-cols-1 gap-2">
+            <div className="mt-3 grid grid-cols-1 gap-2">
               <button
                 type="button"
                 disabled={working || lower === null}
                 onClick={() => choose(item, 'lower_minimum')}
-                className="w-full min-h-[44px] rounded-xl border-2 border-amber-400 bg-white px-3 py-2 text-sm font-bold text-amber-900 text-left disabled:opacity-50"
+                className={`${BTN_SAGE} flex-col !items-start !gap-0 !px-4 !text-left`}
               >
-                ⬇️ {L(LOW_STOCK_CHOICES.lower_minimum.en, LOW_STOCK_CHOICES.lower_minimum.te)}
-                {lower !== null && <span className="font-semibold text-amber-700"> — {formatQty(lower)} {unit}</span>}
-                {lower === null && <span className="block text-[11px] font-semibold text-gray-500">{L('Not even one pack left', 'ఒక్క ప్యాక్ కూడా మిగల్లేదు')}</span>}
+                <span>
+                  {L(LOW_STOCK_CHOICES.lower_minimum.en, LOW_STOCK_CHOICES.lower_minimum.te)}
+                  {lower !== null && <> · {formatQty(lower)} {unit}</>}
+                </span>
+                {lower === null && <span className="text-[12px] font-medium text-gg-muted">{L('Not even one pack left', 'ఒక్క ప్యాక్ కూడా మిగల్లేదు')}</span>}
               </button>
 
-              <button
-                type="button"
-                disabled={working}
-                onClick={() => choose(item, 'move_to_retail')}
-                className="w-full min-h-[44px] rounded-xl border-2 border-amber-400 bg-white px-3 py-2 text-sm font-bold text-amber-900 text-left disabled:opacity-50"
-              >
-                🛒 {L(LOW_STOCK_CHOICES.move_to_retail.en, LOW_STOCK_CHOICES.move_to_retail.te)}
+              <button type="button" disabled={working} onClick={() => choose(item, 'move_to_retail')} className={`${BTN_OUTLINE} !justify-start !px-4`}>
+                {L(LOW_STOCK_CHOICES.move_to_retail.en, LOW_STOCK_CHOICES.move_to_retail.te)}
               </button>
 
               {askPrice === row.id && (
-                <div className="flex gap-2 items-center">
+                <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">₹</span>
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[16px] text-gg-muted">₹</span>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -205,42 +198,30 @@ export default function WholesaleLowStockAlerts({
                       placeholder={L(`Retail price per ${unit}`, `ఒక ${unit} చిల్లర ధర`)}
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
-                      className="w-full min-h-[44px] border border-gray-200 rounded-xl pl-7 pr-3 py-2 text-sm bg-white focus:border-green-500 focus:outline-none"
+                      className={`${SELLER_INPUT} !pl-8`}
                     />
                   </div>
-                  <button
-                    type="button"
-                    disabled={working}
-                    onClick={() => choose(item, 'move_to_retail')}
-                    className="min-h-[44px] rounded-xl bg-green-700 text-white px-4 text-sm font-bold disabled:opacity-50"
-                  >
+                  <button type="button" disabled={working} onClick={() => choose(item, 'move_to_retail')} className={`${BTN_PRIMARY} !px-5`}>
                     {L('Save', 'సేవ్')}
                   </button>
                 </div>
               )}
 
-              <button
-                type="button"
-                disabled={working}
-                onClick={() => choose(item, 'add_stock')}
-                className="w-full min-h-[44px] rounded-xl bg-amber-600 px-3 py-2 text-sm font-bold text-white text-left disabled:opacity-50"
-              >
-                ➕ {L(LOW_STOCK_CHOICES.add_stock.en, LOW_STOCK_CHOICES.add_stock.te)}
+              <button type="button" disabled={working} onClick={() => choose(item, 'add_stock')} className={`${BTN_OUTLINE} !justify-start !px-4`}>
+                {L(LOW_STOCK_CHOICES.add_stock.en, LOW_STOCK_CHOICES.add_stock.te)}
               </button>
 
               <button
                 type="button"
                 disabled={working}
                 onClick={() => dismissItem(item)}
-                className="w-full min-h-[44px] rounded-xl px-3 py-2 text-sm font-semibold text-amber-800 underline underline-offset-2 disabled:opacity-50"
+                className="min-h-[44px] text-left text-[14px] text-gg-muted underline underline-offset-2 disabled:opacity-50"
               >
-                {L('Keep it as it is — hide this alert', 'ఇలాగే ఉంచండి — ఈ హెచ్చరికను దాచండి')}
+                {L('Keep it as it is, hide this alert', 'ఇలాగే ఉంచండి, ఈ హెచ్చరికను దాచండి')}
               </button>
             </div>
 
-            {error?.id === row.id && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 font-semibold">{error.text}</p>
-            )}
+            {error?.id === row.id && <p className={`${SELLER_ERROR} mt-2`}>{error.text}</p>}
           </div>
         )
       })}
