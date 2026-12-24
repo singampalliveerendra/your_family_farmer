@@ -72,8 +72,8 @@ export default function PayNowButton({ orderId, onPaid, compact = false }: {
 
   if (phase.kind === 'paid') {
     return (
-      <p role="status" onClick={stop} className="rounded-xl bg-green-50 border border-green-200 px-3 py-2.5 text-center text-sm font-bold text-green-800">
-        ✓ {L('Payment received', 'చెల్లింపు అందింది')}
+      <p role="status" onClick={stop} className="rounded-xl bg-gg-success-bg text-gg-on-success-bg px-3 py-3 text-center text-[15px] font-bold">
+        {L('Payment received', 'చెల్లింపు అందింది')}
       </p>
     )
   }
@@ -86,16 +86,16 @@ export default function PayNowButton({ orderId, onPaid, compact = false }: {
         disabled={busy}
         aria-busy={busy}
         onClick={(e) => { stop(e); void pay() }}
-        className={`w-full rounded-xl bg-green-700 text-white font-extrabold active:bg-green-800 disabled:opacity-70 ${compact ? 'py-2.5 text-sm' : 'py-3.5 text-base'}`}
+        className={`w-full rounded-xl bg-gg-primary text-white font-bold active:bg-gg-primary-2 disabled:opacity-70 ${compact ? 'min-h-[48px] text-[15px]' : 'min-h-[52px] text-[16px]'}`}
       >
         {busy
           ? phase.text
-          : `💳 ${L('Pay Now', 'ఇప్పుడే చెల్లించండి')}`}
+          : L('Pay Now', 'ఇప్పుడే చెల్లించండి')}
       </button>
       {/* The checkout shows the exact amount — with the rest of the same
           checkout when it was placed together with other farmers' items. */}
       {phase.kind === 'note' && (
-        <p role="alert" className={`text-xs leading-snug rounded-lg px-2.5 py-1.5 ${phase.tone === 'red' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>
+        <p role="alert" className={`text-[13px] leading-snug rounded-xl px-3 py-2 ${phase.tone === 'red' ? 'bg-red-50 text-red-800' : 'bg-gg-warn-bg text-gg-on-warn-bg'}`}>
           {phase.text}
         </p>
       )}

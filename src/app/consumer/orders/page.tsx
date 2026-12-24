@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { useLang } from '@/lib/LanguageContext'
-import LanguageToggle from '@/components/LanguageToggle'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { supabase } from '@/lib/supabase'
 import ComplaintModal from '@/components/consumer/ComplaintModal'
@@ -13,7 +12,8 @@ import OrderSearchBox from '@/components/OrderSearchBox'
 import { consumerOrderIndex } from '@/lib/orderSearch'
 import { useOrderSearch } from '@/lib/useOrderSearch'
 import CancelOrderModal, { CancelSuccessSheet } from '@/components/consumer/CancelOrderModal'
-import BackButton from '@/components/BackButton'
+import { BasketIcon, CartAlert } from '@/components/consumer/CartParts'
+import { LockIcon, ORDER_PLAIN, ORDER_PRIMARY, OrderLoading, OrderNotice, OrdersHeader, OrdersTabs } from '@/components/consumer/OrderParts'
 
 export default function ConsumerOrdersPage() {
   const { tx, L } = useLang()
@@ -158,99 +158,43 @@ export default function ConsumerOrdersPage() {
   const shownOrders = activeOrders.filter(matches)
 
   return (
-    <main className="min-h-screen bg-gray-50 pb-16">
-      {/* Header */}
-      <div className="bg-green-900 px-4 pt-6 pb-10">
-        <div className="flex items-center justify-between mb-4">
-          <BackButton fallback="/consumer" />
-          <LanguageToggle />
-        </div>
-        <h1 className="text-white text-xl font-extrabold leading-tight">{tx.myOrders}</h1>
-        <p className="text-green-400 text-sm mt-1">
-          {L('Your orders in progress', 'మీ ప్రస్తుత ఆర్డర్‌లు')}
-        </p>
-      </div>
+    <main className="min-h-screen bg-gg-surface pb-28">
+      <OrdersHeader title={tx.myOrders} fallback="/consumer" />
 
-      <div className="px-4 -mt-5 space-y-4 max-w-lg mx-auto">
-        {/* Active | History switcher — two separate pages, shown side by side
-            so finished orders are one tap away without cluttering this list. */}
+      <div className="px-4 pt-4 space-y-4 max-w-lg mx-auto">
         {state.status === 'authenticated' && !error && (
-          <div className="bg-white rounded-2xl border border-gray-100 p-1.5 flex gap-1.5">
-            <span className="flex-1 py-2.5 rounded-xl text-xs font-bold text-center bg-green-700 text-white">
-              {L('Active', 'ప్రస్తుత')} ({activeOrders.length})
-            </span>
-            <Link
-              href="/consumer/orders/history"
-              className="flex-1 py-2.5 rounded-xl text-xs font-bold text-center bg-gray-50 text-gray-600 active:bg-gray-100"
-            >
-              {L('History', 'చరిత్ర')}{completedCount > 0 ? ` (${completedCount})` : ''}
-            </Link>
-          </div>
+          <OrdersTabs on="active" active={activeOrders.length} history={completedCount} />
         )}
 
         {state.status === 'authenticated' && !error && !loading && activeOrders.length > 0 && (
-          <OrderSearchBox value={query} onChange={setQuery} matchCount={shownOrders.length} vocabulary={vocabulary} />
+          <OrderSearchBox shop value={query} onChange={setQuery} matchCount={shownOrders.length} vocabulary={vocabulary} />
         )}
 
         {state.status === 'loading' || loading ? (
-          <div className="bg-white rounded-2xl border border-gray-100 p-6 text-center text-sm text-gray-500">
-            {L('Loading...', 'లోడ్ అవుతోంది')}
-          </div>
+          <OrderLoading />
         ) : state.status === 'anonymous' ? (
-          <div className="bg-white rounded-2xl border border-gray-100 p-6 text-center space-y-4">
-            <div className="text-5xl">🔒</div>
-            <div>
-              <p className="font-bold text-gray-900">
-                {L('Log in to see your orders', 'మీ ఆర్డర్‌లు చూడటానికి లాగిన్ అవ్వండి')}
-              </p>
-            </div>
-            <button
-              onClick={openAuth}
-              className="w-full bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm active:bg-green-800"
-            >
-              {L('Log in', 'లాగిన్')}
-            </button>
-          </div>
+          <OrderNotice icon={<LockIcon size={26} />} title={L('Log in to see your orders', 'మీ ఆర్డర్‌లు చూడటానికి లాగిన్ అవ్వండి')}>
+            <button type="button" onClick={openAuth} className={ORDER_PRIMARY}>{L('Log in', 'లాగిన్')}</button>
+          </OrderNotice>
         ) : error ? (
-          <div className="bg-white rounded-2xl border border-red-100 p-6 space-y-3">
-            <p className="text-sm text-red-600">{error}</p>
-            <button
-              onClick={() => void refresh()}
-              className="text-sm font-bold text-green-700 underline"
-            >
-              {L('Try again', 'మళ్లీ ప్రయత్నించండి')}
-            </button>
+          <div className="space-y-3">
+            <CartAlert>{error}</CartAlert>
+            <button type="button" onClick={() => void refresh()} className={ORDER_PLAIN}>{L('Try again', 'మళ్లీ ప్రయత్నించండి')}</button>
           </div>
         ) : orders.length === 0 ? (
-          <div className="text-center py-14">
-            <div className="text-5xl mb-3">📭</div>
-            <p className="font-semibold text-gray-500 text-sm">{tx.noOrdersYet}</p>
-            <Link href="/consumer" className="mt-4 inline-block text-green-700 text-sm underline font-semibold">
-              {L('Browse harvests →', 'కోతలు చూడండి →')}
-            </Link>
-          </div>
+          <OrderNotice icon={<BasketIcon />} title={L('No orders yet', 'ఇంకా ఆర్డర్లు లేవు')}>
+            <Link href="/consumer" className={ORDER_PRIMARY}>{L('Browse harvests', 'కోతలు చూడండి')}</Link>
+          </OrderNotice>
         ) : (
           <div className="space-y-3">
             {activeOrders.length === 0 ? (
-              <div className="text-center py-12">
-                <div className="text-4xl mb-2">🧺</div>
-                <p className="font-semibold text-gray-500 text-sm">
-                  {L('No active orders', 'ప్రస్తుత ఆర్డర్‌లు లేవు')}
-                </p>
-                <Link href="/consumer" className="mt-3 inline-block text-green-700 text-sm underline font-semibold">
-                  {L('Browse harvests →', 'కోతలు చూడండి →')}
-                </Link>
-              </div>
+              <OrderNotice icon={<BasketIcon />} title={L('No active orders', 'ప్రస్తుత ఆర్డర్‌లు లేవు')}>
+                <Link href="/consumer" className={ORDER_PRIMARY}>{L('Browse harvests', 'కోతలు చూడండి')}</Link>
+              </OrderNotice>
             ) : searching && shownOrders.length === 0 ? (
-              <div className="text-center py-12">
-                <div className="text-4xl mb-2">🔍</div>
-                <p className="font-semibold text-gray-500 text-sm">
-                  {L('No orders match your search', 'మీ వెతుకుటకు సరిపోయే ఆర్డర్లు లేవు')}
-                </p>
-                <button onClick={() => setQuery('')} className="mt-3 text-green-700 text-sm underline font-semibold">
-                  {L('Clear search', 'వెతుకుట తీసివేయండి')}
-                </button>
-              </div>
+              <OrderNotice title={L('No orders match your search', 'మీ వెతుకుటకు సరిపోయే ఆర్డర్లు లేవు')}>
+                <button type="button" onClick={() => setQuery('')} className={ORDER_PLAIN}>{L('Clear search', 'వెతుకుట తీసివేయండి')}</button>
+              </OrderNotice>
             ) : (
               shownOrders.map((order) => (
                 <OrderCard
@@ -269,19 +213,14 @@ export default function ConsumerOrdersPage() {
           </div>
         )}
 
-        <Link
-          href="/consumer/complaints"
-          className="mt-6 block text-center text-xs font-semibold text-green-700 underline"
-        >
-          🛟 {L('My complaints', 'నా ఫిర్యాదులు')}
-        </Link>
-
-        <Link
-          href="/buyer-protection"
-          className="mt-3 block text-center text-xs font-semibold text-green-700 underline"
-        >
-          🔒 {L('Buyer protection & refund policy', 'కొనుగోలుదారు రక్షణ & రీఫండ్ విధానం')}
-        </Link>
+        <div className="pt-2 flex flex-col items-center">
+          <Link href="/consumer/complaints" className="min-h-[44px] flex items-center text-[14px] font-semibold text-gg-primary underline underline-offset-4 decoration-gg-line">
+            {L('My complaints', 'నా ఫిర్యాదులు')}
+          </Link>
+          <Link href="/buyer-protection" className="min-h-[44px] flex items-center text-center text-[14px] font-semibold text-gg-primary underline underline-offset-4 decoration-gg-line">
+            {L('Buyer protection & refund policy', 'కొనుగోలుదారు రక్షణ & రీఫండ్ విధానం')}
+          </Link>
+        </div>
       </div>
 
       {complaintFor !== null && (

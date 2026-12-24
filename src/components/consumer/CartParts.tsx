@@ -83,7 +83,7 @@ export function BillRow({ label, note, value }: { label: ReactNode; note?: React
 }
 
 /* Inline icons: no icon font to download on 4G. */
-function Svg({ size = 20, children }: { size?: number; children: ReactNode }) {
+export function Svg({ size = 20, children }: { size?: number; children: ReactNode }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {children}

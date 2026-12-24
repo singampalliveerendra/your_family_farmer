@@ -10,6 +10,8 @@ import type { MyReview } from '@/components/consumer/ProduceReviewBox'
 import { canGiveFeedback, isOrderCompleted } from '@/lib/orderFeedback'
 import { canPayNow } from '@/lib/payPending'
 import PayNowButton from '@/components/consumer/PayNowButton'
+import { CART_CARD, LeafIcon, PinIcon, TruckIcon } from '@/components/consumer/CartParts'
+import { CalendarIcon, HelpIcon, ORDER_PLAIN, ORDER_PRIMARY, OrderLine, OrderTag, StarIcon, plainStatus, statusTone } from '@/components/consumer/OrderParts'
 
 type DeliveryStatus = 'unassigned' | 'assigned' | 'picked_up' | 'out_for_delivery' | 'delivered'
 
@@ -163,15 +165,6 @@ export default function OrderCard({
   // (pending or approved-and-awaiting). Shared rule with the detail page + API.
   const canCancel = Boolean(onCancel && canBuyerCancel(order))
 
-  const statusColor = (s: string) =>
-    s === 'approved'
-      ? 'bg-green-100 text-green-800'
-      : s === 'declined'
-        ? 'bg-red-100 text-red-700'
-        : s === 'cancelled'
-          ? 'bg-gray-200 text-gray-700'
-          : 'bg-amber-100 text-amber-800'
-
   const deliveryStatusLabel = (s: DeliveryStatus | null | undefined) => {
     switch (s) {
       case 'assigned': return L('Rider assigned', 'రైడర్ కేటాయించబడ్డారు')
@@ -205,20 +198,20 @@ export default function OrderCard({
     const due = cashDue(order)
     if (due > 0) {
       return {
-        label: L(`💵 ₹${due} cash on delivery`, `💵 డెలివరీకి ₹${due} నగదు`),
-        cls: 'bg-amber-100 text-amber-800',
+        label: L(`₹${due} cash on delivery`, `డెలివరీకి ₹${due} నగదు`),
+        tone: 'wait' as const,
       }
     }
     if (!order.payment_method || order.payment_method === 'cod') return null
     // Not paid yet — the Pay Now button below takes the payment (2026-11-13).
     if (canPayNow(order)) {
       return order.payment_status === 'failed'
-        ? { label: L('✕ Payment failed', '✕ చెల్లింపు విఫలమైంది'), cls: 'bg-red-100 text-red-700' }
-        : { label: L('⏳ Payment pending', '⏳ చెల్లింపు పెండింగ్'), cls: 'bg-amber-100 text-amber-800' }
+        ? { label: L('Payment failed', 'చెల్లింపు విఫలమైంది'), tone: 'bad' as const }
+        : { label: L('Payment pending', 'చెల్లింపు పెండింగ్'), tone: 'wait' as const }
     }
     // Online payments go through the gateway (Cashfree; Razorpay before 2026-09-18).
     if (isGatewayMethod(order.payment_method) && order.payment_status === 'paid') {
-      return { label: L('✓ Paid online', 'ఆన్‌లైన్ చెల్లించారు'), cls: 'bg-green-100 text-green-800' }
+      return { label: L('Paid online', 'ఆన్‌లైన్ చెల్లించారు'), tone: 'ok' as const }
     }
     // Manual UPI is retired — legacy UPI orders show no pay prompt.
     return null
@@ -226,217 +219,140 @@ export default function OrderCard({
 
   const badge = paymentBadge()
 
+  // The card is a link to the order; its buttons must not follow it.
+  const act = (fn: () => void) => (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); fn() }
+  const when = (iso: string, year = false) => new Date(iso).toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}), hour: '2-digit', minute: '2-digit',
+  })
+  const fee = order.platform_fee ?? 0
+  const small = 'flex-1 min-h-[44px] px-1 flex items-center justify-center gap-1.5 text-[13px] font-semibold leading-tight text-center active:bg-gg-surface-low disabled:opacity-50'
+
   return (
     <Link href={`/consumer/orders/${order.id}`} className="block">
-      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden active:bg-gray-50">
-        <div className="p-4 space-y-2">
-          <div className="flex items-start justify-between gap-2">
+      <article className={`${CART_CARD} overflow-hidden active:bg-gg-surface-low`}>
+        <div className="p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-extrabold text-gray-900 text-sm leading-tight">
+              <h2 className="gg-serif text-[18px] font-semibold text-gg-primary leading-tight break-words">
                 {localizeName(order.produce_name, lang) || '—'}
-              </p>
-              <WholesaleOrderBadge order={order} audience="buyer" />
-              {order.order_code && (
-                <p className="text-[11px] font-mono font-semibold text-gray-400 mt-0.5">
-                  {order.order_code}
-                </p>
-              )}
-              <p className="text-xs text-gray-500 mt-0.5">
+              </h2>
+              <p className="text-[13px] text-gg-muted mt-1">
                 {formatQty(order.quantity)} {localizeUnit(order.unit || 'kg', lang)}
-                {order.total_price ? ` · ₹${order.total_price}` : ''}
-              </p>
-              {/* Platform fee collected on this order (₹0 when none applied)
-                  + the true total the buyer pays (item price + fee). */}
-              <p className="text-[11px] text-gray-500 mt-0.5">
-                {L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} ₹{order.platform_fee ?? 0}
-                {' · '}
-                {L('Total', 'మొత్తం')} ₹{(order.total_price ?? 0) + (order.platform_fee ?? 0)}
+                {order.order_code ? ` · ${order.order_code}` : ''}
               </p>
             </div>
-            <div className="flex flex-col items-end gap-1 flex-shrink-0">
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${statusColor(order.status)}`}>
-                {statusLabel(order.status)}
-              </span>
-              {badge && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${badge.cls}`}>
-                  {badge.label}
-                </span>
-              )}
-              {order.refund_status && order.refund_status !== 'failed' && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap bg-purple-100 text-purple-800">
-                  💸 {L(refundStatusLabel(order.refund_status).en, refundStatusLabel(order.refund_status).te)}
-                </span>
-              )}
-              {order.refund_status === 'failed' && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap bg-red-100 text-red-800">
-                  {L('⚠️ Refund failed', '⚠️ రీఫండ్ విఫలమైంది')}
-                </span>
-              )}
+            <div className="flex-shrink-0 max-w-[45%] text-right">
+              <OrderTag tone={statusTone(order.status)}>{plainStatus(statusLabel(order.status))}</OrderTag>
             </div>
           </div>
 
-          {order.farmer && (
-            <p className="flex items-center gap-1.5 text-xs text-green-700 font-semibold">
-              🧑‍🌾 {tx.orderedFrom} {order.farmer.name} · {order.farmer.village}
-            </p>
-          )}
+          <div className="flex flex-wrap gap-1.5 empty:hidden">
+            <WholesaleOrderBadge order={order} audience="buyer" />
+            {badge && <OrderTag tone={badge.tone}>{badge.label}</OrderTag>}
+            {order.refund_status && order.refund_status !== 'failed' && (
+              <OrderTag tone="info">{L(refundStatusLabel(order.refund_status).en, refundStatusLabel(order.refund_status).te)}</OrderTag>
+            )}
+            {order.refund_status === 'failed' && <OrderTag tone="bad">{L('Refund failed', 'రీఫండ్ విఫలమైంది')}</OrderTag>}
+          </div>
 
-          {order.delivery_type === 'home_delivery' ? (
-            <p className="text-xs text-blue-700 font-semibold">
-              🛵 {L('Home delivery', 'హోమ్ డెలివరీ')} · {homeDeliveryLabel()}
-            </p>
-          ) : order.pickup_location ? (
-            <p className="text-xs text-gray-500">📍 {tx.pickedUpAt}: {order.pickup_location}</p>
-          ) : null}
+          <div className="space-y-2">
+            {order.delivery_type === 'home_delivery' ? (
+              <OrderLine icon={<TruckIcon />}>{L('Home delivery', 'హోమ్ డెలివరీ')} · <b className="font-semibold">{homeDeliveryLabel()}</b></OrderLine>
+            ) : order.pickup_location ? (
+              <OrderLine icon={<PinIcon />}>{tx.pickedUpAt}: {order.pickup_location}</OrderLine>
+            ) : null}
 
-          {/* Scheduled pickup/delivery date & time (from the order summary),
-              shown here in the list so the buyer sees when to expect it without
-              opening the order. Hidden once declined/cancelled. */}
-          {order.fulfillment_date && order.status !== 'declined' && order.status !== 'cancelled' && (
-            <p className="text-xs text-green-700 font-semibold">
-              📅 {order.delivery_type === 'home_delivery'
-                ? L('Delivery', 'డెలివరీ')
-                : L('Pickup', 'పికప్')}: {new Date(order.fulfillment_date).toLocaleString('en-IN', {
-                  day: 'numeric', month: 'short', year: 'numeric',
-                  hour: '2-digit', minute: '2-digit',
-                })}
-            </p>
-          )}
+            {/* When to expect it. Hidden once declined/cancelled. */}
+            {order.fulfillment_date && order.status !== 'declined' && order.status !== 'cancelled' && (
+              <OrderLine icon={<CalendarIcon />}>
+                {order.delivery_type === 'home_delivery' ? L('Delivery', 'డెలివరీ') : L('Pickup', 'పికప్')}: <b className="font-semibold">{when(order.fulfillment_date, true)}</b>
+              </OrderLine>
+            )}
 
-          {order.farmer_resolved_at && order.status === 'approved' && (
-            <p className="text-xs text-green-700 font-semibold">
-              ✓ {L('Marked completed by the farmer', 'రైతు పూర్తయినట్లు గుర్తించారు')} · {new Date(order.farmer_resolved_at).toLocaleDateString('en-IN', {
-                day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-              })}
-            </p>
-          )}
+            {order.farmer && (
+              <OrderLine icon={<LeafIcon />}>{L(`From ${order.farmer.name} · ${order.farmer.village}`, `${order.farmer.name} · ${order.farmer.village} నుండి`)}</OrderLine>
+            )}
 
-          <p className="text-[11px] text-gray-400">
-            {new Date(order.created_at).toLocaleDateString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </p>
+            {order.farmer_resolved_at && order.status === 'approved' && (
+              <p className="text-[13px] font-semibold text-gg-success leading-snug">
+                {L('Marked completed by the farmer', 'రైతు పూర్తయినట్లు గుర్తించారు')} · {when(order.farmer_resolved_at)}
+              </p>
+            )}
+          </div>
 
           {/* Decline reason — shown only when farmer declined */}
           {order.status === 'declined' && order.decline_reason && (
-            <div className="bg-red-50 border border-red-200 rounded-xl px-3 py-2 mt-1">
-              <p className="text-[10px] font-bold text-red-700 uppercase tracking-wide">
-                {L('Reason', 'కారణం')}
-              </p>
-              <p className="text-xs text-red-800 mt-0.5 leading-snug">{order.decline_reason}</p>
-            </div>
+            <p className="bg-red-50 text-red-900 rounded-xl px-3 py-2.5 text-[14px] leading-snug">
+              <b className="font-semibold">{L('Reason', 'కారణం')}:</b> {order.decline_reason}
+            </p>
           )}
 
           {/* Refund message — shown when a paid order was declined */}
           {order.status === 'declined' && order.refund_status === 'initiated' && (
-            <div className="bg-purple-50 border border-purple-200 rounded-xl px-3 py-2 mt-1">
-              <p className="text-xs text-purple-800 leading-snug">
-                {L(
-                  `Your payment of Rs.${order.total_price ?? 0} will be refunded to your account in 3-5 business days`,
-                  `మీ చెల్లింపు Rs.${order.total_price ?? 0} 3-5 పని దినాలలో తిరిగి వస్తుంది`,
-                )}
-              </p>
-            </div>
+            <p className="bg-gg-sage text-gg-primary rounded-xl px-3 py-2.5 text-[14px] leading-snug">
+              {L(
+                `Your payment of Rs.${order.total_price ?? 0} will be refunded to your account in 3-5 business days`,
+                `మీ చెల్లింపు Rs.${order.total_price ?? 0} 3-5 పని దినాలలో తిరిగి వస్తుంది`,
+              )}
+            </p>
           )}
+
+          {/* What it cost: item price + the platform fee on this order. */}
+          <div className="border-t border-gg-line pt-3 flex items-end justify-between gap-3">
+            <p className="text-[12px] text-gg-muted leading-snug">
+              {when(order.created_at, true)}
+              <br />
+              {L('Item', 'వస్తువు')} ₹{order.total_price ?? 0} + {L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} ₹{fee}
+            </p>
+            <p className="text-right flex-shrink-0">
+              <span className="block text-[12px] text-gg-muted leading-tight">{L('Total', 'మొత్తం')}</span>
+              <span className="text-[18px] font-bold text-gg-primary tabular-nums leading-tight">₹{(order.total_price ?? 0) + fee}</span>
+            </p>
+          </div>
 
           {/* Pay Now — online payment still pending or failed (2026-11-13). */}
           {canPayNow(order) && (
-            <div className="mt-1">
-              <PayNowButton orderId={order.id} onPaid={onPaid} compact />
-            </div>
+            <PayNowButton orderId={order.id} onPaid={onPaid} compact />
           )}
 
           {/* Confirm delivery — once the farmer marked it shipped, the buyer
               taps this to close the order. */}
           {canConfirmReceipt && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                onConfirmReceipt!(order)
-              }}
-              className="mt-1 w-full text-center text-xs font-bold text-white bg-green-600 rounded-xl py-2.5 active:bg-green-700 disabled:opacity-50"
-            >
-              {busy ? '…' : `✓ ${order.delivery_type === 'self_pickup' || !order.delivery_type ? L('Mark as Picked up', 'తీసుకున్నారు') : L('Mark as Delivered', 'డెలివరీ అయింది')}`}
+            <button type="button" disabled={busy} onClick={act(() => onConfirmReceipt!(order))} className={ORDER_PRIMARY}>
+              {busy ? '…' : order.delivery_type === 'self_pickup' || !order.delivery_type ? L('Mark as Picked up', 'తీసుకున్నారు') : L('Mark as Delivered', 'డెలివరీ అయింది')}
             </button>
           )}
 
-          {/* Acknowledge — a declined/cancelled order the buyer hasn't seen yet.
-              Tapping it moves the order to history. */}
+          {/* Acknowledge — a declined order the buyer hasn't seen yet. Tapping
+              it moves the order to history. */}
           {awaitingAck && onAcknowledge && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                onAcknowledge(order)
-              }}
-              className="mt-1 w-full text-center text-xs font-bold text-white bg-gray-700 rounded-xl py-2.5 active:bg-gray-800 disabled:opacity-50"
-            >
-              {busy ? '…' : `✓ ${L('Acknowledge — move to history', 'గుర్తించాను — చరిత్రకు తరలించు')}`}
+            <button type="button" disabled={busy} onClick={act(() => onAcknowledge(order))} className={ORDER_PLAIN}>
+              {busy ? '…' : L('Acknowledge — move to history', 'గుర్తించాను — చరిత్రకు తరలించు')}
             </button>
           )}
-
-          {/* Cancel — a still-pending order within the 30-min window. Opens the
-              reason modal in the parent. */}
-          {canCancel && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                onCancel!(order)
-              }}
-              className="mt-1 w-full text-center text-xs font-bold text-red-600 bg-white border border-red-300 rounded-xl py-2.5 active:bg-red-50 disabled:opacity-50"
-            >
-              {busy ? '…' : `✕ ${L('Cancel order', 'ఆర్డర్ రద్దు')}`}
-            </button>
-          )}
-
-          {/* Per-order actions — complaint + feedback. Both open shared modals
-              pinned to this order, and stop the card's link from navigating. */}
-          <div className="pt-1 flex gap-2">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                onComplaint(order.order_code ?? '')
-              }}
-              className="flex-1 text-center text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl py-2.5 active:bg-amber-100"
-            >
-              🛟 {L('Log a Complaint', 'ఫిర్యాదు')}
-            </button>
-            {canFeedback && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onFeedback!(order)
-                }}
-                className={`flex-1 text-center text-xs font-bold rounded-xl py-2.5 border ${
-                  reviewed
-                    ? 'text-green-700 bg-green-50 border-green-200 active:bg-green-100'
-                    : 'text-green-800 bg-white border-green-300 active:bg-green-50'
-                }`}
-              >
-                {reviewed
-                  ? `⭐ ${L('Feedback given', 'అభిప్రాయం ఇచ్చారు')}`
-                  : `⭐ ${completed ? L('Rate harvest', 'రేటింగ్ ఇవ్వండి') : L('Give feedback', 'అభిప్రాయం')}`}
-              </button>
-            )}
-          </div>
         </div>
-      </div>
+
+        {/* Complaint, feedback and cancel open sheets in the parent. */}
+        <div className="border-t border-gg-line flex divide-x divide-gg-line">
+          <button type="button" onClick={act(() => onComplaint(order.order_code ?? ''))} className={`${small} text-gg-primary`}>
+            <HelpIcon size={16} />{L('Complaint', 'ఫిర్యాదు')}
+          </button>
+          {canFeedback && (
+            <button type="button" onClick={act(() => onFeedback!(order))} className={`${small} ${reviewed ? 'text-gg-success' : 'text-gg-primary'}`}>
+              <StarIcon size={16} />
+              {reviewed
+                ? L('Feedback given', 'అభిప్రాయం ఇచ్చారు')
+                : completed ? L('Rate harvest', 'రేటింగ్ ఇవ్వండి') : L('Feedback', 'అభిప్రాయం')}
+            </button>
+          )}
+          {/* Cancel — only while still pending; opens the reason sheet. */}
+          {canCancel && (
+            <button type="button" disabled={busy} onClick={act(() => onCancel!(order))} className={`${small} text-red-700`}>
+              {busy ? '…' : L('Cancel order', 'ఆర్డర్ రద్దు')}
+            </button>
+          )}
+        </div>
+      </article>
     </Link>
   )
 }

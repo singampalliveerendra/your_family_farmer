@@ -4,10 +4,9 @@ import WholesaleOrderBadge from '@/components/WholesaleOrderBadge'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import LanguageToggle from '@/components/LanguageToggle'
 import { useLang } from '@/lib/LanguageContext'
-import { localizeName } from '@/lib/localizeName'
-import { isGatewayMethod, isOrderPaid, isPaymentClaimed, refundStatusLabel, VERIFY_PAYMENT } from '@/lib/payment'
+import { localizeName, localizeUnit } from '@/lib/localizeName'
+import { cashDue, isDepositPaid, isGatewayMethod, isOrderPaid, isPaymentClaimed, refundStatusLabel, VERIFY_PAYMENT } from '@/lib/payment'
 import { canPayNow } from '@/lib/payPending'
 import PayNowButton from '@/components/consumer/PayNowButton'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
@@ -17,7 +16,12 @@ import ComplaintModal from '@/components/consumer/ComplaintModal'
 import ProduceReviewBox, { type MyReview } from '@/components/consumer/ProduceReviewBox'
 import { canBuyerCancel } from '@/components/consumer/OrderCard'
 import { canGiveFeedback, isOrderCompleted } from '@/lib/orderFeedback'
-import BackButton from '@/components/BackButton'
+import CancelOrderModal from '@/components/consumer/CancelOrderModal'
+import { BillRow, CartAlert, LeafIcon, PinIcon } from '@/components/consumer/CartParts'
+import {
+  CalendarIcon, CallIcon, ChatIcon, HandoverCode, HelpIcon, LockIcon, ORDER_DANGER, ORDER_PLAIN, ORDER_PRIMARY,
+  OrderCardBox, OrderLine, OrderLoading, OrderNotice, OrderSteps, OrderTag, OrdersHeader, ReceiptIcon, plainStatus, statusTone,
+} from '@/components/consumer/OrderParts'
 
 type DeliveryStatus = 'unassigned' | 'assigned' | 'picked_up' | 'out_for_delivery' | 'delivered'
 
@@ -39,6 +43,9 @@ type Order = {
   payment_method: string | null
   payment_method_detail?: string | null
   payment_status: string | null
+  // Part-paid COD: the prepaid deposit, and the cash still owed at handover.
+  cod_deposit?: number | null
+  cod_balance_due?: number | null
   paid_at?: string | null
   confirmed_at?: string | null
   cashfree_payment_id?: string | null
@@ -258,12 +265,6 @@ export default function OrderDetailsPage() {
     return () => { cancelled = true }
   }, [order?.id, order?.payment_proof_path])
 
-  const statusColor = (s: string) =>
-    s === 'approved' ? 'bg-green-100 text-green-800'
-      : s === 'declined' ? 'bg-red-100 text-red-700'
-      : s === 'cancelled' ? 'bg-gray-200 text-gray-700'
-      : 'bg-amber-100 text-amber-800'
-
   const statusLabel = (s: string) =>
     s === 'approved' ? tx.statusConfirmed
       : s === 'declined' ? tx.statusDeclined
@@ -276,14 +277,18 @@ export default function OrderDetailsPage() {
       // Show the real method (PhonePe / Google Pay / UPI…) once we know it,
       // instead of the gateway name. Falls back to "UPI" before it resolves.
       const m = o.payment_method_detail || 'UPI'
-      if (isOrderPaid(o.payment_status)) return `${m} ✓ Paid`
+      if (isOrderPaid(o.payment_status)) return `${m} · ${L('Paid', 'చెల్లించారు')}`
       if (isPaymentClaimed(o.payment_status))
-        return `${m} ⏳ Awaiting farmer confirmation`
-      if (o.payment_status === 'failed') return `${m} ✕ Not received`
+        return `${m} · ${L('Awaiting farmer confirmation', 'రైతు ధృవీకరణ కోసం వేచి ఉంది')}`
+      if (o.payment_status === 'failed') return `${m} · ${L('Not received', 'అందలేదు')}`
       return L('Payment Pending', 'చెల్లింపు పెండింగ్')
     }
     return o.payment_method ?? '—'
   }
+
+  // There is still (or was) something to track.
+  const live = !!order && order.status !== 'declined' && order.status !== 'cancelled'
+  const unit = localizeUnit(order?.unit || 'kg', lang)
 
   const orderDate = order
     ? new Date(order.created_at).toLocaleDateString('en-IN', {
@@ -303,214 +308,224 @@ export default function OrderDetailsPage() {
     : null
 
   return (
-    <main className="min-h-screen bg-gray-50 pb-16">
-      <div className="bg-green-900 px-4 pt-6 pb-10">
-        <div className="flex items-center justify-between mb-4">
-          <BackButton fallback="/consumer/orders" />
-          <LanguageToggle />
-        </div>
-        <h1 className="text-white text-xl font-extrabold leading-tight">
-          {L('Order details', 'ఆర్డర్ వివరాలు')}
-        </h1>
-      </div>
+    <main className="min-h-screen bg-gg-surface pb-28">
+      <OrdersHeader title={L('Order details', 'ఆర్డర్ వివరాలు')} fallback="/consumer/orders" />
 
-      <div className="px-4 -mt-5 space-y-4 max-w-lg mx-auto">
+      <div className="px-4 pt-4 space-y-4 max-w-lg mx-auto">
         {state.status === 'anonymous' ? (
-          <div className="bg-white rounded-2xl border border-gray-100 p-6 text-center space-y-4">
-            <div className="text-5xl">🔒</div>
-            <p className="font-bold text-gray-900">{L('Log in to view this order', 'ఈ ఆర్డర్ చూడటానికి లాగిన్ అవ్వండి')}</p>
-            <button
-              onClick={openAuth}
-              className="w-full bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm active:bg-green-800"
-            >
-              {L('Log in', 'లాగిన్')}
-            </button>
-          </div>
+          <OrderNotice icon={<LockIcon size={26} />} title={L('Log in to view this order', 'ఈ ఆర్డర్ చూడటానికి లాగిన్ అవ్వండి')}>
+            <button type="button" onClick={openAuth} className={ORDER_PRIMARY}>{L('Log in', 'లాగిన్')}</button>
+          </OrderNotice>
         ) : loading ? (
-          <div className="bg-white rounded-2xl border border-gray-100 p-6 text-center text-sm text-gray-500">
-            {L('Loading...', 'లోడ్ అవుతోంది')}
-          </div>
+          <OrderLoading />
         ) : error ? (
-          <div className="bg-white rounded-2xl border border-red-100 p-6 text-sm text-red-600">{error}</div>
+          <CartAlert>{error}</CartAlert>
         ) : !order ? null : (
           <>
-            {/* Status + payment summary */}
-            <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{L('Order', 'ఆర్డర్')}</p>
-                  {order.order_code && (
-                    <p className="text-[11px] font-mono font-semibold text-gray-400">{order.order_code}</p>
-                  )}
-                  <p className="text-base font-extrabold text-gray-900 leading-tight">
+            {/* What was ordered, and where it stands */}
+            <OrderCardBox>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="gg-serif text-[21px] font-semibold text-gg-primary leading-tight break-words">
                     {localizeName(order.produce_name, lang) || '—'}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {formatQty(order.quantity)} {order.unit || 'kg'}
+                  </h2>
+                  <p className="text-[14px] text-gg-muted mt-1">
+                    {formatQty(order.quantity)} {unit}
                     {order.total_price ? ` · ₹${order.total_price}` : ''}
                   </p>
-                  <div className="mt-1.5"><WholesaleOrderBadge order={order} audience="buyer" note /></div>
                 </div>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${statusColor(order.status)}`}>
-                  {statusLabel(order.status)}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-1 border-t border-gray-100 mt-3">
-                <div>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase">{L('Placed', 'నమోదైంది')}</p>
-                  <p className="text-xs font-semibold text-gray-700">{orderDate}</p>
-                  <p className="text-[11px] text-gray-500">{orderTime}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase">{L('Payment', 'చెల్లింపు')}</p>
-                  <p className="text-xs font-semibold text-gray-700">{paymentLabel(order)}</p>
+                <div className="flex-shrink-0 max-w-[45%] text-right">
+                  <OrderTag tone={statusTone(order.status)}>{plainStatus(statusLabel(order.status))}</OrderTag>
                 </div>
               </div>
+              <div className="mt-2 empty:hidden"><WholesaleOrderBadge order={order} audience="buyer" note /></div>
 
-              {/* Price breakdown — shown on EVERY order: item amount, platform
-                  fee collected (per-order orders.platform_fee stamp; ₹0 when no
-                  fee applied), the total, and a one-line refund summary (the
-                  full refund timeline lives in RefundPanel). */}
-              <div className="pt-2 border-t border-gray-100 mt-1 space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500">{L('Farmer Price', 'రైతు ధర')}</span>
-                  <span className="font-semibold text-gray-900">₹{order.total_price ?? 0}</span>
+              {/* When to expect it, as the farmer scheduled it. */}
+              {order.fulfillment_date && live && (
+                <div className="mt-3 bg-gg-sage rounded-xl px-3 py-3 text-gg-primary">
+                  <OrderLine icon={<CalendarIcon />}>
+                    <span className="block text-[13px] text-gg-muted">
+                      {order.delivery_type === 'home_delivery'
+                        ? L('Delivery date & time', 'డెలివరీ తేదీ & సమయం')
+                        : L('Pickup date & time', 'పికప్ తేదీ & సమయం')}
+                    </span>
+                    <b className="font-semibold text-[15px]">
+                      {new Date(order.fulfillment_date).toLocaleString('en-IN', {
+                        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+                        hour: '2-digit', minute: '2-digit',
+                      })}
+                    </b>
+                  </OrderLine>
+                  {order.reschedule_reason && (
+                    <p className="text-[13px] text-gg-tertiary mt-1.5 leading-snug">
+                      {L('Date changed by farmer', 'రైతు తేదీ మార్చారు')}: {order.reschedule_reason}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500">{L('Platform fee collected', 'వసూలు చేసిన ప్లాట్‌ఫామ్ ఫీజు')}</span>
-                  <span className="font-semibold text-gray-900">₹{Number(order.platform_fee) || 0}</span>
-                </div>
-                {(Number(order.delivery_fee) || 0) > 0 && (
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-gray-500">{L('Delivery charge', 'డెలివరీ ఛార్జ్')}</span>
-                    <span className="font-semibold text-gray-900">₹{Number(order.delivery_fee) || 0}</span>
+              )}
+
+              <dl className="mt-3 pt-3 border-t border-gg-line space-y-1.5 text-[14px]">
+                {([
+                  [L('Order number', 'ఆర్డర్ నంబర్'), order.order_code],
+                  [L('Placed', 'నమోదైంది'), `${orderDate}, ${orderTime}`],
+                  [L('Payment', 'చెల్లింపు'), paymentLabel(order)],
+                ] as const).filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4">
+                    <dt className="text-gg-muted flex-shrink-0">{k}</dt>
+                    <dd className="text-gg-primary font-medium text-right break-words min-w-0">{v}</dd>
                   </div>
+                ))}
+              </dl>
+
+              {/* Pay Now — online payment still pending or failed (2026-11-13). */}
+              {canPayNow(order) && (
+                <div className="mt-4">
+                  <PayNowButton orderId={order.id} onPaid={refetchOrder} />
+                </div>
+              )}
+            </OrderCardBox>
+
+            {/* Decline reason */}
+            {order.status === 'declined' && order.decline_reason && (
+              <div className="bg-red-50 text-red-900 rounded-2xl p-4">
+                <p className="text-[14px] font-semibold">{L('Decline reason', 'కారణం')}</p>
+                <p className="text-[14px] mt-1 leading-snug">{order.decline_reason}</p>
+              </div>
+            )}
+
+            {/* Cancelled, and why */}
+            {order.status === 'cancelled' && (
+              <div className="bg-gg-surface-mid text-gg-primary rounded-2xl p-4">
+                <p className="text-[15px] font-semibold">{L('Order cancelled', 'ఆర్డర్ రద్దు అయింది')}</p>
+                {order.decline_reason && (
+                  <p className="text-[14px] mt-1 leading-snug">{L('Reason', 'కారణం')}: {order.decline_reason}</p>
                 )}
-                <div className="flex items-center justify-between pt-1 border-t border-gray-100">
-                  <span className="text-sm font-bold text-gray-900">
+              </div>
+            )}
+
+            {/* Refund status — shown whenever a refund exists for this order */}
+            {order.refund_status && <RefundPanel order={order} />}
+
+            {/* Rider tracking + handover code — only for rider-driven home
+                deliveries. Hidden once the order is declined or cancelled —
+                there's no delivery to track. */}
+            {riderAssigned && live && <DeliveryPanel order={order} />}
+
+            {/* Status timeline for everything else: self-pickup, courier, and
+                farmer-shipped home deliveries (Shipped → Received). */}
+            {!riderAssigned && live && <OrderStatusPanel order={order} />}
+
+            {(order.pickup_location || order.pickup_phone || order.pickup_location_phone) && (
+              <OrderCardBox title={L('Pickup', 'పికప్')}>
+                <div className="space-y-2">
+                  {order.pickup_location && <OrderLine icon={<PinIcon />}>{order.pickup_location}</OrderLine>}
+                  {/* The number they left, so they can check it before the
+                      farmer tries to call it. */}
+                  {order.pickup_phone && (
+                    <OrderLine icon={<CallIcon />}>{L('Your number', 'మీ నంబర్')}: +91 {order.pickup_phone}</OrderLine>
+                  )}
+                  {/* The number to call AT the point — a button, because this is
+                      the screen the buyer opens when they are standing there. */}
+                  {order.pickup_location_phone && (
+                    <a href={`tel:${order.pickup_location_phone}`} className={ORDER_PLAIN}>
+                      <CallIcon /> {L('Call', 'కాల్')} · +91 {order.pickup_location_phone}
+                    </a>
+                  )}
+                </div>
+              </OrderCardBox>
+            )}
+
+            {/* Bill — on EVERY order: item amount, platform fee (₹0 when none
+                applied), the total, and a one-line refund summary (the full
+                refund timeline lives in RefundPanel). */}
+            <OrderCardBox title={L('Bill details', 'బిల్ వివరాలు')}>
+              <div className="space-y-2">
+                <BillRow label={L('Farmer Price', 'రైతు ధర')} value={`₹${order.total_price ?? 0}`} />
+                <BillRow label={L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} value={`₹${Number(order.platform_fee) || 0}`} />
+                {(Number(order.delivery_fee) || 0) > 0 && (
+                  <BillRow label={L('Delivery charge', 'డెలివరీ ఛార్జ్')} value={`₹${Number(order.delivery_fee) || 0}`} />
+                )}
+                <div className="border-t border-gg-line pt-3 flex items-center justify-between gap-3 text-gg-primary">
+                  <span className="text-[15px] font-semibold">
                     {isOrderPaid(order.payment_status) ? L('Total paid', 'మొత్తం చెల్లించారు') : L('Total', 'మొత్తం')}
                   </span>
-                  <span className="text-sm font-extrabold text-green-700">
-                    ₹{(Number(order.total_price) || 0) + (Number(order.platform_fee) || 0) + (Number(order.delivery_fee) || 0)}
-                  </span>
+                  <span className="text-[20px] font-bold tabular-nums">₹{orderTotal(order)}</span>
                 </div>
+                {isDepositPaid(order.payment_status) && (Number(order.cod_deposit) || 0) > 0 && (
+                  <BillRow label={L('Deposit paid', 'చెల్లించిన డిపాజిట్')} value={`₹${order.cod_deposit}`} />
+                )}
+                {cashDue(order) > 0 && (
+                  <BillRow label={L('Cash to pay at handover', 'అందుకునేటప్పుడు చెల్లించాల్సిన నగదు')} value={<b className="font-semibold">₹{cashDue(order)}</b>} />
+                )}
                 {order.refund_status && order.refund_status !== 'failed' && (
-                  <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100">
-                    <span className="text-gray-500">
-                      {L(refundStatusLabel(order.refund_status).en, refundStatusLabel(order.refund_status).te)}
-                    </span>
-                    <span className="font-semibold text-purple-700">₹{order.refund_amount ?? order.total_price ?? 0}</span>
-                  </div>
+                  <BillRow
+                    label={L(refundStatusLabel(order.refund_status).en, refundStatusLabel(order.refund_status).te)}
+                    value={<b className="font-semibold text-gg-success">₹{order.refund_amount ?? order.total_price ?? 0}</b>}
+                  />
                 )}
                 {order.refund_status === 'failed' && (
-                  <div className="pt-1 border-t border-gray-100">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-red-600 font-semibold">⚠️ {L('Refund pending (manual)', 'రీఫండ్ పెండింగ్ (మాన్యువల్)')}</span>
-                      <span className="font-semibold text-red-600">₹{order.refund_amount ?? order.total_price ?? 0}</span>
-                    </div>
-                    <p className="text-[11px] text-gray-400 leading-snug mt-0.5">
-                      {L('The automatic refund could not be processed. Our team will refund you manually within a few days.', 'ఆటోమేటిక్ రీఫండ్ జరగలేదు. మా బృందం కొన్ని రోజుల్లో మాన్యువల్‌గా రీఫండ్ చేస్తుంది.')}
-                    </p>
-                  </div>
+                  <BillRow
+                    label={<b className="font-semibold text-red-700">{L('Refund pending (manual)', 'రీఫండ్ పెండింగ్ (మాన్యువల్)')}</b>}
+                    note={L('The automatic refund could not be processed. Our team will refund you manually within a few days.', 'ఆటోమేటిక్ రీఫండ్ జరగలేదు. మా బృందం కొన్ని రోజుల్లో మాన్యువల్‌గా రీఫండ్ చేస్తుంది.')}
+                    value={<b className="font-semibold text-red-700">₹{order.refund_amount ?? order.total_price ?? 0}</b>}
+                  />
                 )}
                 {(order.status === 'cancelled' || order.status === 'declined')
                   && !order.refund_status
                   && !isOrderPaid(order.payment_status) && (
-                  <p className="text-[11px] text-gray-400 leading-snug pt-1 border-t border-gray-100">
+                  <p className="text-[13px] text-gg-muted leading-snug">
                     {L('No payment was made for this order, so there is nothing to refund.', 'ఈ ఆర్డర్‌కు చెల్లింపు జరగలేదు, కాబట్టి రీఫండ్ అవసరం లేదు.')}
                   </p>
                 )}
               </div>
-
-              {(order.pickup_location || order.pickup_phone || order.pickup_location_phone) && (
-                <div className="pt-1 border-t border-gray-100 mt-1">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase">{L('Pickup', 'పికప్')}</p>
-                  {order.pickup_location && (
-                    <p className="text-xs font-semibold text-gray-700">📍 {order.pickup_location}</p>
-                  )}
-                  {/* The number to call AT the point — tappable, because this is
-                      the screen the buyer opens when they are standing there. */}
-                  {order.pickup_location_phone && (
-                    <p className="text-xs text-gray-700">
-                      📞 <a href={`tel:${order.pickup_location_phone}`} className="text-blue-700 underline font-semibold">
-                        +91 {order.pickup_location_phone}
-                      </a>
-                    </p>
-                  )}
-                  {/* Echo back the number they left, so they can check it before
-                      the farmer tries to call it. */}
-                  {order.pickup_phone && (
-                    <p className="text-xs text-gray-600">📞 +91 {order.pickup_phone}</p>
-                  )}
-                </div>
-              )}
-
-              {/* Pay Now — online payment still pending or failed (2026-11-13). */}
-              {canPayNow(order) && (
-                <div className="mt-3">
-                  <PayNowButton orderId={order.id} onPaid={refetchOrder} />
-                </div>
-              )}
-
               {isOrderPaid(order.payment_status) && (
-                <button
-                  onClick={() => setShowReceipt(true)}
-                  className="mt-3 w-full border border-green-600 text-green-700 font-bold py-2.5 rounded-xl text-sm active:bg-green-50"
-                >
-                  🧾 {L('View receipt', 'రసీదు చూడండి')}
+                <button type="button" onClick={() => setShowReceipt(true)} className={`${ORDER_PLAIN} mt-4`}>
+                  <ReceiptIcon /> {L('View receipt', 'రసీదు చూడండి')}
                 </button>
               )}
+            </OrderCardBox>
 
-              {canCancel && (
-                <button
-                  onClick={() => setShowCancel(true)}
-                  disabled={cancelling}
-                  className="mt-2 w-full border border-red-300 text-red-600 font-bold py-2.5 rounded-xl text-sm active:bg-red-50 disabled:opacity-50"
-                >
-                  {cancelling ? L('Cancelling...', 'రద్దు చేస్తోంది...') : L('✕ Cancel order', 'ఆర్డర్ రద్దు')}
-                </button>
-              )}
+            {/* Payment screenshot */}
+            {order.payment_method === 'upi' && (
+              <OrderCardBox title={L('Payment screenshot', 'చెల్లింపు స్క్రీన్‌షాట్')}>
+                {!order.payment_proof_path ? (
+                  <p className="text-[14px] text-gg-muted">{L('No screenshot uploaded yet.', 'ఇంకా స్క్రీన్‌షాట్ అప్‌లోడ్ కాలేదు.')}</p>
+                ) : proofLoading ? (
+                  <p className="text-[14px] text-gg-muted">{L('Loading...', 'లోడ్ అవుతోంది...')}</p>
+                ) : proofUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={proofUrl}
+                    alt={L('Payment screenshot', 'చెల్లింపు స్క్రీన్‌షాట్')}
+                    className="w-full max-h-96 object-contain rounded-xl border border-gg-line bg-gg-surface-low"
+                  />
+                ) : (
+                  <CartAlert>{L('Could not load screenshot. Please refresh.', 'స్క్రీన్‌షాట్ లోడ్ కాలేదు. రిఫ్రెష్ చేయండి.')}</CartAlert>
+                )}
+              </OrderCardBox>
+            )}
 
-            </div>
-
-            {/* Pickup / Delivery date the farmer scheduled for this order. */}
-            {order.fulfillment_date && order.status !== 'declined' && order.status !== 'cancelled' && (
-              <div className="bg-green-50 border border-green-200 rounded-2xl p-4 flex items-center gap-3">
-                <span className="text-2xl">📅</span>
-                <div>
-                  <p className="text-[10px] font-bold text-green-700 uppercase tracking-wide">
-                    {order.delivery_type === 'home_delivery'
-                      ? L('Delivery date & time', 'డెలివరీ తేదీ & సమయం')
-                      : L('Pickup date & time', 'పికప్ తేదీ & సమయం')}
-                  </p>
-                  <p className="text-sm font-extrabold text-green-900 mt-0.5">
-                    {new Date(order.fulfillment_date).toLocaleString('en-IN', {
-                      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
-                      hour: '2-digit', minute: '2-digit',
-                    })}
-                  </p>
-                  {order.reschedule_reason && (
-                    <p className="text-[11px] text-amber-700 mt-1 leading-snug">
-                      ⚠️ {L('Date changed by farmer', 'రైతు తేదీ మార్చారు')}: {order.reschedule_reason}
-                    </p>
-                  )}
+            {/* Farmer details */}
+            {order.farmer && (
+              <OrderCardBox title={L('Farmer', 'రైతు')}>
+                <div className="flex items-center gap-3">
+                  <span className="w-12 h-12 rounded-full bg-gg-sage border border-gg-line text-gg-primary flex items-center justify-center flex-shrink-0" aria-hidden><LeafIcon /></span>
+                  <div className="min-w-0">
+                    <p className="text-[16px] font-semibold text-gg-primary leading-tight break-words">{order.farmer.name}</p>
+                    <p className="text-[13px] text-gg-muted mt-0.5">{order.farmer.village}</p>
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {/* Rider tracking + handover OTP — only for rider-driven home
-                deliveries (a rider is assigned). Hidden once the order is
-                declined or cancelled — there's no delivery to track. */}
-            {riderAssigned && order.status !== 'declined' && order.status !== 'cancelled' && (
-              <DeliveryPanel order={order} />
-            )}
-
-            {/* Status timeline for everything else: self-pickup, courier, and
-                farmer-shipped home deliveries (Shipped → Received). Hidden for a
-                declined/cancelled order — that timeline never happened. */}
-            {!riderAssigned && order.status !== 'declined' && order.status !== 'cancelled' && (
-              <OrderStatusPanel order={order} />
+                <div className="mt-4 space-y-2">
+                  {whatsappHref && (
+                    <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={ORDER_PRIMARY}>
+                      <ChatIcon /> {L('Contact Farmer', 'రైతును సంప్రదించు')}
+                    </a>
+                  )}
+                  <Link href={`/farmer/${order.farmer.slug}`} className={ORDER_PLAIN}>
+                    {L('View farm profile', 'రైతు ప్రొఫైల్ చూడండి')}
+                  </Link>
+                </div>
+              </OrderCardBox>
             )}
 
             {/* Rate the produce — offered in every order status. Only a
@@ -524,89 +539,16 @@ export default function OrderDetailsPage() {
               />
             )}
 
-            {/* Decline reason */}
-            {order.status === 'declined' && order.decline_reason && (
-              <div className="bg-red-50 border border-red-200 rounded-2xl p-4">
-                <p className="text-xs font-bold text-red-700 uppercase tracking-wide">{L('Decline reason', 'కారణం')}</p>
-                <p className="text-sm text-red-800 mt-1 leading-snug">{order.decline_reason}</p>
-              </div>
-            )}
-
-            {/* Cancelled banner + reason */}
-            {order.status === 'cancelled' && (
-              <div className="bg-gray-100 border border-gray-200 rounded-2xl p-4">
-                <p className="text-sm font-extrabold text-gray-700">{L('✕ Order cancelled', '✕ ఆర్డర్ రద్దు అయింది')}</p>
-                {order.decline_reason && (
-                  <>
-                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mt-2">{L('Reason', 'కారణం')}</p>
-                    <p className="text-sm text-gray-700 mt-0.5 leading-snug">{order.decline_reason}</p>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Refund status — shown whenever a refund exists for this order */}
-            {order.refund_status && <RefundPanel order={order} />}
-
-            {/* Payment screenshot */}
-            {order.payment_method === 'upi' && (
-              <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-2">
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-                  {L('Payment screenshot', 'చెల్లింపు స్క్రీన్‌షాట్')}
-                </p>
-                {!order.payment_proof_path ? (
-                  <p className="text-xs text-gray-500">{L('No screenshot uploaded yet.', 'ఇంకా స్క్రీన్‌షాట్ అప్‌లోడ్ కాలేదు.')}</p>
-                ) : proofLoading ? (
-                  <p className="text-xs text-gray-500">{L('Loading...', 'లోడ్ అవుతోంది...')}</p>
-                ) : proofUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={proofUrl}
-                    alt={L('Payment screenshot', 'చెల్లింపు స్క్రీన్‌షాట్')}
-                    className="w-full max-h-96 object-contain rounded-xl border border-gray-200 bg-gray-50"
-                  />
-                ) : (
-                  <p className="text-xs text-red-600">{L('Could not load screenshot. Please refresh.', 'స్క్రీన్‌షాట్ లోడ్ కాలేదు. రిఫ్రెష్ చేయండి.')}</p>
-                )}
-              </div>
-            )}
-
-            {/* Farmer details */}
-            {order.farmer && (
-              <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-                  {L('Farmer', 'రైతు')}
-                </p>
-                <div>
-                  <p className="text-base font-extrabold text-gray-900 leading-tight">🧑‍🌾 {order.farmer.name}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">📍 {order.farmer.village}</p>
-                </div>
-                <Link
-                  href={`/farmer/${order.farmer.slug}`}
-                  className="block text-center text-sm font-bold text-green-700 underline"
-                >
-                  {L('View farm profile', 'రైతు ప్రొఫైల్ చూడండి ↗')}
-                </Link>
-                {whatsappHref && (
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full bg-green-600 text-white font-bold py-3.5 rounded-xl text-sm active:bg-green-700 flex items-center justify-center gap-2"
-                  >
-                    💬 {L('Contact Farmer', 'రైతును సంప్రదించు')}
-                  </a>
-                )}
-              </div>
-            )}
-
             {/* Report a problem — pins the complaint to this order automatically */}
-            <button
-              onClick={() => setShowComplaint(true)}
-              className="w-full border border-gray-300 text-gray-700 font-bold py-3 rounded-xl text-sm active:bg-gray-50"
-            >
-              🛟 {L('Report a problem', 'సమస్యను నివేదించండి')}
+            <button type="button" onClick={() => setShowComplaint(true)} className={ORDER_PLAIN}>
+              <HelpIcon /> {L('Report a problem', 'సమస్యను నివేదించండి')}
             </button>
+
+            {canCancel && (
+              <button type="button" onClick={() => setShowCancel(true)} disabled={cancelling} className={ORDER_DANGER}>
+                {cancelling ? L('Cancelling...', 'రద్దు చేస్తోంది...') : L('Cancel order', 'ఆర్డర్ రద్దు')}
+              </button>
+            )}
           </>
         )}
       </div>
@@ -624,7 +566,7 @@ export default function OrderDetailsPage() {
       )}
 
       {showCancel && order && (
-        <CancelModal
+        <CancelOrderModal
           order={order}
           cancelling={cancelling}
           onClose={() => setShowCancel(false)}
@@ -635,122 +577,8 @@ export default function OrderDetailsPage() {
   )
 }
 
-// Lets the buyer pick / type a reason before cancelling. The reason is stored on
-// the order and shown to the farmer, so they understand why it fell through.
-function CancelModal({
-  order,
-  cancelling,
-  onClose,
-  onConfirm,
-}: {
-  order: Order
-  cancelling: boolean
-  onClose: () => void
-  onConfirm: (reason: string) => void
-}) {
-  const { L } = useLang()
-  const presets = [
-    L('Ordered by mistake', 'పొరపాటున ఆర్డర్ చేశాను'),
-    L('Found it cheaper elsewhere', 'వేరే చోట చౌకగా దొరికింది'),
-    L('No longer needed', 'ఇప్పుడు అవసరం లేదు'),
-    L('Delivery / pickup takes too long', 'డెలివరీ / పికప్ చాలా ఆలస్యం'),
-  ]
-  const [reason, setReason] = useState('')
-
-  // Refund preview, shown BEFORE the buyer confirms. A buyer cancel refunds the
-  // produce price only (= total_price) and WITHHOLDS the platform fee. Mirrors
-  // the cancel API and the shared CancelOrderModal on the orders list.
-  const wasPaid = isOrderPaid(order.payment_status) || isPaymentClaimed(order.payment_status)
-  const refundAmount = Math.max(0, Number(order.total_price) || 0)
-  const platformFeeWithheld = Math.max(0, Number(order.platform_fee) || 0)
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-sm p-5 space-y-4">
-        <div>
-          <p className="text-base font-extrabold text-gray-900">{L('Cancel order', 'ఆర్డర్ రద్దు')}</p>
-          <p className="text-xs text-gray-500 mt-1 leading-snug">
-            {L('Please tell the farmer why. If you have already paid, you will be refunded automatically.', 'రైతుకు కారణం చెప్పండి. మీరు ఇప్పటికే చెల్లించి ఉంటే, డబ్బు ఆటోమేటిక్‌గా తిరిగి వస్తుంది.')}
-          </p>
-        </div>
-
-        {/* "Are you sure?" warning — cancelling can't be undone. */}
-        <div className="bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5">
-          <p className="text-xs font-bold text-amber-800 leading-snug">
-            ⚠️ {L('Are you sure you want to cancel this order? This cannot be undone.', 'మీరు ఖచ్చితంగా ఈ ఆర్డర్‌ను రద్దు చేయాలనుకుంటున్నారా? దీన్ని తిరిగి మార్చలేరు.')}
-          </p>
-        </div>
-
-        {/* Refund preview — what the buyer will get back if they go ahead. */}
-        {wasPaid && (
-          <div className="bg-green-50 border border-green-200 rounded-2xl px-4 py-3 space-y-1">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-700 font-semibold">{L('You will be refunded', 'మీకు తిరిగి వచ్చేది')}</span>
-              <span className="font-extrabold text-green-800">₹{refundAmount}</span>
-            </div>
-            {platformFeeWithheld > 0 && (
-              <>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500">{L('Platform fee (not refunded)', 'ప్లాట్‌ఫామ్ ఫీజు (తిరిగి ఇవ్వబడదు)')}</span>
-                  <span className="font-bold text-red-600">₹{platformFeeWithheld}</span>
-                </div>
-                <p className="text-[11px] text-gray-400 leading-snug pt-0.5">
-                  {L('Since you are cancelling, the platform fee covers the payment & service cost and is not refunded.', 'మీరు రద్దు చేస్తున్నందున, ప్లాట్‌ఫామ్ ఫీజు చెల్లింపు, సేవా ఖర్చును కవర్ చేస్తుంది, తిరిగి ఇవ్వబడదు.')}
-                </p>
-              </>
-            )}
-            <p className="text-[11px] text-gray-400 leading-snug pt-0.5">
-              {L('The refund reaches your account in 3–5 business days.', 'రీఫండ్ 3–5 పని దినాలలో మీ ఖాతాకు జమ అవుతుంది.')}
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          {presets.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setReason(p)}
-              className={`text-[11px] font-semibold px-3 py-1.5 rounded-full border ${
-                reason === p
-                  ? 'bg-green-700 text-white border-green-700'
-                  : 'bg-gray-50 text-gray-700 border-gray-200 active:bg-gray-100'
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-
-        <textarea
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          rows={3}
-          maxLength={300}
-          placeholder={L('Reason (optional)', 'కారణం (ఐచ్ఛికం)')}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:border-green-500 focus:outline-none resize-none"
-        />
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={onClose}
-            disabled={cancelling}
-            className="border border-gray-300 text-gray-700 font-bold py-3 rounded-xl text-sm active:bg-gray-50 disabled:opacity-50"
-          >
-            {L('Keep order', 'ఆర్డర్ ఉంచు')}
-          </button>
-          <button
-            onClick={() => onConfirm(reason.trim())}
-            disabled={cancelling}
-            className="bg-red-600 text-white font-bold py-3 rounded-xl text-sm active:bg-red-700 disabled:opacity-50"
-          >
-            {cancelling ? L('Cancelling...', 'రద్దు...') : L('Cancel order', 'రద్దు చేయి')}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
+/** Everything the buyer pays: the item, the platform fee and the delivery. */
+const orderTotal = (o: Order) => (Number(o.total_price) || 0) + (Number(o.platform_fee) || 0) + (Number(o.delivery_fee) || 0)
 
 // Printable payment receipt. Shown as an overlay; the print stylesheet hides
 // everything except .yff-receipt so "Print / Save as PDF" produces a clean
@@ -761,13 +589,14 @@ function ReceiptOverlay({ order, onClose }: { order: Order; onClose: () => void 
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   })
   const paymentRef = order.cashfree_payment_id || order.razorpay_payment_id || order.order_code || order.id
-  // Platform fee the buyer paid for this order (stamped per row); the true
-  // total paid = item price + platform fee.
-  const platformFeePaid = Math.max(0, Number(order.platform_fee) || 0)
-  const totalPaid = (Number(order.total_price) || 0) + platformFeePaid
+  // Platform fee and delivery charge the buyer paid (stamped per row).
+  const extras = [
+    { label: L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు'), amount: Number(order.platform_fee) || 0 },
+    { label: L('Delivery charge', 'డెలివరీ ఛార్జ్'), amount: Number(order.delivery_fee) || 0 },
+  ].filter((x) => x.amount > 0)
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[130] bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
       <style>{`@media print {
         body * { visibility: hidden !important; }
         .yff-receipt, .yff-receipt * { visibility: visible !important; }
@@ -775,49 +604,49 @@ function ReceiptOverlay({ order, onClose }: { order: Order; onClose: () => void 
         .yff-no-print { display: none !important; }
       }`}</style>
 
-      <div className="yff-receipt bg-white rounded-2xl w-full max-w-sm p-6 my-auto">
-        <div className="text-center border-b border-dashed border-gray-300 pb-3">
-          <p className="text-lg font-extrabold text-green-700">YourFamilyFarmer</p>
-          <p className="text-[11px] text-gray-500">{L('Payment Receipt', 'చెల్లింపు రసీదు')}</p>
+      <div className="yff-receipt bg-white rounded-2xl w-full max-w-sm p-6 my-auto text-gg-primary text-[13px]">
+        <div className="text-center border-b border-dashed border-gg-line pb-3">
+          <p className="gg-serif text-[22px] font-bold leading-tight">Go Grameen</p>
+          <p className="text-[13px] text-gg-muted">{L('Payment Receipt', 'చెల్లింపు రసీదు')}</p>
         </div>
 
-        <div className="py-3 space-y-1.5 text-xs">
-          <div className="flex justify-between"><span className="text-gray-500">{L('Order ID', 'ఆర్డర్ ID')}</span><span className="font-mono font-bold text-gray-900">{order.order_code || order.id.slice(0, 8)}</span></div>
-          <div className="flex justify-between"><span className="text-gray-500">{L('Date', 'తేదీ')}</span><span className="font-semibold text-gray-900">{placed}</span></div>
+        <div className="py-3 space-y-1.5">
+          <div className="flex justify-between gap-3"><span className="text-gg-muted flex-shrink-0">{L('Order ID', 'ఆర్డర్ ID')}</span><span className="font-mono font-bold">{order.order_code || order.id.slice(0, 8)}</span></div>
+          <div className="flex justify-between gap-3"><span className="text-gg-muted flex-shrink-0">{L('Date', 'తేదీ')}</span><span className="font-semibold">{placed}</span></div>
           {order.farmer && (
-            <div className="flex justify-between"><span className="text-gray-500">{L('Farmer', 'రైతు')}</span><span className="font-semibold text-gray-900 text-right">{order.farmer.name} · {order.farmer.village}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-gg-muted flex-shrink-0">{L('Farmer', 'రైతు')}</span><span className="font-semibold text-right">{order.farmer.name} · {order.farmer.village}</span></div>
           )}
-          <div className="flex justify-between"><span className="text-gray-500">{L('Payment', 'చెల్లింపు')}</span><span className="font-semibold text-gray-900">{order.payment_method_detail || (order.payment_method === 'cod' ? L('Cash on Delivery', 'డెలివరీ సమయంలో నగదు') : isOnlinePayment(order.payment_method) ? 'UPI' : order.payment_method || '—')}</span></div>
+          <div className="flex justify-between gap-3"><span className="text-gg-muted flex-shrink-0">{L('Payment', 'చెల్లింపు')}</span><span className="font-semibold">{order.payment_method_detail || (order.payment_method === 'cod' ? L('Cash on Delivery', 'డెలివరీ సమయంలో నగదు') : isOnlinePayment(order.payment_method) ? 'UPI' : order.payment_method || '—')}</span></div>
         </div>
 
-        <div className="border-t border-dashed border-gray-300 py-3 space-y-1.5">
-          <div className="flex justify-between text-xs">
-            <span className="text-gray-700">{localizeName(order.produce_name, lang)} × {formatQty(order.quantity)} {order.unit || 'kg'}</span>
-            <span className="font-semibold text-gray-900">₹{order.total_price ?? 0}</span>
+        <div className="border-t border-dashed border-gg-line py-3 space-y-1.5">
+          <div className="flex justify-between gap-3">
+            <span className="">{localizeName(order.produce_name, lang)} × {formatQty(order.quantity)} {localizeUnit(order.unit || 'kg', lang)}</span>
+            <span className="font-semibold">₹{order.total_price ?? 0}</span>
           </div>
-          {platformFeePaid > 0 && (
-            <div className="flex justify-between text-xs">
-              <span className="text-gray-500">{L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')}</span>
-              <span className="font-semibold text-gray-900">₹{platformFeePaid}</span>
+          {extras.map((x) => (
+            <div key={x.label} className="flex justify-between">
+              <span className="text-gg-muted">{x.label}</span>
+              <span className="font-semibold">₹{x.amount}</span>
             </div>
-          )}
+          ))}
         </div>
 
-        <div className="border-t-2 border-gray-900 pt-2 flex justify-between items-center">
-          <span className="text-sm font-bold text-gray-900">{L('Total Paid', 'మొత్తం చెల్లించారు')}</span>
-          <span className="text-lg font-extrabold text-green-700">₹{totalPaid}</span>
+        <div className="border-t-2 border-gg-primary pt-2 flex justify-between items-center">
+          <span className="text-[15px] font-bold">{L('Total Paid', 'మొత్తం చెల్లించారు')}</span>
+          <span className="text-[20px] font-bold tabular-nums">₹{orderTotal(order)}</span>
         </div>
 
         <div className="mt-3 text-center">
-          <span className="inline-block text-[10px] font-bold px-3 py-1 rounded-full bg-green-100 text-green-800">{L('✓ PAID', 'చెల్లించారు')}</span>
+          <span className="inline-block text-[12px] font-bold px-3 py-1 rounded-lg bg-gg-success-bg text-gg-on-success-bg">{L('✓ PAID', 'చెల్లించారు')}</span>
         </div>
 
-        <p className="text-[9px] text-gray-400 text-center mt-3 break-all">Ref: {paymentRef}</p>
-        <p className="text-[10px] font-semibold text-green-700 text-center mt-2">{L('Thank you for supporting our farmers — GoGrameen Team 🌱', 'మా రైతులకు మద్దతు ఇచ్చినందుకు ధన్యవాదాలు — గోగ్రామీణ్ టీం')}</p>
+        <p className="text-[11px] text-gg-muted text-center mt-3 break-all">Ref: {paymentRef}</p>
+        <p className="text-[12px] font-semibold text-center mt-2">{L('Thank you for supporting our farmers — GoGrameen Team 🌱', 'మా రైతులకు మద్దతు ఇచ్చినందుకు ధన్యవాదాలు — గోగ్రామీణ్ టీం')}</p>
 
         <div className="yff-no-print mt-5 grid grid-cols-2 gap-2">
-          <button onClick={onClose} className="border border-gray-300 text-gray-700 font-bold py-2.5 rounded-xl text-sm active:bg-gray-50">{L('Close', 'మూసివేయి')}</button>
-          <button onClick={() => window.print()} className="bg-green-700 text-white font-bold py-2.5 rounded-xl text-sm active:bg-green-800">{L('Print', 'ప్రింట్')}</button>
+          <button type="button" onClick={onClose} className={ORDER_PLAIN}>{L('Close', 'మూసివేయి')}</button>
+          <button type="button" onClick={() => window.print()} className={ORDER_PRIMARY}>{L('Print', 'ప్రింట్')}</button>
         </div>
       </div>
     </div>
@@ -846,90 +675,62 @@ function DeliveryPanel({ order }: { order: Order }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-4">
-      <div className="flex items-center gap-2">
-        <span className="text-base">🛵</span>
-        <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-          {L('Home delivery', 'ఇంటికి డెలివరీ')}
-        </p>
+    <OrderCardBox title={L('Home delivery', 'ఇంటికి డెలివరీ')}>
+      <div className="space-y-4">
+        {/* Handover OTP — visible once a rider has been assigned. Customer
+            reads this 4-digit code to the rider at the door so the system
+            can confirm the right person received the goods. */}
+        {ds !== 'unassigned' && ds !== 'delivered' && order.handover_otp && (
+          <HandoverCode title={L('Read this code to the delivery boy at your door', 'డోర్ వద్ద డెలివరీ బాయ్‌కు ఈ కోడ్ చెప్పండి')} code={order.handover_otp} />
+        )}
+
+        {ds === 'delivered' && <DoneBanner title={L('Delivered', 'డెలివరీ అయింది')} at={formatAt(order.delivered_at)} />}
+
+        <OrderSteps current={current} steps={steps.map((s) => ({ label: s.label, sub: s.sub, at: formatAt(s.at) }))} />
+
+        <DeliveryAddress order={order} />
+
+        {/* Rider contact — only when assigned (and not yet delivered) */}
+        {order.rider && ds !== 'delivered' && (
+          <div className="border-t border-gg-line pt-4">
+            <p className="text-[13px] text-gg-muted">{L('Delivery boy', 'డెలివరీ బాయ్')}</p>
+            <p className="text-[15px] font-semibold text-gg-primary mt-0.5">{order.rider.name || L('Your delivery partner', 'మీ డెలివరీ భాగస్వామి')}</p>
+            <a href={`tel:${order.rider.phone}`} className={`${ORDER_PRIMARY} mt-3`}>
+              <CallIcon /> {L('Call', 'కాల్')} · {order.rider.phone}
+            </a>
+          </div>
+        )}
       </div>
+    </OrderCardBox>
+  )
+}
 
-      {/* Handover OTP — visible once a rider has been assigned. Customer
-          reads this 4-digit code to the rider at the door so the system
-          can confirm the right person received the goods. */}
-      {ds !== 'unassigned' && ds !== 'delivered' && order.handover_otp && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl px-4 py-3 text-center">
-          <p className="text-[10px] font-bold text-amber-800 uppercase tracking-wide">
-            {L('Read this code to the delivery boy at your door', 'డోర్ వద్ద డెలివరీ బాయ్‌కు ఈ కోడ్ చెప్పండి')}
-          </p>
-          <p className="text-4xl font-black tracking-widest text-amber-900 mt-2 font-mono">
-            {order.handover_otp}
-          </p>
-        </div>
-      )}
+/** Finished — shown above the timeline, for every kind of order. */
+function DoneBanner({ title, at, note }: { title: string; at: string; note?: string }) {
+  return (
+    <div className="bg-gg-success-bg text-gg-on-success-bg rounded-2xl px-4 py-3 text-center">
+      <p className="text-[15px] font-bold">{title}</p>
+      {at && <p className="text-[13px] mt-0.5">{at}</p>}
+      {note && <p className="text-[13px] mt-1 leading-snug">{note}</p>}
+    </div>
+  )
+}
 
-      {ds === 'delivered' && (
-        <div className="bg-green-50 border border-green-200 rounded-2xl px-4 py-3 text-center">
-          <p className="text-sm font-extrabold text-green-800">✓ Delivered</p>
-          <p className="text-xs text-green-700 mt-0.5">{formatAt(order.delivered_at)}</p>
-        </div>
-      )}
-
-      {/* Status timeline */}
-      <ol className="space-y-2">
-        {steps.map((s, idx) => {
-          const reached = idx <= current
-          const isCurrent = idx === current
-          return (
-            <li key={s.key} className="flex items-start gap-3">
-              <div className="flex flex-col items-center pt-0.5">
-                <span className={`w-3 h-3 rounded-full ${reached ? 'bg-green-700' : 'bg-gray-200'} ${isCurrent ? 'ring-2 ring-green-200' : ''}`} />
-                {idx < steps.length - 1 && (
-                  <span className={`w-0.5 flex-1 mt-0.5 ${idx < current ? 'bg-green-700' : 'bg-gray-200'}`} style={{ minHeight: 14 }} />
-                )}
-              </div>
-              <div className="flex-1 pb-1">
-                <p className={`text-xs font-bold ${reached ? 'text-gray-900' : 'text-gray-400'}`}>{s.label}</p>
-                <p className="text-[10px] text-gray-500 leading-snug">{s.sub}</p>
-                {s.at && reached && (
-                  <p className="text-[10px] text-gray-400 mt-0.5">{formatAt(s.at)}</p>
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
-
-      {/* Delivery address (always visible — confirms what consumer entered) */}
-      {order.delivery_address && (
-        <div className="border-t border-gray-100 pt-3">
-          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-1">{L('Delivering to', 'డెలివరీ చిరునామా')}</p>
-          <p className="text-xs text-gray-800 leading-snug whitespace-pre-line">{order.delivery_address}</p>
-          {order.delivery_city && (
-            <p className="text-xs text-gray-600 mt-0.5">🏙️ {order.delivery_city}</p>
-          )}
-          {order.delivery_landmark && (
-            <p className="text-xs text-gray-600 mt-0.5">📍 {order.delivery_landmark}</p>
-          )}
-          {order.delivery_pincode && (
-            <p className="text-xs text-gray-600">PIN: {order.delivery_pincode}</p>
-          )}
-        </div>
-      )}
-
-      {/* Rider contact — only when assigned (and not yet delivered) */}
-      {order.rider && ds !== 'delivered' && (
-        <div className="border-t border-gray-100 pt-3">
-          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{L('Delivery boy', 'డెలివరీ బాయ్')}</p>
-          <p className="text-sm font-bold text-gray-900 mt-1">{order.rider.name || 'Your delivery partner'}</p>
-          <a
-            href={`tel:${order.rider.phone}`}
-            className="mt-2 w-full inline-flex items-center justify-center gap-2 bg-blue-600 text-white font-bold py-3 rounded-xl text-sm active:bg-blue-700"
-          >
-            📞 Call · {order.rider.phone}
-          </a>
-        </div>
-      )}
+// Confirms the address the buyer entered. Also on farmer-delivered orders
+// (2026-12-24): it used to show only once a rider was assigned.
+function DeliveryAddress({ order }: { order: Order }) {
+  const { L } = useLang()
+  if (!order.delivery_address) return null
+  const rest = [order.delivery_landmark, order.delivery_city].filter(Boolean).join(', ')
+  return (
+    <div className="border-t border-gg-line pt-4">
+      <p className="text-[13px] text-gg-muted mb-1.5">{L('Delivering to', 'డెలివరీ చిరునామా')}</p>
+      <OrderLine icon={<PinIcon />}>
+        <span className="whitespace-pre-line">{order.delivery_address}</span>
+        {rest && <span className="block text-gg-muted">{rest}</span>}
+        {order.delivery_pincode && <span className="block text-gg-muted">PIN: {order.delivery_pincode}</span>}
+        {order.delivery_alt_phone && <span className="block text-gg-muted">{L('Alternate phone', 'ప్రత్యామ్నాయ ఫోన్')}: {order.delivery_alt_phone}</span>}
+      </OrderLine>
     </div>
   )
 }
@@ -985,76 +786,41 @@ function OrderStatusPanel({ order }: { order: Order }) {
   steps.forEach((s, i) => { if (s.done) current = i })
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-4">
-      {/* Header — mirrors the home-delivery panel so every order type's tracker
-          looks the same, just with the icon/label for this fulfilment type. */}
-      <div className="flex items-center gap-2">
-        <span className="text-base">{order.delivery_type === 'home_delivery' ? '🛵' : isShippedFlow ? '📦' : '🧺'}</span>
-        <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-          {order.delivery_type === 'home_delivery'
-            ? L('Home delivery', 'ఇంటి డెలివరీ')
-            : isShippedFlow ? L('Courier delivery', 'కొరియర్ డెలివరీ') : L('Farm pickup', 'ఫామ్ పికప్')}
-        </p>
-      </div>
-
-      {/* Handover code — the buyer reads this to the farmer at handover (at the
-          farm for pickup, or at the door for farmer-driven delivery). The farmer
-          types it into their order to complete it; the buyer never marks the
-          order themselves. Shown while approved and not yet completed. */}
-      {approved && !delivered && order.handover_otp && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl px-4 py-3 text-center">
-          <p className="text-[10px] font-bold text-amber-800 uppercase tracking-wide">
-            {isShippedFlow
+    <OrderCardBox
+      title={order.delivery_type === 'home_delivery'
+        ? L('Home delivery', 'ఇంటి డెలివరీ')
+        : isShippedFlow ? L('Courier delivery', 'కొరియర్ డెలివరీ') : L('Farm pickup', 'ఫామ్ పికప్')}
+    >
+      <div className="space-y-4">
+        {/* Handover code — the buyer reads this to the farmer at handover (at
+            the farm for pickup, or at the door for farmer-driven delivery). The
+            farmer types it into their order to complete it; the buyer never
+            marks the order themselves. Shown while approved and not completed. */}
+        {approved && !delivered && order.handover_otp && (
+          <HandoverCode
+            title={isShippedFlow
               ? L('Show this code to the farmer at delivery', 'డెలివరీ సమయంలో రైతుకు ఈ కోడ్ చూపించండి')
               : L('Show this code to the farmer at pickup', 'పికప్ సమయంలో రైతుకు ఈ కోడ్ చూపించండి')}
-          </p>
-          <p className="text-4xl font-black tracking-widest text-amber-900 mt-2 font-mono">
-            {order.handover_otp}
-          </p>
-          <p className="text-[10px] text-amber-700 mt-1 leading-snug">
-            {L('The farmer enters it to complete your order.', 'మీ ఆర్డర్ పూర్తి చేయడానికి రైతు దీన్ని నమోదు చేస్తారు.')}
-          </p>
-        </div>
-      )}
+            code={order.handover_otp}
+            note={L('The farmer enters it to complete your order.', 'మీ ఆర్డర్ పూర్తి చేయడానికి రైతు దీన్ని నమోదు చేస్తారు.')}
+          />
+        )}
 
-      {/* Prominent completion banner once the order is resolved — same style as
-          the "Delivered" banner on the home-delivery tracker. */}
-      {delivered && (
-        <div className="bg-green-50 border border-green-200 rounded-2xl px-4 py-3 text-center">
-          <p className="text-sm font-extrabold text-green-800">
-            ✓ {isShippedFlow ? L('Delivered', 'డెలివరీ అయింది') : L('Collected', 'తీసుకువెళ్ళారు')}
-          </p>
-          <p className="text-xs text-green-700 mt-0.5">{fmt(order.received_at || order.collected_at)}</p>
-          {farmerResolved && (
-            <p className="text-[11px] text-green-800 mt-1 leading-snug">
-              {byFarmer}. {L('If you did not receive this order, use Report a problem below.', 'మీకు ఈ ఆర్డర్ అందకపోతే, కింద "సమస్యను నివేదించండి" నొక్కండి.')}
-            </p>
-          )}
-        </div>
-      )}
+        {delivered && (
+          <DoneBanner
+            title={isShippedFlow ? L('Delivered', 'డెలివరీ అయింది') : L('Collected', 'తీసుకువెళ్ళారు')}
+            at={fmt(order.received_at || order.collected_at)}
+            note={farmerResolved
+              ? `${byFarmer}. ${L('If you did not receive this order, use Report a problem below.', 'మీకు ఈ ఆర్డర్ అందకపోతే, కింద "సమస్యను నివేదించండి" నొక్కండి.')}`
+              : undefined}
+          />
+        )}
 
-      <ol className="space-y-2">
-        {steps.map((s, idx) => {
-          const reached = idx <= current
-          const isCurrent = idx === current
-          return (
-            <li key={s.label} className="flex items-start gap-3">
-              <div className="flex flex-col items-center pt-0.5">
-                <span className={`w-3 h-3 rounded-full ${reached ? 'bg-green-700' : 'bg-gray-200'} ${isCurrent ? 'ring-2 ring-green-200' : ''}`} />
-                {idx < steps.length - 1 && (
-                  <span className={`w-0.5 mt-0.5 ${idx < current ? 'bg-green-700' : 'bg-gray-200'}`} style={{ minHeight: 14 }} />
-                )}
-              </div>
-              <div className="flex-1 pb-1">
-                <p className={`text-xs font-bold ${reached ? 'text-gray-900' : 'text-gray-400'}`}>{s.label}</p>
-                <p className="text-[10px] text-gray-500 leading-snug">{s.sub}</p>
-                {s.at && reached && <p className="text-[10px] text-gray-400 mt-0.5">{s.at}</p>}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
-    </div>
+        <OrderSteps steps={steps} current={current} />
+
+        {isShippedFlow && <DeliveryAddress order={order} />}
+      </div>
+    </OrderCardBox>
   )
 }
 
@@ -1085,11 +851,9 @@ function RefundPanel({ order }: { order: Order }) {
   // refund is not under way — no progress bar, just what happens next.
   if (rs === VERIFY_PAYMENT) {
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-1.5">
-        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-          {L(`💸 Refund of ₹${amount} after payment check`, `💸 చెల్లింపు తనిఖీ తర్వాత ₹${amount} రీఫండ్`)}
-        </span>
-        <p className="text-sm text-amber-900 leading-snug">
+      <div className="bg-gg-warn-bg text-gg-on-warn-bg rounded-2xl p-4">
+        <p className="text-[15px] font-semibold leading-snug">{L(`Refund of ₹${amount} after payment check`, `చెల్లింపు తనిఖీ తర్వాత ₹${amount} రీఫండ్`)}</p>
+        <p className="text-[14px] mt-1 leading-snug">
           {L('The farmer will check that your UPI payment reached them. Once it is confirmed, your money is sent back.', 'మీ UPI చెల్లింపు అందిందో లేదో రైతు చూస్తారు. నిర్ధారించిన తర్వాత మీ డబ్బు తిరిగి పంపిస్తారు.')}
         </p>
       </div>
@@ -1098,11 +862,9 @@ function RefundPanel({ order }: { order: Order }) {
 
   if (failed) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-1.5">
-        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800">
-          {L('⚠️ Refund failed', 'రీఫండ్ విఫలమైంది')}
-        </span>
-        <p className="text-sm text-red-800 leading-snug">
+      <div className="bg-red-50 text-red-900 rounded-2xl p-4">
+        <p className="text-[15px] font-semibold">{L('Refund failed', 'రీఫండ్ విఫలమైంది')}</p>
+        <p className="text-[14px] mt-1 leading-snug">
           {L(`Your refund of ₹${amount} could not be processed. Please contact support and we'll fix it.`, `మీ ₹${amount} రీఫండ్ ప్రాసెస్ కాలేదు. దయచేసి సపోర్ట్‌ను సంప్రదించండి, మేము సరి చేస్తాం.`)}
         </p>
       </div>
@@ -1110,49 +872,22 @@ function RefundPanel({ order }: { order: Order }) {
   }
 
   return (
-    <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
-          💸 Refund of ₹{amount}
-        </span>
-        {refundedAt && <span className="text-[10px] text-purple-500">{refundedAt}</span>}
-      </div>
-
-      <ol className="space-y-2">
-        {steps.map((s, idx) => {
-          const reached = idx <= current
-          const isCurrent = idx === current
-          return (
-            <li key={s.label} className="flex items-start gap-3">
-              <div className="flex flex-col items-center pt-0.5">
-                <span className={`w-3 h-3 rounded-full ${reached ? 'bg-purple-600' : 'bg-purple-200'} ${isCurrent ? 'ring-2 ring-purple-200' : ''}`} />
-                {idx < steps.length - 1 && (
-                  <span className={`w-0.5 mt-0.5 ${idx < current ? 'bg-purple-600' : 'bg-purple-200'}`} style={{ minHeight: 14 }} />
-                )}
-              </div>
-              <div className="flex-1 pb-1">
-                <p className={`text-xs font-bold ${reached ? 'text-purple-900' : 'text-purple-300'}`}>{s.label}</p>
-                <p className="text-[10px] text-purple-500 leading-snug">{s.sub}</p>
-              </div>
-            </li>
-          )
-        })}
-      </ol>
+    <OrderCardBox title={L(`Refund of ₹${amount}`, `₹${amount} రీఫండ్`)}>
+      {refundedAt && <p className="text-[13px] text-gg-muted -mt-2 mb-3">{refundedAt}</p>}
+      <OrderSteps steps={steps} current={current} />
 
       {/* On a buyer cancellation the platform fee is withheld — show it clearly
           so the refund total is never mistaken for the full amount paid. A
           farmer decline refunds in full, so this note is cancel-only. */}
       {order.status === 'cancelled' && (order.platform_fee ?? 0) > 0 && (
-        <p className="text-[11px] text-gray-600 leading-snug border-t border-purple-100 pt-2">
+        <p className="text-[13px] text-gg-muted leading-snug border-t border-gg-line pt-3 mt-4">
           {L('Platform fee of ', 'రద్దు చేసినప్పుడు ')}
-          <span className="font-bold text-red-600">₹{order.platform_fee}</span>
+          <b className="font-semibold text-gg-primary">₹{order.platform_fee}</b>
           {L(' is not refunded on a cancellation.', ' ప్లాట్‌ఫామ్ ఫీజు తిరిగి ఇవ్వబడదు.')}
         </p>
       )}
 
-      {order.refund_id && (
-        <p className="text-[10px] text-purple-400 font-mono border-t border-purple-100 pt-2">Ref: {order.refund_id}</p>
-      )}
-    </div>
+      {order.refund_id && <p className="text-[12px] text-gg-muted break-all border-t border-gg-line pt-3 mt-3">Ref: {order.refund_id}</p>}
+    </OrderCardBox>
   )
 }
