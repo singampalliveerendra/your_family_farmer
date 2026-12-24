@@ -59,7 +59,9 @@ export default function RoleGateModal() {
             onClick={() => choose('farmer')}
             className="w-full bg-amber-600 text-white font-extrabold py-4 rounded-2xl text-base active:bg-amber-700 flex items-center justify-center gap-2 leading-tight"
           >
-            {L("🧑‍🌾 I'm a Farmer", '🧑‍🌾 నేను రైతుని')}
+            {/* Both languages: this box opens in English, and a farmer who reads
+                only Telugu has to find this button. */}
+            {L("🧑‍🌾 I'm a Farmer · నేను రైతుని", '🧑‍🌾 నేను రైతుని')}
           </button>
         </div>
 

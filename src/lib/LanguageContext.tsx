@@ -1,7 +1,10 @@
 'use client'
 
 import { createContext, useContext, useState, useLayoutEffect, ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 import { t, Language, TranslationKey } from './translations'
+import { defaultLang, readSellerType } from './defaultLang'
+import type { SellerRole } from './buyerView'
 
 type LanguageContextType = {
   lang: Language
@@ -14,16 +17,14 @@ type LanguageContextType = {
   L: (en: string, te: string) => string
 }
 
-// Telugu is the default. Nearly every buyer and farmer in the districts this
-// serves reads Telugu first, so English is the opt-in, not the baseline. The
-// fallback below only applies outside a LanguageProvider; the real default is
-// the useState seed in the provider.
+// Only applies outside a LanguageProvider. The real default is in defaultLang.ts:
+// English, and Telugu for farmers.
 const LanguageContext = createContext<LanguageContextType>({
-  lang: 'te',
+  lang: 'en',
   setLang: () => {},
-  tx: t.te,
-  bi: (key) => (t.te as Record<string, string>)[key] ?? t.en[key] ?? '',
-  L: (_en, te) => te,
+  tx: t.en,
+  bi: (key) => t.en[key] ?? '',
+  L: (en) => en,
 })
 
 // Mirror the language into a (non-HttpOnly) cookie so server routes — which
@@ -35,35 +36,35 @@ function writeLangCookie(lang: Language) {
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  // Telugu until told otherwise. Seeding the state (rather than flipping it in
-  // the effect below) keeps the server-rendered markup and the first client
-  // render in the same language, so there is no English flash before Telugu
-  // paints — which on a slow 4G phone would be most of the first second.
-  // Someone who chose English is covered by the `lang-wait` class instead: the
-  // server's Telugu words stay unpainted until the switch below is on screen.
-  const [lang, setLangState] = useState<Language>('te')
+  // First render = the page's own default, the same as the server's HTML. What
+  // this person picked, or that a farmer is signed in here, is only known in the
+  // browser: the layout effect applies it before anything is painted, and the
+  // `lang-wait` class (app/layout.tsx) covers the server's words until then.
+  const pathname = usePathname()
+  const [picked, setPicked] = useState<Language | null>(null)
+  const [seller, setSeller] = useState<SellerRole | null>(null)
+  const [ready, setReady] = useState(false)
+  const lang = picked ?? defaultLang(pathname, seller)
 
-  // Layout effect: the switch to English lands before the browser paints.
+  // Again on every page: signing in or out as a farmer changes the default.
   useLayoutEffect(() => {
-    const saved = typeof window !== 'undefined' ? localStorage.getItem('yff_lang') : null
-    if (saved === 'en' || saved === 'te') {
-      setLangState(saved)
-      writeLangCookie(saved)
-    } else {
-      // Never chosen. Write the default out so server routes localise their
-      // error messages to Telugu too, instead of falling back to English.
-      writeLangCookie('te')
-    }
-  }, [])
+    let saved: string | null = null
+    try { saved = localStorage.getItem('yff_lang') } catch { /* storage blocked */ }
+    if (saved === 'en' || saved === 'te') setPicked(saved)
+    setSeller(readSellerType())
+    setReady(true)
+  }, [pathname])
 
+  // Server routes answer in the language on screen, picked or not.
   useLayoutEffect(() => {
-    if (lang === 'en') document.documentElement.classList.remove('lang-wait')
-  }, [lang])
+    if (!ready) return
+    document.documentElement.classList.remove('lang-wait')
+    writeLangCookie(lang)
+  }, [ready, lang])
 
   const setLang = (next: Language) => {
-    setLangState(next)
-    if (typeof window !== 'undefined') localStorage.setItem('yff_lang', next)
-    writeLangCookie(next)
+    setPicked(next)
+    try { localStorage.setItem('yff_lang', next) } catch { /* storage blocked */ }
   }
 
   const tx = t[lang]
