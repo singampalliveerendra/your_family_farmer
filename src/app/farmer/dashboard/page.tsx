@@ -41,7 +41,8 @@ import { isLikelyUrl, normalizeUrl, linkHost } from '@/lib/links'
 import { cleanOtherLinks, MAX_LINK_LABEL, MAX_LINK_URL, MAX_OTHER_LINKS, type OtherLink } from '@/lib/farmerLinks'
 import { formatQty, stepUp, stepDown } from '@/lib/saleStep'
 import { isMissingColumnError } from '@/lib/missingColumn'
-import { previewNum, resolveSaleStep, previewAvailability, previewTiers } from '@/lib/previewModel'
+import { previewNum, resolveSaleStep, previewAvailability, previewTiers, type PreviewTier } from '@/lib/previewModel'
+import { buyMoreTiers } from '@/lib/priceTiers'
 import { formatHarvestDate, nextHarvestDate } from '@/lib/harvestSchedule'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
 import ShareProduceButton from '@/components/farmer/ShareProduceButton'
@@ -3761,13 +3762,13 @@ function PreviewPageView({ data, qty, setQty }: PreviewViewProps) {
   const { soldOut, atMax } = previewAvailability(stock, qty)
 
   // The same "buy more, save more" table the buyer's page builds.
-  const tiers = previewTiers(data).map((t) => ({
-    label:
-      t.kind === 'base' ? `${L('Up to', 'వరకు')} ${formatQty(t.qty)} ${unitLabel}`
-      : t.kind === 'mid' ? `${formatQty(t.qty)}+ ${unitLabel}`
-      : L('Bulk', 'బల్క్'),
-    price: t.price,
-  }))
+  const rows = previewTiers(data)
+  const row = (kind: PreviewTier['kind']) => rows.find((t) => t.kind === kind)
+  const tiers = buyMoreTiers({
+    price_tier_1_qty: row('base')?.qty, price_tier_1_price: row('base')?.price,
+    price_tier_2_qty: row('mid')?.qty, price_tier_2_price: row('mid')?.price,
+    price_tier_3_price: row('bulk')?.price,
+  }, unitLabel, L)
 
   return (
     <>
