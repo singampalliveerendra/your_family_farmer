@@ -1,3 +1,5 @@
+import { slugHasPhone } from '@/lib/farmerSlug'
+import { oldLinkOwner } from '@/lib/oldFarmerLink'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSeller, svc } from '@/lib/sellerAuth'
 import { FARMER_SELF_COLUMNS } from '@/lib/farmerColumns'
@@ -50,6 +52,8 @@ export async function PATCH(req: NextRequest) {
 
   const { patch, refused } = sellerProfilePatch(body)
   if (refused.length) console.warn('[YFF farmer/profile] refused keys:', refused.join(', '))
+  // A link never carries a phone number: keep the one they have.
+  if (slugHasPhone(String(patch.slug ?? ''))) delete patch.slug
   if (!Object.keys(patch).length) return NextResponse.json({ ok: true, farmer: null })
 
   if ('name' in patch && (typeof patch.name !== 'string' || !patch.name.trim())) {
@@ -59,7 +63,8 @@ export async function PATCH(req: NextRequest) {
     const slug = String(patch.slug ?? '').trim().toLowerCase()
     if (!SLUG_RE.test(slug) || slug.length > 80) return NextResponse.json({ error: t('That page link is not valid.', 'ఆ పేజీ లింక్ సరైనది కాదు.') }, { status: 400 })
     const { data: taken } = await supabase.from('farmers').select('id').eq('slug', slug).neq('id', me.id).maybeSingle()
-    if (taken) return NextResponse.json({ error: t('That page link is already taken.', 'ఆ పేజీ లింక్ ఇప్పటికే వాడుకలో ఉంది.') }, { status: 409 })
+    const oldOwner = taken ? null : await oldLinkOwner(supabase, slug)
+    if (taken || (oldOwner && oldOwner !== me.id)) return NextResponse.json({ error: t('That page link is already taken.', 'ఆ పేజీ లింక్ ఇప్పటికే వాడుకలో ఉంది.') }, { status: 409 })
     patch.slug = slug
   }
   // Extra links: only a clean list is ever stored (safe hrefs, max 5) — the

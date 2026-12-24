@@ -3,7 +3,8 @@ import { farmAreas } from '@/lib/farmArea'
 import { retailRows } from '@/lib/wholesaleVisibility'
 import { sellerOpen, type SellerVis } from '@/lib/sellerVisibility'
 import { FARMER_PUBLIC_COLUMNS } from '@/lib/farmerColumns'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import { currentSlugFor } from '@/lib/oldFarmerLink'
 
 // Rebuilt at most once a minute (ISR) instead of on every visit. This is the
 // page every shared link and QR code opens, and it reads only public data — no
@@ -77,7 +78,12 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
     .eq('active', true)
     .single()
 
-  if (!farmer) notFound()
+  if (!farmer) {
+    // An old link (a printed QR code, a WhatsApp message): on to today's page.
+    const now = await currentSlugFor(slug)
+    if (now) redirect(`/farmer/${now}`)
+    notFound()
+  }
 
   // A rough farm point (~5 km grid, never the exact farm) for the buyer's
   // "transport to you" on each produce (src/lib/farmArea.ts, 2026-11-05).
