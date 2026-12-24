@@ -1,5 +1,6 @@
 'use client'
 
+import { newFarmerSlug, slugHasPhone } from '@/lib/farmerSlug'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
@@ -1379,19 +1380,9 @@ function ProfileEditModal({
     setLoading(true)
     setError('')
 
-    // Build unique slug from name if current slug is still auto-generated
-    const isAutoSlug = /^f-\d{10}-[a-z0-9]{4}$/.test(farmer.slug ?? '')
-    const baseSlug = name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '')
-      .slice(0, 40) || 'farmer'
-    let newSlug = farmer.slug
-    if (isAutoSlug && baseSlug) {
-      const rand = Math.random().toString(36).slice(2, 5)
-      newSlug = `${baseSlug}-${rand}`
-    }
+    // The page link stays the same for good (QR codes, shared links). Only one
+    // that still has the phone number in it is replaced; the old one redirects.
+    const newSlug = slugHasPhone(farmer.slug) ? newFarmerSlug(name) : farmer.slug
 
     // Upload photos in parallel
     const [coverRes, avatarRes, certRes, bizCertRes, orgCertRes] = await Promise.all([

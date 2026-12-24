@@ -1,3 +1,4 @@
+import { newFarmerSlug } from '@/lib/farmerSlug'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { hashPassword } from '@/lib/password'
@@ -72,8 +73,7 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const rand = Math.random().toString(36).slice(2, 6)
-  const slug = `f-${phone}-${rand}`
+  const slug = newFarmerSlug(name)
   const password_hash = hashPassword(password)
 
   const { data: created, error: insertErr } = await supabase
