@@ -1,17 +1,21 @@
 'use client'
 
-import { addPriceTag, cartPackFields, packTierLines } from '@/lib/packPricing'
+import { addPriceTag, cartPackFields, packPriceTag } from '@/lib/packPricing'
+import { buyMoreTiers } from '@/lib/priceTiers'
 import { reachFor, type Reachability } from '@/lib/retailReach'
 import { useSavedBuyer } from '@/lib/savedBuyer'
 import { farmerCoords } from '@/lib/location'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { useLang } from '@/lib/LanguageContext'
 import { localizeText } from '@/lib/textTranslations'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
-import { normalizeStep, stepDown, stepUp } from '@/lib/saleStep'
+import { formatQty, normalizeStep, stepDown, stepUp } from '@/lib/saleStep'
+import { CART_CARD, CART_INPUT, CartAlert, LeafIcon, PinIcon, TruckIcon } from '@/components/consumer/CartParts'
+import { CalendarIcon, ORDER_DANGER, ORDER_PLAIN, ORDER_PRIMARY, OrderLine, OrderTag } from '@/components/consumer/OrderParts'
+import { EmptyNote } from '@/components/farmer/ProfileParts'
 import { useCart, EditableQty } from '@/components/consumer/Cart'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
 import { isSoldOutWithHarvests } from '@/lib/produceStatus'
@@ -156,19 +160,12 @@ export default function ProduceTab({
   return (
     <div className="space-y-6">
       {available.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <span className="bg-green-700 text-white text-xs font-bold px-3 py-1 rounded-full">
-              {tx.availableNow}
-            </span>
-          </div>
-          <div className="space-y-3">
+        <Shelf title={tx.availableNow} count={available.length}>
             {available.map((item) => (
               <ProduceCard
                 key={item.id}
                 item={item}
                 review={produceReviews?.[item.id]}
-                farmerInfo={farmerCartInfo}
                 reach={reachOf(item)}
                 onAddToCart={() => addItem({
                   listingId: item.id,
@@ -193,18 +190,11 @@ export default function ProduceTab({
                 onDelete={isEditMode ? () => handleDelete(item.id) : undefined}
               />
             ))}
-          </div>
-        </div>
+        </Shelf>
       )}
 
       {soldOut.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <span className="bg-gray-200 text-gray-600 text-xs font-bold px-3 py-1 rounded-full">
-              {L('Sold out', 'అయిపోయింది')}
-            </span>
-          </div>
-          <div className="space-y-3">
+        <Shelf title={L('Sold out', 'అయిపోయింది')} count={soldOut.length}>
             {soldOut.map((item) => (
               // No onAddToCart → the card renders without an Add button; Delete
               // still shows in edit mode so the farmer can clear old produce.
@@ -212,43 +202,45 @@ export default function ProduceTab({
                 key={item.id}
                 item={item}
                 review={produceReviews?.[item.id]}
-                farmerInfo={farmerCartInfo}
                 soldOut
                 onDelete={isEditMode ? () => handleDelete(item.id) : undefined}
               />
             ))}
-          </div>
-        </div>
+        </Shelf>
       )}
 
       {comingSoon.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <span className="bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full">
-              {tx.comingSoon}
-            </span>
-          </div>
-          <div className="space-y-3">
+        <Shelf title={tx.comingSoon} count={comingSoon.length}>
             {comingSoon.map((item) => (
               <ComingSoonCard
                 key={item.id}
                 item={item}
-                farmerId={item.id}
+                farmerId={f.id ?? ''}
                 onDelete={isEditMode ? () => handleDelete(item.id) : undefined}
               />
             ))}
-          </div>
-        </div>
+        </Shelf>
       )}
 
       {listings.length === 0 && (
-        <div className="text-center py-6 text-gray-400 text-sm">{tx.noProduceListed}</div>
+        <EmptyNote>{tx.noProduceListed}</EmptyNote>
       )}
 
       {isEditMode && f.id && (
         <AddProduceForm farmerId={f.id} onAdded={handleProduceAdded} />
       )}
     </div>
+  )
+}
+
+function Shelf({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="space-y-3">
+      <h2 className="gg-serif text-[19px] font-semibold text-gg-primary leading-tight">
+        {title} <span className="font-sans text-[14px] font-normal text-gg-muted">({count})</span>
+      </h2>
+      {children}
+    </section>
   )
 }
 
@@ -309,7 +301,7 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
     return (
       <button
         onClick={() => setOpen(true)}
-        className="w-full border-2 border-dashed border-green-300 rounded-xl py-4 text-green-700 text-sm font-semibold flex items-center justify-center gap-2 hover:border-green-500 hover:bg-green-50 transition-colors"
+        className="w-full min-h-[52px] border-2 border-dashed border-gg-line rounded-2xl text-gg-primary text-[15px] font-semibold flex items-center justify-center gap-2 active:bg-gg-surface-low"
       >
         <span className="text-lg">+</span> {L('Add your harvest', 'మీ కోత చేర్చండి')}
       </button>
@@ -317,21 +309,21 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
   }
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-4">
+    <div className={`${CART_CARD} p-4 space-y-4`}>
       <div className="flex items-center justify-between">
-        <h3 className="font-bold text-gray-800 text-sm">{L('Add harvest', 'కోత చేర్చండి')}</h3>
-        <button onClick={() => { reset(); setOpen(false) }} className="text-gray-400 text-lg leading-none">×</button>
+        <h3 className="gg-serif text-[17px] font-semibold text-gg-primary">{L('Add harvest', 'కోత చేర్చండి')}</h3>
+        <button onClick={() => { reset(); setOpen(false) }} aria-label={L('Close', 'మూసివేయి')} className="w-11 h-11 -my-2 -mr-2 text-gg-muted text-2xl leading-none">×</button>
       </div>
 
       {/* Emoji picker */}
       <div>
-        <p className="text-xs text-gray-500 mb-2">{L('Pick an icon', 'ఐకాన్ ఎంచుకోండి')}</p>
+        <p className="text-[13px] text-gg-muted mb-2">{L('Pick an icon', 'ఐకాన్ ఎంచుకోండి')}</p>
         <div className="flex flex-wrap gap-2">
           {EMOJI_OPTIONS.map((e) => (
             <button
               key={e}
               onClick={() => setEmoji(e)}
-              className={`w-9 h-9 rounded-lg text-xl flex items-center justify-center transition-all ${emoji === e ? 'bg-green-100 ring-2 ring-green-500' : 'bg-gray-50'}`}
+              className={`w-11 h-11 rounded-xl text-xl flex items-center justify-center ${emoji === e ? 'bg-gg-sage ring-2 ring-gg-primary' : 'bg-gg-surface-low'}`}
             >
               {e}
             </button>
@@ -346,14 +338,14 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
           placeholder={L('Harvest name', 'కోత పేరు (e.g. Papaya)')}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+          className={CART_INPUT}
         />
         <input
           type="text"
           placeholder={L('Variety (optional)', 'రకం')}
           value={variety}
           onChange={(e) => setVariety(e.target.value)}
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+          className={CART_INPUT}
         />
       </div>
 
@@ -364,14 +356,14 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
           placeholder={L('Price / kg (₹)', 'ధర / కేజీ (₹)')}
           value={price}
           onChange={(e) => setPrice(e.target.value)}
-          className="border border-gray-200 rounded-lg px-3 py-2 text-sm"
+          className={CART_INPUT}
         />
         <input
           type="number"
           placeholder={L('Stock (kg)', 'నిల్వ')}
           value={stock}
           onChange={(e) => setStock(e.target.value)}
-          className="border border-gray-200 rounded-lg px-3 py-2 text-sm"
+          className={CART_INPUT}
         />
       </div>
 
@@ -381,10 +373,10 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
           <button
             key={s}
             onClick={() => setStatus(s as 'available' | 'coming_soon')}
-            className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
+            className={`flex-1 min-h-[44px] rounded-xl text-[13px] font-semibold ${
               status === s
-                ? s === 'available' ? 'bg-green-700 text-white' : 'bg-amber-500 text-white'
-                : 'bg-gray-100 text-gray-600'
+                ? 'bg-gg-primary text-white'
+                : 'bg-gg-surface-mid text-gg-muted'
             }`}
           >
             {s === 'available' ? L('Available now', 'అందుబాటులో') : L('Coming soon', 'త్వరలో')}
@@ -393,18 +385,18 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
       </div>
 
       {error && (
-        <p className="text-center text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+        <CartAlert>{error}</CartAlert>
       )}
 
       {success ? (
-        <p className="text-center text-sm text-green-700 font-semibold py-1">
+        <p className="text-center text-[14px] text-gg-success font-semibold py-1">
           {L('✓ Added successfully!', 'చేర్చబడింది!')}
         </p>
       ) : (
         <button
           onClick={handleSubmit}
           disabled={loading || !name.trim()}
-          className="w-full bg-green-700 text-white text-sm font-semibold py-2.5 rounded-lg disabled:opacity-50"
+          className={ORDER_PRIMARY}
         >
           {loading ? L('Adding...', 'చేరుస్తోంది') : L('Add harvest', 'కోత చేర్చండి')}
         </button>
@@ -413,20 +405,12 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
   )
 }
 
-type FarmerCartInfo = {
-  farmerId: string
-  farmerName: string
-  farmerPhone: string
-  farmerVillage: string
-  farmerSlug: string
-  farmerPickupLocations: string[]
-  farmerUpiId?: string
-}
-
+// Tapping the photo, name or text opens the full product page. The description
+// and "How we grow" are cut to two lines here because that page has them whole
+// (a seller with 100+ items made this one endless).
 function ProduceCard({
   item,
   review,
-  farmerInfo,
   onAddToCart,
   onDelete,
   soldOut = false,
@@ -434,7 +418,6 @@ function ProduceCard({
 }: {
   item: Produce
   review?: ReviewSummary
-  farmerInfo: FarmerCartInfo
   /** How this produce reaches the buyer (transport charge / pickup only). */
   reach?: Reachability
   /** Adds one step of it (1 kg, 500 g, one pack). */
@@ -442,7 +425,7 @@ function ProduceCard({
   onDelete?: () => void
   soldOut?: boolean
 }) {
-  const { tx, lang, L } = useLang()
+  const { lang, L } = useLang()
   const { cart, setQty } = useCart()
   // Once this produce is in the cart we show a − qty + stepper instead of the
   // Add button, so buyers can adjust the amount inline (cart key = item.id).
@@ -450,214 +433,138 @@ function ProduceCard({
   const atMax = inCart?.stockQty != null && inCart.qty >= inCart.stockQty
   const step = normalizeStep(inCart?.saleStep, inCart?.unit)
   const unitLabel = localizeUnit(item.unit || 'kg', lang)
-  // Tapping the photo or name opens the full produce detail page (big hero image
-  // + harvest clock + reviews), the same page consumers reach from the grid.
   const detailHref = `/consumer/produce/${item.id}`
   // #12 — all photos for this produce (cover first).
   const gallery = (item.image_urls && item.image_urls.length ? item.image_urls : (item.image_url ? [item.image_url] : []))
     .filter(Boolean) as string[]
-
-  const bgColors: Record<string, string> = {
-    '🍅': 'bg-red-100', '🥬': 'bg-green-100', '🥭': 'bg-orange-100',
-    '🍆': 'bg-purple-100', '🥕': 'bg-orange-100', '🌽': 'bg-yellow-100',
-    '🍌': 'bg-yellow-100', '🫑': 'bg-green-100',
-  }
-  const emoji = item.emoji ?? '🌿'
-  const bg = bgColors[emoji] ?? 'bg-green-100'
-
-  const handleAdd = () => {
-    if (!onAddToCart) return
-    onAddToCart()
-  }
+  const name = localizeName(item.name, lang, item.translations)
+  const price = addPriceTag(item, lang)
+  const tiers = buyMoreTiers(item as Parameters<typeof buyMoreTiers>[0], unitLabel, L)
+  const tierUnit = packPriceTag(item as Parameters<typeof packPriceTag>[0]) ? L('pack', 'ప్యాక్') : unitLabel
+  const delivers = item.delivery_mode === 'courier' || item.delivery_mode === 'both'
+  const note = 'mt-0.5 text-[13px] text-gg-muted leading-snug whitespace-pre-line break-words line-clamp-2'
 
   return (
-    // Sold out dims the whole row a touch — enough to read as unavailable,
-    // still legible so the buyer can see what this farmer grows.
-    <div className={`bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm ${soldOut ? 'opacity-75' : ''}`}>
-      <div className="flex gap-3 p-3">
-        {gallery.length ? (
-          // #12 — inline swipeable strip: swipe right-to-left to see the rest of
-          // the photos without leaving the card; a tap opens the detail page.
-          <div className="relative w-14 h-14 flex-shrink-0">
-            <div className="w-14 h-14 rounded-xl overflow-hidden bg-gray-100 flex overflow-x-auto snap-x snap-mandatory scrollbar-hide">
+    <article className={`${CART_CARD} p-3 ${soldOut ? 'opacity-75' : ''}`}>
+      <div className="flex gap-3">
+        <div className="relative w-24 h-24 flex-shrink-0">
+          {gallery.length ? (
+            // #12 — swipe to see the other photos without leaving the card.
+            <div className="w-24 h-24 rounded-xl overflow-hidden bg-gg-surface-mid flex overflow-x-auto snap-x snap-mandatory scrollbar-hide">
               {gallery.map((url) => (
-                <Link
-                  key={url}
-                  href={detailHref}
-                  className="snap-center shrink-0 w-14 h-14"
-                  aria-label={L('View details', 'వివరాలు చూడండి')}
-                >
-                  <Image src={url} alt={item.name} width={56} height={56} className="w-14 h-14 object-cover" />
+                <Link key={url} href={detailHref} className="snap-center shrink-0 w-24 h-24" aria-label={L('View details', 'వివరాలు చూడండి')}>
+                  <Image src={url} alt="" width={96} height={96} className="w-24 h-24 object-cover" />
                 </Link>
               ))}
             </div>
-            {gallery.length > 1 && (
-              <span className="absolute bottom-0.5 right-0.5 bg-black/60 text-white text-[9px] font-bold px-1 rounded pointer-events-none">
-                📷 {gallery.length}
-              </span>
-            )}
-          </div>
-        ) : (
-          <Link href={detailHref} className={`${bg} rounded-xl w-14 h-14 flex items-center justify-center text-3xl flex-shrink-0`}>
-            {emoji}
-          </Link>
-        )}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <Link href={detailHref} className="min-w-0">
-              <h3 className="font-bold text-gray-900 text-sm hover:underline">{localizeName(item.name, lang, item.translations)}</h3>
-              {item.variety && <p className="text-xs text-gray-500">{localizeName(item.variety, lang, item.translations, 'variety')}</p>}
+          ) : (
+            <Link href={detailHref} aria-label={L('View details', 'వివరాలు చూడండి')} className="w-24 h-24 rounded-xl bg-gg-sage text-gg-primary flex items-center justify-center text-4xl">
+              {item.emoji && item.emoji !== '🌿' ? <span aria-hidden>{item.emoji}</span> : <span className="[&>svg]:w-7 [&>svg]:h-7"><LeafIcon /></span>}
             </Link>
-            {soldOut ? (
-              <span className="text-[11px] font-semibold text-red-600 bg-red-50 rounded-full px-2 py-0.5 flex-shrink-0">
-                {L('Sold out', 'అయిపోయింది')}
-              </span>
-            ) : item.stock_qty !== undefined ? (
-              <span className="text-xs text-gray-500 flex-shrink-0">{item.stock_qty} {tx.stockLeft}</span>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap gap-1 mt-1.5">
-            {review && review.count > 0 && (
-              <span className="bg-yellow-100 text-yellow-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">
-                ⭐ {review.avg} ({review.count})
-              </span>
-            )}
-            {item.method && (
-              <span className="bg-green-100 text-green-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">{item.method}</span>
-            )}
-            {item.pesticide_result && (
-              <span className="bg-blue-100 text-blue-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">{item.pesticide_result}</span>
-            )}
-            {item.soil_ph != null && (
-              <span className="bg-purple-100 text-purple-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">pH {item.soil_ph}</span>
-            )}
-            {item.brix && (
-              <span className="bg-amber-100 text-amber-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">BRIX {item.brix}</span>
-            )}
-            {(item.delivery_mode === 'courier' || item.delivery_mode === 'both') && (
-              <span className="bg-blue-100 text-blue-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">
-                🛵 {(item.delivery_charge ?? 0) > 0 ? `Delivery ₹${item.delivery_charge}` : L('Free delivery', 'ఉచిత డెలివరీ')}
-                {item.delivery_radius_km ? ` · ${item.delivery_radius_km}km` : ''}
-              </span>
-            )}
-            {reach?.kind === 'transport' && (
-              <span className="bg-[#e5ecf3] text-[#27486a] text-[10px] font-bold px-2 py-0.5 rounded-full">
-                🚚 {reach.charge > 0 ? L(`₹${reach.charge} transport to you`, `మీకు రవాణా ₹${reach.charge}`) : L('Free transport to you', 'మీకు రవాణా ఉచితం')}
-              </span>
-            )}
-            {reach?.kind === 'out_of_range' && (
-              <span className="bg-gray-100 text-gray-600 text-[10px] font-semibold px-2 py-0.5 rounded-full">
-                📍 {L('Pickup only for you', 'మీకు పికప్ మాత్రమే')}
-              </span>
-            )}
-          </div>
-          {item.description && (
-            <p className="text-xs text-gray-600 mt-2 leading-snug whitespace-pre-line">
-              {localizeText(item.description, lang, item.translations, 'description')}
+          )}
+          {gallery.length > 1 && (
+            <span className="absolute bottom-1 right-1 bg-black/60 text-white text-[11px] font-semibold px-1.5 rounded-md pointer-events-none">1/{gallery.length}</span>
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <Link href={detailHref} className="block">
+            <h3 className="gg-serif text-[17px] font-semibold text-gg-primary leading-snug break-words">{name}</h3>
+            {item.variety && <p className="text-[13px] text-gg-muted leading-snug">{localizeName(item.variety, lang, item.translations, 'variety')}</p>}
+          </Link>
+          {price && (
+            <p className="mt-1 flex items-baseline flex-wrap gap-x-2 text-gg-primary tabular-nums">
+              <span className="text-[17px] font-bold">{price.price}<span className="text-[13px] font-medium text-gg-muted"> / {price.per}</span></span>
+              {/* Sold by the half kilo: the kilo price stays next to it. */}
+              {price.perUnit && <span className="text-[13px] text-gg-muted">{price.perUnit}</span>}
             </p>
           )}
-          {item.how_we_grow && (
-            <div className="mt-2">
-              <p className="text-[10px] font-bold text-green-700 uppercase tracking-wide">🌱 {L('How we grow', 'మేము ఎలా పండిస్తాము')}</p>
-              <p className="text-xs text-gray-600 leading-snug whitespace-pre-line">{localizeText(item.how_we_grow, lang, item.translations, 'how_we_grow')}</p>
-            </div>
-          )}
-          {review?.latest?.text && (
-            <div className="mt-2 bg-gray-50 rounded-lg px-2.5 py-1.5">
-              <p className="text-[11px] text-gray-700 leading-snug">
-                <span className="text-yellow-500">{'★'.repeat(Math.max(0, Math.min(5, review.latest.stars)))}</span>{' '}
-                “{review.latest.text}”
-              </p>
-              <p className="text-[10px] text-gray-400 mt-0.5">— {review.latest.name}</p>
-            </div>
+          {(soldOut || item.stock_qty != null || (review && review.count > 0)) && (
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-gg-muted">
+              {review && review.count > 0 && <span><span className="text-[#f5b301]">★</span> <strong className="text-gg-primary">{review.avg}</strong> ({review.count})</span>}
+              {review && review.count > 0 && (soldOut || item.stock_qty != null) && <span aria-hidden>·</span>}
+              {soldOut
+                ? <span className="font-semibold text-red-700">{L('Sold out', 'అయిపోయింది')}</span>
+                : item.stock_qty != null && <span>{formatQty(item.stock_qty)} {unitLabel} {L('left', 'మిగిలి ఉంది')}</span>}
+            </p>
           )}
         </div>
       </div>
 
-      {item.price_tier_1_price && (
-        <div className="border-t border-gray-100 px-3 py-2 bg-gray-50">
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-700">
-            {/* Sold in packs (2026-11-10): one pack's price, buy-more in packs. */}
-            {packTierLines(item as Parameters<typeof packTierLines>[0], L).length > 0 ? (
-              packTierLines(item as Parameters<typeof packTierLines>[0], L).map((t) => (
-                <span key={t.label}>{t.label}: <strong>₹{t.price}</strong> {L('a pack', 'ఒక్కో ప్యాక్')}</span>
-              ))
-            ) : <>
-            {item.price_tier_1_price && (
-              <span>{item.price_tier_1_qty ? `1–${item.price_tier_2_qty ? item.price_tier_2_qty - 1 : item.price_tier_1_qty} ${unitLabel}` : L(`Per ${unitLabel}`, `ఒక ${unitLabel}`)}: <strong>₹{item.price_tier_1_price}</strong></span>
-            )}
-            {item.price_tier_2_qty && item.price_tier_2_price && (
-              <span>{item.price_tier_2_qty}–{item.price_tier_3_qty ? item.price_tier_3_qty - 1 : '+'} {unitLabel}: <strong>₹{item.price_tier_2_price}</strong></span>
-            )}
-            {item.price_tier_3_qty && item.price_tier_3_price && (
-              <span>{item.price_tier_3_qty}+ {unitLabel}: <strong>₹{item.price_tier_3_price}</strong></span>
-            )}
-            </>}
-            {/* Sold by the half kilo: what one + costs (owner, 2026-12-22). */}
-            {addPriceTag(item, lang)?.perUnit && (
-              <span>{addPriceTag(item, lang)!.per}: <strong>{addPriceTag(item, lang)!.price}</strong></span>
-            )}
-          </div>
+      {(item.method || item.pesticide_result || item.soil_ph != null || item.brix) && (
+        <p className="mt-3 flex flex-wrap gap-1.5">
+          {item.method && <OrderTag tone="info">{item.method}</OrderTag>}
+          {item.pesticide_result && <OrderTag tone="info">{item.pesticide_result}</OrderTag>}
+          {item.soil_ph != null && <OrderTag tone="info">pH {item.soil_ph}</OrderTag>}
+          {item.brix ? <OrderTag tone="info">BRIX {item.brix}</OrderTag> : null}
+        </p>
+      )}
+
+      {(item.description || item.how_we_grow) && (
+        <Link href={detailHref} className="mt-3 block space-y-2">
+          {item.description && <span className={note}>{localizeText(item.description, lang, item.translations, 'description')}</span>}
+          {item.how_we_grow && (
+            <span className="block">
+              <span className="block text-[13px] font-semibold text-gg-primary">{L('How we grow', 'మేము ఎలా పండిస్తాము')}</span>
+              <span className={note}>{localizeText(item.how_we_grow, lang, item.translations, 'how_we_grow')}</span>
+            </span>
+          )}
+        </Link>
+      )}
+
+      {review?.latest?.text && (
+        <blockquote className="mt-3 bg-gg-surface-low rounded-xl px-3 py-2 text-[13px] text-gg-muted leading-snug">
+          <span className="text-[#f5b301]">{'★'.repeat(Math.max(0, Math.min(5, review.latest.stars)))}</span>{' '}
+          “{review.latest.text}” — {review.latest.name}
+        </blockquote>
+      )}
+
+      {(delivers || reach?.kind === 'transport' || reach?.kind === 'out_of_range') && (
+        <div className="mt-3 space-y-1.5">
+          {delivers && (
+            <OrderLine icon={<TruckIcon />}>
+              {(item.delivery_charge ?? 0) > 0 ? L(`Delivery ₹${item.delivery_charge}`, `డెలివరీ ₹${item.delivery_charge}`) : L('Free delivery', 'ఉచిత డెలివరీ')}
+              {item.delivery_radius_km ? L(` within ${item.delivery_radius_km} km`, ` · ${item.delivery_radius_km} కి.మీ లోపు`) : ''}
+            </OrderLine>
+          )}
+          {reach?.kind === 'transport' && (
+            <OrderLine icon={<TruckIcon />}>{reach.charge > 0 ? L(`₹${reach.charge} transport to you`, `మీకు రవాణా ₹${reach.charge}`) : L('Free transport to you', 'మీకు రవాణా ఉచితం')}</OrderLine>
+          )}
+          {reach?.kind === 'out_of_range' && <OrderLine icon={<PinIcon />}>{L('Pickup only for you', 'మీకు పికప్ మాత్రమే')}</OrderLine>}
         </div>
       )}
 
-      <div className="px-3 pb-3 pt-2 space-y-2">
-        {soldOut && (
-          <button
-            disabled
-            className="w-full font-bold py-3.5 rounded-xl text-base bg-gray-200 text-gray-500 cursor-not-allowed"
-          >
-            {L('Sold out', 'అయిపోయింది')}
-          </button>
-        )}
-        {onAddToCart && (
-          inCart ? (
-            <div className="flex items-center justify-between w-full bg-green-50 border border-green-200 rounded-xl p-1.5">
-              <button
-                onClick={() => setQty(item.id, stepDown(inCart.qty, step))}
-                aria-label={L('Decrease', 'తగ్గించు')}
-                className="w-11 h-11 rounded-lg bg-white border border-green-300 text-green-800 text-2xl font-bold leading-none flex items-center justify-center active:scale-95"
-              >
-                −
-              </button>
-              <EditableQty
-                qty={inCart.qty}
-                unit={localizeUnit(inCart.unit || 'kg', lang)}
-                max={inCart.stockQty}
-                step={step}
-                onChange={(n) => setQty(item.id, n)}
-                inputClassName="font-extrabold text-green-900 text-base"
-                unitClassName="font-extrabold text-green-900 text-base"
-              />
-              <button
-                onClick={() => setQty(item.id, stepUp(inCart.qty, step, inCart.stockQty))}
-                disabled={atMax}
-                aria-label={L('Increase', 'పెంచు')}
-                className="w-11 h-11 rounded-lg bg-green-700 text-white text-2xl font-bold leading-none flex items-center justify-center active:scale-95 disabled:opacity-40"
-              >
-                +
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={handleAdd}
-              className="flex items-center justify-center gap-2 w-full font-bold py-3.5 rounded-xl text-base bg-green-700 text-white active:bg-green-800 transition-colors"
-            >
-              <span className="text-xl leading-none">+</span>
-              {L('Add to cart', 'బుట్టకు చేర్చండి')}
-            </button>
-          )
-        )}
-        {onDelete && (
-          <button
-            onClick={onDelete}
-            className="w-full border border-red-200 text-red-600 font-semibold py-2.5 rounded-xl text-sm active:bg-red-50"
-          >
-            {L('🗑 Delete', 'తొలగించు')}
-          </button>
-        )}
-      </div>
-    </div>
+      {tiers.length > 1 && (
+        <div className="mt-3 grid grid-cols-3 gap-2" aria-label={L('Buy more, save more', 'ఎక్కువ కొంటే తక్కువ ధర')}>
+          {tiers.map((t) => (
+            <p key={t.label} className="bg-gg-sage rounded-xl px-2.5 py-2 text-[12px] text-gg-muted leading-snug">
+              {t.label}<br /><strong className="text-[14px] text-gg-primary tabular-nums">₹{t.price}</strong>/{tierUnit}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {onAddToCart && (
+        inCart ? (
+          <div className="mt-3 flex items-center justify-between bg-gg-sage border border-gg-line rounded-xl p-1">
+            <button type="button" onClick={() => setQty(item.id, stepDown(inCart.qty, step))} aria-label={L('Decrease', 'తగ్గించు')} className="w-11 h-11 rounded-lg bg-white text-gg-primary text-2xl leading-none flex items-center justify-center active:scale-95">−</button>
+            <EditableQty
+              qty={inCart.qty}
+              unit={localizeUnit(inCart.unit || 'kg', lang)}
+              max={inCart.stockQty}
+              step={step}
+              onChange={(n) => setQty(item.id, n)}
+              inputClassName="font-bold text-gg-primary text-base"
+              unitClassName="font-bold text-gg-primary text-base"
+            />
+            <button type="button" onClick={() => setQty(item.id, stepUp(inCart.qty, step, inCart.stockQty))} disabled={atMax} aria-label={L('Increase', 'పెంచు')} className="w-11 h-11 rounded-lg bg-gg-primary text-white text-2xl leading-none flex items-center justify-center active:scale-95 disabled:opacity-40">+</button>
+          </div>
+        ) : (
+          <button type="button" onClick={onAddToCart} aria-label={`${L('Add to cart', 'బుట్టకు చేర్చండి')}: ${name}`} className={`mt-3 ${ORDER_PRIMARY}`}>{L('Add to cart', 'బుట్టకు చేర్చండి')}</button>
+        )
+      )}
+      {onDelete && <button type="button" onClick={onDelete} className={`mt-2 ${ORDER_DANGER}`}>{L('Delete', 'తొలగించు')}</button>}
+    </article>
   )
 }
 
@@ -667,59 +574,49 @@ function ComingSoonCard({ item, farmerId, onDelete }: { item: Produce; farmerId:
   const [phone, setPhone] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   const handleNotify = async () => {
-    if (!name || !phone) return
+    const digits = phone.replace(/\D/g, '').slice(-10)
+    if (!name.trim() || digits.length !== 10) {
+      setError(L('Please enter your name and a 10-digit phone number.', 'మీ పేరు, 10 అంకెల ఫోన్ నంబర్ ఇవ్వండి.'))
+      return
+    }
     setLoading(true)
-    await supabase.from('notify_requests').insert({
+    setError('')
+    // Until 2026-12-24 this sent the produce's id as the farmer's, so the
+    // database refused every request while the buyer was told it had worked.
+    const { error: failed } = await supabase.from('notify_requests').insert({
       farmer_id: farmerId,
       produce_name: item.name,
-      requester_name: name,
-      requester_phone: phone,
+      requester_name: name.trim(),
+      requester_phone: digits,
     })
-    setSubmitted(true)
     setLoading(false)
+    if (failed) setError(L('Could not save. Please try again.', 'సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.'))
+    else setSubmitted(true)
   }
 
   return (
-    <div className="bg-white rounded-xl border-2 border-dashed border-gray-200 p-4">
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <h3 className="font-bold text-gray-700 text-sm">{item.emoji ?? '🌱'} {localizeName(item.name, lang, item.translations)}</h3>
-          {item.available_to && (
-            <p className="text-xs text-gray-500 mt-0.5">
-              {tx.expected} {new Date(item.available_to).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-            </p>
-          )}
+    <article className={`${CART_CARD} p-4`}>
+      <h3 className="gg-serif text-[17px] font-semibold text-gg-primary leading-snug break-words">{localizeName(item.name, lang, item.translations)}</h3>
+      {item.available_to && (
+        <div className="mt-1.5">
+          <OrderLine icon={<CalendarIcon />}>{tx.expected} {new Date(item.available_to).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</OrderLine>
         </div>
-        <span className="bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-1 rounded-full">
-          {tx.comingSoon}
-        </span>
-      </div>
+      )}
 
       {submitted ? (
-        <p className="text-sm text-green-700 font-semibold text-center py-2">{tx.notifySuccess}</p>
+        <p role="status" className="mt-3 rounded-xl bg-gg-success-bg text-gg-on-success-bg px-3 py-3 text-center text-[14px] font-semibold">{tx.notifySuccess}</p>
       ) : (
         <div className="space-y-2 mt-3">
-          <input type="text" placeholder={tx.yourName} value={name} onChange={(e) => setName(e.target.value)}
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
-          <input type="tel" placeholder={tx.yourPhone} value={phone} onChange={(e) => setPhone(e.target.value)}
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
-          <button onClick={handleNotify} disabled={loading}
-            className="w-full bg-amber-600 text-white text-sm font-semibold py-2.5 rounded-lg disabled:opacity-60">
-            {loading ? tx.saving : tx.notifyMe}
-          </button>
+          <input type="text" autoComplete="name" aria-label={tx.yourName} placeholder={tx.yourName} value={name} onChange={(e) => setName(e.target.value)} className={CART_INPUT} />
+          <input type="tel" autoComplete="tel" aria-label={tx.yourPhone} placeholder={tx.yourPhone} value={phone} onChange={(e) => setPhone(e.target.value)} className={CART_INPUT} />
+          {error && <CartAlert>{error}</CartAlert>}
+          <button type="button" onClick={handleNotify} disabled={loading} className={ORDER_PLAIN}>{loading ? tx.saving : tx.notifyMe}</button>
         </div>
       )}
-
-      {onDelete && (
-        <button
-          onClick={onDelete}
-          className="mt-3 w-full border border-red-200 text-red-600 font-semibold py-2.5 rounded-lg text-sm active:bg-red-50"
-        >
-          {L('🗑 Delete', 'తొలగించు')}
-        </button>
-      )}
-    </div>
+      {onDelete && <button type="button" onClick={onDelete} className={`mt-2 ${ORDER_DANGER}`}>{L('Delete', 'తొలగించు')}</button>}
+    </article>
   )
 }

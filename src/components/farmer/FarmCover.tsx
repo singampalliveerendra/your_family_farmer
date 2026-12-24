@@ -5,7 +5,10 @@ import Link from 'next/link'
 import { useLang } from '@/lib/LanguageContext'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { profileLinks } from '@/lib/farmerLinks'
+import { visitLink } from '@/lib/farmerContact'
 import FarmLinkTiles from '@/components/farmer/FarmLinkTiles'
+import { FarmerFace, PeopleIcon } from '@/components/farmer/ProfileParts'
+import { CalendarIcon, CallIcon, ORDER_PLAIN, ORDER_PRIMARY } from '@/components/consumer/OrderParts'
 
 type Farmer = {
   id: string
@@ -13,7 +16,7 @@ type Farmer = {
   village: string
   district: string
   state: string
-  farming_since_year: number
+  farming_since_year: number | null
   cover_photo_url?: string | null
   photo_url?: string | null
   phone?: string | null
@@ -82,174 +85,76 @@ export default function FarmCover({
   // any extra links — each with a safe href (src/lib/farmerLinks.ts).
   const socialLinks = profileLinks(farmer, farmer.other_links)
 
-  const initials = farmer.name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
-
-  // Quick "Schedule a Visit" — opens WhatsApp to the farmer (same intent as the
-  // detailed visit card in the Story tab), surfaced right next to the name.
-  const whatsappVisitLink = farmer.phone
-    ? `https://wa.me/${farmer.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
-        tx.visitWhatsApp.replace('{name}', farmer.name ?? ''),
-      )}`
-    : null
+  const place = [farmer.village, farmer.district, farmer.state].filter(Boolean).join(', ')
+  // Opens WhatsApp to the farmer; null while their phone is private.
+  const whatsappVisitLink = visitLink(farmer.phone, farmer.name, tx.visitWhatsApp)
 
   return (
     <div className="relative">
-      {/* Cover — real photo if uploaded, SVG illustration otherwise */}
-      <div className="relative w-full h-44 sm:h-60 md:h-72 lg:h-80 bg-green-800 overflow-hidden">
+      {/* Cover — the farmer's photo, or quiet fields when there is none. */}
+      <div className="relative w-full h-40 sm:h-60 md:h-72 bg-gg-sage overflow-hidden">
         {farmer.cover_photo_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={farmer.cover_photo_url}
-            alt={`${farmer.name}'s farm`}
-            className="w-full h-full object-cover"
-          />
+          <img src={farmer.cover_photo_url} alt={`${farmer.name}'s farm`} className="w-full h-full object-cover" />
         ) : (
-          <svg viewBox="0 0 390 176" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-            <rect width="390" height="176" fill="#1a4a1a" />
-            <circle cx="320" cy="40" r="28" fill="#f9c74f" opacity="0.9" />
-            <circle cx="320" cy="40" r="22" fill="#f9c74f" />
-            {[0,45,90,135,180,225,270,315].map((angle, i) => (
-              <line key={i}
-                x1={320 + Math.cos((angle * Math.PI) / 180) * 26}
-                y1={40 + Math.sin((angle * Math.PI) / 180) * 26}
-                x2={320 + Math.cos((angle * Math.PI) / 180) * 36}
-                y2={40 + Math.sin((angle * Math.PI) / 180) * 36}
-                stroke="#f9c74f" strokeWidth="2.5"
-              />
-            ))}
-            <rect x="0" y="130" width="390" height="46" fill="#2d5a1b" />
-            <rect x="0" y="138" width="390" height="38" fill="#3a7a24" />
-            <rect x="30" y="90" width="10" height="50" fill="#5c3d11" />
-            <circle cx="35" cy="80" r="28" fill="#2d8a1f" />
-            <circle cx="20" cy="90" r="18" fill="#33991f" />
-            <circle cx="50" cy="88" r="20" fill="#267a18" />
-            <rect x="340" y="95" width="10" height="45" fill="#5c3d11" />
-            <circle cx="345" cy="82" r="26" fill="#2d8a1f" />
-            <circle cx="330" cy="92" r="17" fill="#33991f" />
-            <circle cx="358" cy="90" r="19" fill="#267a18" />
-            {[0,1,2,3,4].map((i) => (
-              <g key={i}>
-                <line x1={120 + i * 32} y1="145" x2={120 + i * 32} y2="118" stroke="#4caf50" strokeWidth="2" />
-                <ellipse cx={120 + i * 32} cy="116" rx="8" ry="12" fill="#66bb6a" />
-                <ellipse cx={116 + i * 32} cy="122" rx="6" ry="9" fill="#81c784" />
-                <ellipse cx={124 + i * 32} cy="121" rx="6" ry="9" fill="#81c784" />
-              </g>
-            ))}
-            <rect x="165" y="110" width="60" height="35" fill="#8b6914" />
-            <polygon points="155,112 195,88 235,112" fill="#a0522d" />
-            <rect x="185" y="125" width="18" height="20" fill="#5c3d11" />
-            <rect x="0" y="158" width="390" height="8" fill="#1565c0" opacity="0.6" />
-            <rect x="0" y="159" width="390" height="4" fill="#42a5f5" opacity="0.4" />
+          <svg aria-hidden viewBox="0 0 390 160" className="w-full h-full" preserveAspectRatio="xMidYMax slice">
+            <circle cx="308" cy="52" r="20" fill="#f3dfae" />
+            <path d="M0 112C70 74 130 78 200 100s130 16 190-14v74H0Z" fill="#cfdfc8" />
+            <path d="M0 134c80-26 170-22 240-8s110 6 150-6v40H0Z" fill="#a9c49c" />
+            <path d="M20 160c40-14 90-20 150-20M90 160c40-9 90-12 150-11M190 160c40-6 90-8 170-12" fill="none" stroke="#8fb081" strokeWidth="1.5" />
           </svg>
         )}
-
-        <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-sm rounded-full px-3 py-1 text-xs font-semibold text-green-800">
-          {L('Natural farm', 'సహజ పొలం')} · {L('since', 'నుండి')} {farmer.farming_since_year}
-        </div>
+        <span className="absolute top-3 left-4 px-3 py-1 rounded-full bg-gg-surface/95 border border-gg-line text-gg-primary text-[12px] font-semibold">
+          {L('Natural farm', 'సహజ పొలం')}{farmer.farming_since_year ? ` · ${L(`since ${farmer.farming_since_year}`, `${farmer.farming_since_year} నుండి`)}` : ''}
+        </span>
       </div>
 
-      {/* Identity section */}
-      <div className="bg-white px-4 pt-4 pb-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {/* Avatar — real photo if uploaded, initials otherwise */}
-            <div className="flex-shrink-0 -mt-8">
-              {farmer.photo_url ? (
-                <button
-                  type="button"
-                  onClick={() => setLightbox(true)}
-                  className="block rounded-full focus:outline-none"
-                  aria-label={L('View full photo', 'పూర్తి ఫోటో చూడండి')}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={farmer.photo_url}
-                    alt={farmer.name}
-                    className="w-14 h-14 rounded-full object-cover border-3 border-white shadow-md"
-                  />
-                </button>
-              ) : (
-                <div className="w-14 h-14 rounded-full bg-green-700 flex items-center justify-center text-white font-bold text-lg border-3 border-white shadow-md">
-                  {initials}
-                </div>
-              )}
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-bold text-gray-900">{farmer.name}</h1>
-              <p className="text-sm text-gray-500">
-                {farmer.village}, {farmer.district}, {farmer.state}
-              </p>
-              {/* Phone, right under the name. Buyers kept asking how to reach
-                  the farmer directly; the number was only in the Story tab's
-                  WhatsApp link, which isn't obvious and isn't a phone call.
-                  A tel: link so one tap dials on the phone this is built for. */}
-              {farmer.phone && (
-                <a
-                  href={`tel:${farmer.phone.replace(/\D/g, '')}`}
-                  className="inline-block text-sm font-semibold text-green-700 mt-0.5 active:opacity-70"
-                >
-                  📞 +91 {farmer.phone.replace(/\D/g, '').slice(-10)}
-                </a>
-              )}
-            </div>
+      <div className="bg-white">
+        <div className="max-w-lg mx-auto px-4 pb-4">
+          <div className="-mt-10 relative w-20">
+            {farmer.photo_url ? (
+              <button type="button" onClick={() => setLightbox(true)} className="block rounded-full" aria-label={L('View full photo', 'పూర్తి ఫోటో చూడండి')}>
+                <FarmerFace name={farmer.name} photo={farmer.photo_url} className="w-20 h-20 border-4 border-white" />
+              </button>
+            ) : (
+              <FarmerFace name={farmer.name} className="w-20 h-20 border-4 border-white text-[26px]" />
+            )}
           </div>
 
-          <div className="flex-shrink-0 flex flex-col items-end gap-2 mt-1">
-            {/* Owner-only shortcut. A farmer who reaches their public page from
-                the dashboard's "View profile" had no way back into editing
-                except navigating to the dashboard and finding the link there.
-                Deep-links straight into the profile modal. Replaces the
-                Visit/Follow buttons, which are meaningless on your own page. */}
+          <h1 className="gg-serif mt-2 text-[26px] font-bold text-gg-primary leading-tight break-words">{farmer.name}</h1>
+          {place && <p className="mt-0.5 text-[14px] text-gg-muted leading-snug">{place}</p>}
+          {/* Follower count — a plain number, shown to everyone. */}
+          <p className="mt-2 flex items-center gap-1.5 text-[14px] text-gg-muted">
+            <PeopleIcon />
+            <span><strong className="text-gg-primary">{followers.toLocaleString('en-IN')}</strong> {followers === 1 ? L('follower', 'అనుచరుడు') : L('followers', 'అనుచరులు')}</span>
+          </p>
+          {farmer.phone && (
+            <a href={`tel:+91${farmer.phone.replace(/\D/g, '').slice(-10)}`} className="min-h-[44px] inline-flex items-center gap-1.5 text-[15px] font-semibold text-gg-primary active:opacity-70">
+              <CallIcon /> +91 {farmer.phone.replace(/\D/g, '').slice(-10)}
+            </a>
+          )}
+
+          <div className="mt-3 flex gap-2">
+            {/* Owner-only shortcut, straight into the profile form. Replaces
+                Visit/Follow, which mean nothing on your own page. */}
             {isOwner ? (
-              <Link
-                href="/farmer/dashboard?edit=profile"
-                className="px-4 py-1.5 rounded-full text-sm font-semibold bg-green-700 text-white whitespace-nowrap active:bg-green-800"
-              >
-                ✏️ {tx.editProfile}
-              </Link>
+              <Link href="/farmer/dashboard?edit=profile" className={ORDER_PRIMARY}>{tx.editProfile}</Link>
             ) : (
               <>
-            {whatsappVisitLink && (
-              <a
-                href={whatsappVisitLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-1.5 rounded-full text-sm font-semibold bg-amber-500 text-white whitespace-nowrap active:bg-amber-600"
-              >
-                📅 {tx.scheduleVisit}
-              </a>
-            )}
-            <button
-              onClick={toggleFollow}
-              disabled={busy}
-              className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-all disabled:opacity-60 ${
-                followed
-                  ? 'bg-green-700 text-white border-green-700'
-                  : 'bg-white text-green-700 border-green-700'
-              }`}
-            >
-              {followed ? tx.following : tx.follow}
-            </button>
+                <button type="button" onClick={toggleFollow} disabled={busy} aria-pressed={followed} className={followed ? ORDER_PLAIN : ORDER_PRIMARY}>
+                  {followed ? tx.following : tx.follow}
+                </button>
+                {whatsappVisitLink && (
+                  <a href={whatsappVisitLink} target="_blank" rel="noopener noreferrer" className={ORDER_PLAIN}><CalendarIcon /> {tx.scheduleVisit}</a>
+                )}
               </>
             )}
-            {/* Follower count — a plain number, shown to everyone. */}
-            <span className="text-[11px] font-semibold text-gray-500">
-              👥 {followers.toLocaleString('en-IN')} {followers === 1 ? L('follower', 'అనుచరుడు') : L('followers', 'అనుచరులు')}
-            </span>
           </div>
-        </div>
 
-        {/* Farmer's own channels, as big brand-coloured tiles below the
-            identity block (at 390px the right-hand column is already carrying
-            the Visit/Follow buttons). Renders nothing when none are filled in.
-            Every href is normalised, so a stored value missing its scheme still
-            leaves the site and a non-http string is never linked. */}
-        <FarmLinkTiles links={socialLinks} />
+          {/* The farmer's own channels; nothing when none are filled in. Every
+              href is normalised, so a non-http string is never linked. */}
+          <FarmLinkTiles links={socialLinks} />
+        </div>
       </div>
 
       {/* Full-size photo lightbox */}

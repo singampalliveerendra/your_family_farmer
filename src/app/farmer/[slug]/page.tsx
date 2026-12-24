@@ -209,7 +209,7 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
     .eq('farmer_id', farmer.id)
 
   return (
-    <main className="min-h-screen bg-gray-50 pb-24">
+    <main className="min-h-screen bg-gg-surface pb-24">
       <TopNav regionSlug={farmer.region_slug} />
       <FarmCover
         farmer={{ ...farmer, other_links: (extraLinks as { other_links?: unknown } | null)?.other_links ?? null }}

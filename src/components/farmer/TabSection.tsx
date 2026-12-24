@@ -9,6 +9,7 @@ import QualityTab from './tabs/QualityTab'
 import ReviewsTab from './tabs/ReviewsTab'
 import FarmMediaTab from './tabs/FarmMediaTab'
 import { CartFab } from '@/components/consumer/Cart'
+import { TOP_NAV_HEIGHT } from '@/components/farmer/TopNav'
 
 export type ProduceReviewSummary = Record<
   string,
@@ -41,27 +42,29 @@ export default function TabSection({ farmer, produce, reviews, produceReviews, m
   const tabBarRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (linkedTab === -1 || !tabBarRef.current) return
-    const top = tabBarRef.current.getBoundingClientRect().top + window.scrollY - 53
+    const top = tabBarRef.current.getBoundingClientRect().top + window.scrollY - TOP_NAV_HEIGHT
     window.scrollTo({ top, behavior: 'smooth' })
     // Only on first paint of a deep link — re-running would fight the farmer
     // once they start switching tabs by hand.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const TABS = [tx.story, tx.produce, tx.quality, tx.reviews, tx.farm]
+  const TABS = [tx.story, tx.produce, tx.quality, tx.reviews, L('Photos', 'ఫోటోలు')]
 
   return (
     <div>
-      <div ref={tabBarRef} className="sticky top-[53px] z-40 bg-white border-b border-gray-200">
-        <div className="flex overflow-x-auto scrollbar-hide">
+      <div ref={tabBarRef} className="sticky top-[69px] z-20 bg-gg-surface border-b border-gg-line">
+        <div className="max-w-lg mx-auto flex justify-between overflow-x-auto scrollbar-hide px-2">
           {TABS.map((tab, i) => (
             <button
               key={tab}
+              type="button"
+              aria-current={activeTab === i ? 'true' : undefined}
               onClick={() => setActiveTab(i)}
-              className={`flex-shrink-0 px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
+              className={`flex-shrink-0 min-h-[48px] px-2 text-[14px] border-b-2 transition-colors ${
                 activeTab === i
-                  ? 'border-green-700 text-green-700'
-                  : 'border-transparent text-gray-500'
+                  ? 'border-gg-primary text-gg-primary font-bold'
+                  : 'border-transparent text-gg-muted font-medium'
               }`}
             >
               {tab}
@@ -70,7 +73,7 @@ export default function TabSection({ farmer, produce, reviews, produceReviews, m
         </div>
       </div>
 
-      <div className="px-4 py-4">
+      <div className="max-w-lg mx-auto px-4 py-4">
         {activeTab === 0 && <StoryTab farmer={farmer} />}
         {activeTab === 1 && <ProduceTab farmer={farmer} produce={produce} produceReviews={produceReviews} isEditMode={isEditMode} />}
         {activeTab === 2 && <QualityTab farmer={farmer} produce={produce} />}
