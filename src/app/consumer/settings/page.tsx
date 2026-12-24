@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import LanguageToggle from '@/components/LanguageToggle'
 import DefaultDashboardSetting from '@/components/DefaultDashboardSetting'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { useLang } from '@/lib/LanguageContext'
 import { readBuyerView, sellerDashboardPath, type SellerRole } from '@/lib/buyerView'
-import BackButton from '@/components/BackButton'
+import { AccountAvatar, ChevronIcon, GlobeIcon, LogoutIcon, RequestIcon, ReturnIcon, SETTINGS_ROW, SettingsGroup, SettingsIcon, SettingsRow } from '@/components/consumer/AccountParts'
+import { CART_CARD, LeafIcon, StallIcon, TruckIcon } from '@/components/consumer/CartParts'
+import { HelpIcon, ORDER_PRIMARY, OrdersHeader } from '@/components/consumer/OrderParts'
 
 // The bottom bar's Settings tab — the one place for account things: the Account
 // button (name, phone, saved address), language, requests, complaints, the
@@ -24,104 +26,76 @@ export default function ConsumerSettingsPage() {
   useEffect(() => { setSellerRole(readBuyerView()) }, [])
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <div className="bg-green-900 px-4 pt-6 pb-12">
-        <BackButton fallback="/consumer" />
-        <h1 className="text-white text-xl font-extrabold leading-tight mt-4">⚙️ {L('Settings', 'సెట్టింగ్‌లు')}</h1>
-      </div>
+    <main className="min-h-screen bg-gg-surface pb-8">
+      <OrdersHeader title={L('Settings', 'సెట్టింగ్‌లు')} fallback="/consumer" language={false} />
 
-      <div className="max-w-lg mx-auto px-4 -mt-7 space-y-4">
+      <div className="max-w-lg mx-auto px-4 pt-4 space-y-5">
         {/* Account */}
         {loggedIn ? (
-          <Link
-            href="/consumer/profile"
-            className="flex items-center gap-3 bg-white rounded-2xl shadow-md p-4 active:scale-[0.98] transition-transform"
-          >
-            <span className="w-12 h-12 rounded-full bg-green-700 text-white flex items-center justify-center text-xl font-extrabold flex-shrink-0">
-              {(consumer?.name?.trim()?.[0] ?? '👤').toUpperCase()}
-            </span>
+          <Link href="/consumer/profile" className={`${CART_CARD} flex items-center gap-4 p-4 active:bg-gg-surface-low`}>
+            <AccountAvatar name={consumer?.name} />
             <span className="flex-1 min-w-0">
-              <span className="block text-sm font-extrabold text-gray-900">{L('Account', 'ఖాతా')}</span>
-              <span className="block text-xs text-gray-500 truncate">
-                {consumer?.name ?? ''}{consumer?.phone ? ` · +91 ${consumer.phone}` : ''}
-              </span>
-              <span className="block text-[11px] text-green-700 font-semibold mt-0.5">{L('Name, phone & delivery address', 'పేరు, ఫోన్ & డెలివరీ చిరునామా')}</span>
+              <span className="block text-[17px] font-semibold text-gg-primary leading-snug truncate">{consumer?.name || L('Account', 'ఖాతా')}</span>
+              {consumer?.phone && <span className="block text-[14px] text-gg-muted leading-snug">+91 {consumer.phone}</span>}
+              <span className="block text-[13px] text-gg-success font-semibold leading-snug mt-1">{L('Account & delivery address', 'ఖాతా & డెలివరీ చిరునామా')}</span>
             </span>
-            <span className="text-gray-300 text-xl leading-none">›</span>
+            <span className="text-gg-muted/70 flex-shrink-0"><ChevronIcon /></span>
           </Link>
+        ) : state.status === 'loading' ? (
+          <div role="status" aria-label={L('Loading...', 'లోడ్ అవుతోంది')} className={`${CART_CARD} h-[90px] animate-pulse`} />
         ) : (
-          <div className="bg-white rounded-2xl shadow-md p-4 flex items-center gap-3">
-            <span className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-xl flex-shrink-0" aria-hidden>👤</span>
-            <span className="flex-1 text-sm text-gray-600 leading-snug">{L('Log in to see your account and orders.', 'మీ ఖాతా, ఆర్డర్లు చూడటానికి లాగిన్ అవ్వండి.')}</span>
-            <button onClick={() => openAuth()} className="bg-green-700 text-white text-sm font-bold rounded-xl px-4 py-2.5 flex-shrink-0">
-              {L('Log in', 'లాగిన్')}
-            </button>
+          <div className={`${CART_CARD} p-4 space-y-4`}>
+            <div className="flex items-center gap-4">
+              <AccountAvatar />
+              <p className="flex-1 text-[15px] text-gg-primary leading-snug">{L('Log in to see your account and orders.', 'మీ ఖాతా, ఆర్డర్లు చూడటానికి లాగిన్ అవ్వండి.')}</p>
+            </div>
+            <button type="button" onClick={() => openAuth()} className={ORDER_PRIMARY}>{L('Log in', 'లాగిన్')}</button>
           </div>
         )}
 
-        {/* General */}
-        <Group>
-          <div className="flex items-center gap-3 px-4 py-3">
-            <span aria-hidden>🌐</span>
-            <span className="flex-1 text-sm font-semibold text-gray-800">{L('Language', 'భాష')}</span>
+        {loggedIn && (
+          <SettingsGroup>
+            <SettingsRow href="/consumer/intents" icon={<RequestIcon />} label={L('My crop requests', 'నా పంట అభ్యర్థనలు')} />
+            <SettingsRow href="/consumer/complaints" icon={<HelpIcon size={20} />} label={L('My complaints', 'నా ఫిర్యాదులు')} />
+          </SettingsGroup>
+        )}
+
+        <SettingsGroup>
+          <div className={`${SETTINGS_ROW} text-gg-primary`}>
+            <SettingsIcon><GlobeIcon /></SettingsIcon>
+            <span className="flex-1">{L('Language', 'భాష')}</span>
             <LanguageToggle variant="light" />
           </div>
-          {loggedIn && (
+          {loggedIn && <div className="p-4"><DefaultDashboardSetting shop /></div>}
+        </SettingsGroup>
+
+        <SettingsGroup title={L('Switch role', 'పాత్ర మార్చండి')}>
+          {sellerRole ? (
+            <SettingsRow
+              href={sellerDashboardPath(sellerRole)}
+              icon={<ReturnIcon />}
+              label={sellerRole === 'aggregator'
+                ? L('Back to my aggregator dashboard', 'నా సమీకరణదారు డాష్‌బోర్డ్‌కు')
+                : L('Back to my farm dashboard', 'నా వ్యవసాయ డాష్‌బోర్డ్‌కు')}
+            />
+          ) : (
             <>
-              <Row href="/consumer/intents" icon="📣" label={L('My crop requests', 'నా పంట అభ్యర్థనలు')} />
-              <Row href="/consumer/complaints" icon="🛟" label={L('My complaints', 'నా ఫిర్యాదులు')} />
-              <div className="px-4 py-3">
-                <DefaultDashboardSetting />
-              </div>
+              <SettingsRow href="/farmer/dashboard" icon={<LeafIcon />} label={L('Login as Farmer', 'రైతుగా లాగిన్')} />
+              <SettingsRow href="/aggregator/login" icon={<StallIcon />} label={L('Login as Aggregator', 'సమీకరణదారుగా లాగిన్')} />
             </>
           )}
-        </Group>
-
-        {/* Switch role */}
-        <div>
-          <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wide px-1 mb-1.5">{L('Switch role', 'పాత్ర మార్చండి')}</p>
-          <Group>
-            {sellerRole ? (
-              <Row
-                href={sellerDashboardPath(sellerRole)}
-                icon="↩"
-                label={sellerRole === 'aggregator'
-                  ? L('Back to my aggregator dashboard', 'నా సమీకరణదారు డాష్‌బోర్డ్‌కు')
-                  : L('Back to my farm dashboard', 'నా వ్యవసాయ డాష్‌బోర్డ్‌కు')}
-              />
-            ) : (
-              <>
-                <Row href="/farmer/dashboard" icon="🧑‍🌾" label={L('Login as Farmer', 'రైతుగా లాగిన్')} />
-                <Row href="/aggregator/login" icon="🤝" label={L('Login as Aggregator', 'సమీకరణదారుగా లాగిన్')} />
-              </>
-            )}
-            <Row href="/rider" icon="🛵" label={L('Login as Delivery', 'డెలివరీగా లాగిన్')} />
-          </Group>
-        </div>
+          <SettingsRow href="/rider" icon={<TruckIcon />} label={L('Login as Delivery', 'డెలివరీగా లాగిన్')} />
+        </SettingsGroup>
 
         {loggedIn && (
-          <button
-            onClick={() => void logout()}
-            className="w-full bg-white rounded-2xl shadow-sm px-4 py-3.5 text-sm font-bold text-red-600 active:bg-red-50 text-left"
-          >
-            ↪ {L('Log out', 'లాగౌట్')}
-          </button>
+          <SettingsGroup>
+            <button type="button" onClick={() => void logout()} className={`${SETTINGS_ROW} text-red-700 active:bg-red-50`}>
+              <span aria-hidden className="w-6 flex items-center justify-center flex-shrink-0"><LogoutIcon /></span>
+              {L('Log out', 'లాగౌట్')}
+            </button>
+          </SettingsGroup>
         )}
       </div>
     </main>
-  )
-}
-
-function Group({ children }: { children: ReactNode }) {
-  return <div className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100 overflow-hidden">{children}</div>
-}
-
-function Row({ href, icon, label }: { href: string; icon: string; label: string }) {
-  return (
-    <Link href={href} className="flex items-center gap-3 px-4 py-3.5 text-sm font-semibold text-gray-800 active:bg-gray-50">
-      <span aria-hidden className="w-5 text-center">{icon}</span>
-      <span className="flex-1">{label}</span>
-      <span className="text-gray-300 text-lg leading-none">›</span>
-    </Link>
   )
 }

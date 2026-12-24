@@ -24,7 +24,12 @@ export const ReceiptIcon = ({ size = 18 }: { size?: number }) => <Svg size={size
 export const LockIcon = ({ size = 18 }: { size?: number }) => <Svg size={size}><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3" /></Svg>
 const CloseIcon = () => <Svg><path d="M6 6l12 12M18 6 6 18" /></Svg>
 
-export function OrdersHeader({ title, fallback }: { title: string; fallback: string }) {
+export function OrdersHeader({ title, fallback, language = true }: {
+  title: string
+  fallback: string
+  /** Off on Settings, which has its own Language row. */
+  language?: boolean
+}) {
   return (
     <header className="sticky top-0 z-20 bg-gg-surface/95 backdrop-blur-sm border-b border-gg-line">
       <div className="max-w-lg mx-auto flex items-center gap-3 px-4 py-3">
@@ -34,7 +39,7 @@ export function OrdersHeader({ title, fallback }: { title: string; fallback: str
           className="w-11 h-11 rounded-2xl bg-white border border-gg-line text-gg-primary flex items-center justify-center flex-shrink-0 active:bg-gg-sage"
         />
         <h1 className="gg-serif flex-1 min-w-0 text-[22px] font-semibold text-gg-primary leading-tight">{title}</h1>
-        <LanguageToggle variant="light" />
+        {language && <LanguageToggle variant="light" />}
       </div>
     </header>
   )

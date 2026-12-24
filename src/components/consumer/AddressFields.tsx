@@ -43,7 +43,7 @@ export default function AddressFields({
         />
       </div>
       <div>
-        <label className={label}>{L('Landmark (optional)', 'గుర్తు')}</label>
+        <label className={label}>{L('Landmark (optional)', 'గుర్తు (ఐచ్ఛికం)')}</label>
         <input
           type="text"
           value={value.landmark}

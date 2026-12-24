@@ -14,7 +14,32 @@ import { parseDefaultDashboard, type DefaultDashboard } from '@/lib/defaultDashb
 
 type Load = 'loading' | 'ready' | 'error'
 
-export default function DefaultDashboardSetting() {
+/* The buyer's Settings page uses the shop look; the farmer's sheet the plain one. */
+const LOOK = {
+  plain: {
+    title: 'text-[11px] font-bold uppercase tracking-wide text-gray-500',
+    note: 'mt-0.5 mb-2 text-[11px] leading-snug text-gray-500',
+    track: 'flex gap-1 rounded-2xl bg-gray-100 p-1',
+    option: 'rounded-xl px-2 py-2 text-xs font-bold',
+    on: 'bg-green-700 text-white shadow-sm',
+    off: 'text-gray-700 active:bg-gray-200',
+    hint: 'mt-1.5 text-[11px] leading-snug text-gray-400',
+    error: 'mt-1.5 text-[11px] text-red-600',
+  },
+  shop: {
+    title: 'text-[15px] font-medium text-gg-primary leading-snug',
+    note: 'mt-0.5 mb-3 text-[13px] leading-snug text-gg-muted',
+    track: 'flex rounded-full bg-gg-surface-mid p-1',
+    option: 'min-h-[44px] rounded-full px-2 text-[14px] font-bold',
+    on: 'bg-gg-primary text-white',
+    off: 'text-gg-muted active:bg-gg-surface-low',
+    hint: 'mt-2 text-[13px] leading-snug text-gg-muted',
+    error: 'mt-2 text-[13px] leading-snug text-red-700',
+  },
+} as const
+
+export default function DefaultDashboardSetting({ shop = false }: { shop?: boolean }) {
+  const look = shop ? LOOK.shop : LOOK.plain
   const { L } = useLang()
   const [load, setLoad] = useState<Load>('loading')
   const [value, setValue] = useState<DefaultDashboard | null>(null)
@@ -66,11 +91,11 @@ export default function DefaultDashboardSetting() {
         onClick={() => void choose(key)}
         disabled={load !== 'ready' || saving}
         aria-pressed={active}
-        className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition disabled:opacity-60 ${
-          active ? 'bg-green-700 text-white shadow-sm' : 'text-gray-700 active:bg-gray-200'
+        className={`flex flex-1 items-center justify-center gap-1.5 ${look.option} transition disabled:opacity-60 ${
+          active ? look.on : look.off
         }`}
       >
-        <span aria-hidden>{icon}</span>
+        {!shop && <span aria-hidden>{icon}</span>}
         {label}
       </button>
     )
@@ -78,32 +103,32 @@ export default function DefaultDashboardSetting() {
 
   return (
     <div>
-      <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
+      <p className={look.title}>
         {L('Default dashboard', 'డిఫాల్ట్ డాష్‌బోర్డ్')}
       </p>
-      <p className="mt-0.5 mb-2 text-[11px] leading-snug text-gray-500">
+      <p className={look.note}>
         {L('The app opens here after you log in.', 'లాగిన్ అయ్యాక యాప్ ఇక్కడ తెరుచుకుంటుంది.')}
       </p>
-      <div className="flex gap-1 rounded-2xl bg-gray-100 p-1">
+      <div className={look.track}>
         {option('farmer', '🧑‍🌾', L('Farmer', 'రైతు'))}
         {option('consumer', '🛒', L('Consumer', 'కొనుగోలుదారు'))}
       </div>
       {load === 'loading' && (
-        <p className="mt-1.5 text-[11px] text-gray-400">{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
+        <p className={look.hint}>{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
       )}
       {load === 'error' && (
-        <p className="mt-1.5 text-[11px] text-red-600">
+        <p className={look.error}>
           {L('Could not load your setting.', 'మీ సెట్టింగ్ లోడ్ కాలేదు.')}
         </p>
       )}
       {load === 'ready' && !error && (
-        <p className="mt-1.5 text-[11px] leading-snug text-gray-400">
+        <p className={look.hint}>
           {value
             ? L('Tap it again to clear.', 'తీసివేయడానికి మళ్లీ నొక్కండి.')
             : L('Not set — the app opens on the home page.', 'సెట్ చేయలేదు — యాప్ హోమ్ పేజీలో తెరుచుకుంటుంది.')}
         </p>
       )}
-      {error && <p className="mt-1.5 text-[11px] text-red-600">{error}</p>}
+      {error && <p className={look.error}>{error}</p>}
     </div>
   )
 }
