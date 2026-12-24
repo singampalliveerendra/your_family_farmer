@@ -2,6 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { CART_CARD, CART_INPUT, CART_LABEL, CartAlert } from '@/components/consumer/CartParts'
+import { ORDER_PLAIN, ORDER_PRIMARY, OrderCardBox, OrderStars } from '@/components/consumer/OrderParts'
+import { EmptyNote, FarmerFace } from '@/components/farmer/ProfileParts'
 
 type Review = {
   id: string
@@ -26,7 +29,6 @@ export default function ReviewsTab({
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [rating, setRating] = useState(0)
-  const [hoverRating, setHoverRating] = useState(0)
   const [reviewText, setReviewText] = useState('')
   const [produceBought, setProduceBought] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -52,7 +54,6 @@ export default function ReviewsTab({
     setName('')
     setPhone('')
     setRating(0)
-    setHoverRating(0)
     setReviewText('')
     setProduceBought('')
     setError('')
@@ -104,222 +105,95 @@ export default function ReviewsTab({
 
   return (
     <div className="space-y-4">
-      {/* CTA / success */}
-      {done ? (
-        <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center">
-          <div className="text-3xl mb-1">⭐</div>
-          <p className="font-bold text-green-800 text-sm">{tx.reviewSubmitted}</p>
-        </div>
-      ) : !showForm ? (
-        <button
-          onClick={() => setShowForm(true)}
-          className="w-full bg-green-700 text-white font-bold py-3.5 rounded-xl text-sm active:bg-green-800"
-        >
-          ✏️ {tx.writeReview}
-        </button>
-      ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50">
-            <h3 className="font-extrabold text-gray-900 text-sm">{tx.writeReview}</h3>
-            <button
-              onClick={() => { setShowForm(false); resetForm() }}
-              className="text-gray-400 text-2xl leading-none p-1"
-            >
-              ×
-            </button>
+      {reviews.length > 0 && (
+        <section className={`${CART_CARD} p-4 flex items-center gap-5`}>
+          <div className="text-center flex-shrink-0">
+            <p className="gg-serif text-[38px] font-bold text-gg-primary leading-none">{avg.toFixed(1)}</p>
+            <Stars value={Math.round(avg)} />
+            <p className="text-[13px] text-gg-muted mt-1">{reviews.length} {tx.reviews}</p>
           </div>
-
-          <div className="p-4 space-y-4">
-            {/* Star picker */}
-            <div>
-              <label className="text-xs font-bold text-gray-600 uppercase tracking-wide block mb-2">
-                {tx.starRatingLabel}
-              </label>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setRating(s)}
-                    onMouseEnter={() => setHoverRating(s)}
-                    onMouseLeave={() => setHoverRating(0)}
-                    className="text-4xl leading-none transition-transform active:scale-110"
-                    aria-label={`${s} stars`}
-                  >
-                    <span className={(hoverRating || rating) >= s ? 'text-yellow-400' : 'text-gray-200'}>
-                      ★
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-gray-600 uppercase tracking-wide block mb-1.5">
-                {tx.reviewerNameLabel}
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={L('Ramya', 'రమ్య')}
-                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-gray-600 uppercase tracking-wide block mb-1.5">
-                {tx.reviewerPhoneLabel}
-              </label>
-              <div className="flex gap-2">
-                <span className="flex items-center px-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-600 font-medium">
-                  +91
+          <div className="flex-1 min-w-0 space-y-1.5">
+            {counts.map(({ star, count }) => (
+              <div key={star} className="flex items-center gap-2 text-[12px] text-gg-muted tabular-nums">
+                <span className="w-3">{star}</span>
+                <span className="flex-1 h-2 rounded-full bg-gg-surface-mid overflow-hidden">
+                  <span className="block h-full rounded-full bg-[#f5b301]" style={{ width: `${(count / reviews.length) * 100}%` }} />
                 </span>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="9876543210"
-                  maxLength={10}
-                  className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-                />
+                <span className="w-5 text-right">{count}</span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-1">{L('Used only to verify your review.', 'సమీక్షను ధృవీకరించడానికి మాత్రమే.')}</p>
-            </div>
+            ))}
+          </div>
+        </section>
+      )}
 
+      {done ? (
+        <p role="status" className="rounded-2xl bg-gg-success-bg text-gg-on-success-bg px-4 py-4 text-center text-[14px] font-semibold">{tx.reviewSubmitted}</p>
+      ) : !showForm ? (
+        <button type="button" onClick={() => setShowForm(true)} className={reviews.length ? ORDER_PLAIN : ORDER_PRIMARY}>{tx.writeReview}</button>
+      ) : (
+        <OrderCardBox title={tx.writeReview}>
+          <div className="space-y-4">
             <div>
-              <label className="text-xs font-bold text-gray-600 uppercase tracking-wide block mb-1.5">
-                {tx.produceOrderedLabel}
-              </label>
-              <input
-                type="text"
-                value={produceBought}
-                onChange={(e) => setProduceBought(e.target.value)}
-                placeholder={L('e.g. Tomato, Brinjal', 'ఉదా. టమాటా, వంకాయ')}
-                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
-              />
+              <p className={CART_LABEL}>{tx.starRatingLabel}</p>
+              <OrderStars value={rating} onPick={setRating} />
             </div>
-
             <div>
-              <label className="text-xs font-bold text-gray-600 uppercase tracking-wide block mb-1.5">
-                {tx.reviewTextLabel}
-              </label>
-              <textarea
-                value={reviewText}
-                onChange={(e) => setReviewText(e.target.value.slice(0, 400))}
-                placeholder={L('Share your experience with this farmer...', 'ఈ రైతుతో మీ అనుభవం పంచుకోండి...')}
-                rows={3}
-                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm resize-none focus:border-green-500 focus:outline-none"
-              />
-              <p className="text-right text-xs text-gray-400">{reviewText.length}/400</p>
+              <label htmlFor="review-name" className={CART_LABEL}>{tx.reviewerNameLabel}</label>
+              <input id="review-name" type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={L('Ramya', 'రమ్య')} className={CART_INPUT} />
             </div>
-
-            {error && (
-              <p className="text-sm text-red-600 bg-red-50 rounded-xl px-3 py-2">{error}</p>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => { setShowForm(false); resetForm() }}
-                className="flex-1 border-2 border-gray-200 text-gray-600 font-semibold py-3 rounded-xl text-sm"
-              >
-                {tx.cancelBtn}
-              </button>
-              <button
-                onClick={handleSubmit}
-                disabled={submitting}
-                className="flex-1 bg-green-700 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-50 active:bg-green-800"
-              >
-                {submitting ? tx.submittingReview : tx.submitReview}
-              </button>
+            <div>
+              <label htmlFor="review-phone" className={CART_LABEL}>{tx.reviewerPhoneLabel}</label>
+              <div className="flex gap-2">
+                <span className="flex items-center px-3 bg-gg-surface-mid rounded-xl text-[15px] text-gg-muted">+91</span>
+                <input id="review-phone" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9876543210" maxLength={10} className={CART_INPUT} />
+              </div>
+              <p className="text-[12px] text-gg-muted mt-1">{L('Used only to verify your review.', 'సమీక్షను ధృవీకరించడానికి మాత్రమే.')}</p>
+            </div>
+            <div>
+              <label htmlFor="review-produce" className={CART_LABEL}>{tx.produceOrderedLabel}</label>
+              <input id="review-produce" type="text" value={produceBought} onChange={(e) => setProduceBought(e.target.value)} placeholder={L('e.g. Tomato, Brinjal', 'ఉదా. టమాటా, వంకాయ')} className={CART_INPUT} />
+            </div>
+            <div>
+              <label htmlFor="review-text" className={CART_LABEL}>{tx.reviewTextLabel}</label>
+              <textarea id="review-text" value={reviewText} onChange={(e) => setReviewText(e.target.value.slice(0, 400))} placeholder={L('Share your experience with this farmer...', 'ఈ రైతుతో మీ అనుభవం పంచుకోండి...')} rows={3} className={`${CART_INPUT} resize-none`} />
+              <p className="text-right text-[12px] text-gg-muted">{reviewText.length}/400</p>
+            </div>
+            {error && <CartAlert>{error}</CartAlert>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => { setShowForm(false); resetForm() }} className={ORDER_PLAIN}>{tx.cancelBtn}</button>
+              <button type="button" onClick={handleSubmit} disabled={submitting} className={ORDER_PRIMARY}>{submitting ? tx.submittingReview : tx.submitReview}</button>
             </div>
           </div>
-        </div>
+        </OrderCardBox>
       )}
 
-      {/* Rating summary */}
-      {reviews.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 p-4">
-          <div className="flex items-center gap-4">
-            <div className="text-center">
-              <p className="text-4xl font-bold text-gray-900">{avg.toFixed(1)}</p>
-              <div className="flex justify-center mt-1">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <span key={s} className={`text-base ${s <= Math.round(avg) ? 'text-yellow-400' : 'text-gray-200'}`}>
-                    ★
-                  </span>
-                ))}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">{reviews.length} {tx.reviews}</p>
+      {reviews.length === 0 && !showForm && !done && <EmptyNote>{tx.noReviews}</EmptyNote>}
+
+      {reviews.map((review) => (
+        <article key={review.id} className={`${CART_CARD} p-4`}>
+          <div className="flex items-center gap-3">
+            <FarmerFace name={review.reviewer_name} className="w-10 h-10 text-[15px]" />
+            <div className="flex-1 min-w-0">
+              <p className="text-[15px] font-semibold text-gg-primary leading-snug break-words">{review.reviewer_name}</p>
+              <p className="text-[13px] text-gg-muted leading-snug">
+                {[review.reviewer_location, new Date(review.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ')}
+              </p>
             </div>
-            <div className="flex-1 space-y-1">
-              {counts.map(({ star, count }) => (
-                <div key={star} className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500 w-3">{star}</span>
-                  <div className="flex-1 bg-gray-100 rounded-full h-2">
-                    <div
-                      className="bg-yellow-400 h-2 rounded-full"
-                      style={{ width: reviews.length ? `${(count / reviews.length) * 100}%` : '0%' }}
-                    />
-                  </div>
-                  <span className="text-xs text-gray-500 w-4">{count}</span>
-                </div>
-              ))}
-            </div>
+            <Stars value={review.star_rating} />
           </div>
-        </div>
-      )}
-
-      {reviews.length === 0 && !showForm && !done && (
-        <div className="text-center py-8 text-gray-400 text-sm">{tx.noReviews}</div>
-      )}
-
-      {/* Individual reviews */}
-      {reviews.length > 0 && (
-        <div className="space-y-3">
-          {reviews.map((review) => (
-            <div key={review.id} className="bg-white rounded-xl border border-gray-100 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-green-100 flex items-center justify-center text-green-800 font-bold text-sm flex-shrink-0">
-                    {review.reviewer_name.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">{review.reviewer_name}</p>
-                    {review.reviewer_location && (
-                      <p className="text-xs text-gray-500">{review.reviewer_location}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="text-right flex-shrink-0">
-                  <div className="flex justify-end">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <span key={s} className={`text-sm ${s <= review.star_rating ? 'text-yellow-400' : 'text-gray-200'}`}>
-                        ★
-                      </span>
-                    ))}
-                  </div>
-                  <p className="text-[10px] text-gray-400 mt-0.5">
-                    {new Date(review.created_at).toLocaleDateString('en-IN', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                  </p>
-                </div>
-              </div>
-              {review.review_text && (
-                <p className="text-sm text-gray-600 mt-3 leading-relaxed">{review.review_text}</p>
-              )}
-              {review.produce_ordered && (
-                <p className="text-xs text-green-700 font-semibold mt-2">
-                  {tx.bought} {review.produce_ordered}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+          {review.review_text && <p className="text-[14px] text-gg-muted mt-3 leading-relaxed whitespace-pre-line break-words">{review.review_text}</p>}
+          {review.produce_ordered && <p className="text-[13px] text-gg-primary font-medium mt-2">{tx.bought} {review.produce_ordered}</p>}
+        </article>
+      ))}
     </div>
+  )
+}
+
+function Stars({ value }: { value: number }) {
+  return (
+    <span role="img" aria-label={`${value} / 5`} className="block flex-shrink-0 text-[15px] leading-tight tracking-tight">
+      <span className="text-[#f5b301]">{'★'.repeat(Math.max(0, Math.min(5, value)))}</span>
+      <span className="text-gg-line">{'★'.repeat(5 - Math.max(0, Math.min(5, value)))}</span>
+    </span>
   )
 }

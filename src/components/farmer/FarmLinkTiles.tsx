@@ -3,24 +3,20 @@
 import { useLang } from '@/lib/LanguageContext'
 import type { LinkKind, ProfileLink } from '@/lib/farmerLinks'
 
-// The farmer's channels on their public profile, as small pill buttons in each
-// service's own colour (icon + name), so buyers notice them without the
-// profile header getting heavy. They wrap onto a second line when needed.
-//
-// Colours are the brands' darker shades where needed so white text stays
-// readable (WhatsApp/Telegram's light greens and blues fail contrast).
+// The farmer's channels on their public profile: quiet white pills, with each
+// service's own colour on its icon so buyers still recognise it at a glance.
 
 const TILE_STYLES: Record<LinkKind, string> = {
-  facebook: 'bg-[#1877F2]',
-  instagram: 'bg-gradient-to-br from-[#F58529] via-[#DD2A7B] to-[#8134AF]',
-  youtube: 'bg-[#CC0000]',
-  whatsapp: 'bg-[#128C7E]',
-  telegram: 'bg-[#1C7FB0]',
-  x: 'bg-gray-900',
-  website: 'bg-green-700',
+  facebook: 'text-[#1877F2]',
+  instagram: 'text-[#C13584]',
+  youtube: 'text-[#CC0000]',
+  whatsapp: 'text-[#128C7E]',
+  telegram: 'text-[#1C7FB0]',
+  x: 'text-black',
+  website: 'text-gg-primary',
 }
 
-/** Simple, recognisable brand marks (white, 16px). Decorative: the tile text names the service. */
+/** Simple, recognisable brand marks (16px). Decorative: the tile text names the service. */
 function LinkIcon({ kind }: { kind: LinkKind }) {
   const common = { width: 16, height: 16, viewBox: '0 0 24 24', 'aria-hidden': true as const }
   switch (kind) {
@@ -85,9 +81,9 @@ export default function FarmLinkTiles({ links }: { links: ProfileLink[] }) {
           href={link.href}
           target="_blank"
           rel="noopener noreferrer"
-          className={`${TILE_STYLES[link.kind]} inline-flex items-center gap-1.5 h-9 max-w-[11rem] rounded-full pl-2.5 pr-3.5 text-xs font-bold text-white active:opacity-80`}
+          className="inline-flex items-center gap-2 h-11 max-w-[11rem] rounded-full bg-white border border-gg-line pl-3 pr-4 text-[13px] font-semibold text-gg-primary active:bg-gg-surface-low"
         >
-          <LinkIcon kind={link.kind} />
+          <span className={`${TILE_STYLES[link.kind]} flex-shrink-0`}><LinkIcon kind={link.kind} /></span>
           <span className="truncate">{L(link.title.en, link.title.te)}</span>
         </a>
       ))}
