@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { LanguageProvider } from "@/lib/LanguageContext";
+import { LANG_WAIT_SCRIPT } from "@/lib/defaultLang";
 import { ConsumerAuthProvider } from "@/lib/ConsumerAuthContext";
 import SplashScreen from "@/components/SplashScreen";
 import StagingBanner from "@/components/StagingBanner";
@@ -112,16 +113,9 @@ export default function RootLayout({
             __html: `try{if(sessionStorage.getItem('splash_shown')==='true'){document.documentElement.classList.add('splash-skip')}else{sessionStorage.setItem('splash_shown','true')}}catch(e){}`,
           }}
         />
-        {/* Runs before first paint too: the server's HTML is always Telugu (the
-            default), so someone who chose English saw Telugu for a moment on
-            every refresh. This keeps the words unpainted (CSS: .lang-wait)
-            until LanguageProvider has switched them. If the app's script never
-            arrives, the words show anyway after 5 seconds. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('yff_lang')==='en'){var h=document.documentElement;h.classList.add('lang-wait');setTimeout(function(){h.classList.remove('lang-wait')},5000)}}catch(e){}`,
-          }}
-        />
+        {/* Runs before first paint too: no flash of the other language when this
+            person does not read the page's default one (src/lib/defaultLang.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: LANG_WAIT_SCRIPT }} />
         <SplashScreen />
         <StagingBanner />
         {/* Invisible: counts this device's install the first time the app is

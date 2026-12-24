@@ -16,6 +16,7 @@ import { SELLER_OPEN_EVENT, SELLER_VIEW_EVENT } from '@/lib/bottomNav'
 import DefaultDashboardSetting from '@/components/DefaultDashboardSetting'
 import SellerSwitchRole from '@/components/farmer/SellerSwitchRole'
 import { clearBuyerView, readBuyerView } from '@/lib/buyerView'
+import { writeSellerType } from '@/lib/defaultLang'
 import { clearCachedConsumer } from '@/lib/ConsumerAuthContext'
 import { useLang } from '@/lib/LanguageContext'
 import { compressImage } from '@/lib/compressImage'
@@ -445,6 +446,7 @@ export default function FarmerDashboard() {
   useEffect(() => {
     if (!farmer) return
     const isAgg = farmer.account_type === 'aggregator'
+    writeSellerType(isAgg ? 'aggregator' : 'farmer') // default language
     if (isAgg && pathname === '/farmer/dashboard') router.replace('/aggregator/dashboard')
     else if (!isAgg && pathname === '/aggregator/dashboard') router.replace('/farmer/dashboard')
   }, [farmer, pathname, router])
@@ -546,6 +548,7 @@ export default function FarmerDashboard() {
     // session behind on the device.
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => null)
     clearFarmerLocalSession()
+    writeSellerType(null)
     // That route also drops a buyer session borrowed through the buyer-view
     // switch. Clear its client-side copy here so the shop doesn't go on showing
     // this seller as a signed-in buyer until the next revalidation.
