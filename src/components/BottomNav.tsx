@@ -223,7 +223,9 @@ function CartButton({ cart, label }: { cart: Record<string, { qty: number }>; la
           </span>
         )}
       </button>
-      <span className={`text-[10.5px] leading-none ${glowing ? 'text-green-800 font-extrabold' : 'text-gray-500 font-semibold'}`}>{label}</span>
+      {/* The word opens the cart too: it sits below the round button, and a tap
+          on it used to do nothing. The button already carries the spoken name. */}
+      <span onClick={open} className={`px-4 pt-3 -mt-3 pb-1.5 -mb-1.5 text-[10.5px] leading-none ${glowing ? 'text-green-800 font-extrabold' : 'text-gray-500 font-semibold'}`}>{label}</span>
     </div>
   )
 }
