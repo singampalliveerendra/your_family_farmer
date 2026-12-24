@@ -39,7 +39,7 @@ export function OrdersHeader({ title, fallback, language = true }: {
           className="w-11 h-11 rounded-2xl bg-white border border-gg-line text-gg-primary flex items-center justify-center flex-shrink-0 active:bg-gg-sage"
         />
         <h1 className="gg-serif flex-1 min-w-0 text-[22px] font-semibold text-gg-primary leading-tight">{title}</h1>
-        {language && <LanguageToggle variant="light" />}
+        {language && <div className="flex-shrink-0 [&_button]:min-h-[36px]"><LanguageToggle variant="light" /></div>}
       </div>
     </header>
   )

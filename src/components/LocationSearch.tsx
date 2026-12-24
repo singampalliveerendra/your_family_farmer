@@ -95,10 +95,13 @@ export default function LocationSearch({
   placeholder,
   onSelect,
   initialValue = '',
+  shop = false,
 }: {
   placeholder?: string
   onSelect: (lat: number, lng: number, name: string) => void
   initialValue?: string
+  /** The shop look (the seller's own profile). */
+  shop?: boolean
 }) {
   const { L } = useLang()
   const placeholderText = placeholder ?? L('Search city, town or village...', 'పట్టణం వెతకండి')
@@ -225,7 +228,7 @@ export default function LocationSearch({
           placeholder={placeholderText}
           autoComplete="off"
           spellCheck={false}
-          className="w-full border-2 border-gray-200 rounded-xl pl-9 pr-9 py-3 text-base focus:border-green-500 focus:outline-none bg-white"
+          className={`w-full rounded-xl pl-9 pr-9 py-3 text-base focus:outline-none ${shop ? 'min-h-[48px] border border-gg-line bg-gg-surface text-gg-primary placeholder:text-gg-muted/60 focus:border-gg-primary' : 'border-2 border-gray-200 bg-white focus:border-green-500'}`}
         />
         {loading && (
           <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">

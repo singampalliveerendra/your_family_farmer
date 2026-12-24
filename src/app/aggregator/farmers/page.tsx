@@ -6,7 +6,8 @@ import { supabase } from '@/lib/supabase'
 import { useLang } from '@/lib/LanguageContext'
 import SourceFarmersManager from '@/components/SourceFarmersManager'
 import { requireFarmerSession } from '@/lib/farmer-auth-client'
-import BackButton from '@/components/BackButton'
+import { OrdersHeader } from '@/components/consumer/OrderParts'
+import { SELLER_CARD, SELLER_NOTE } from '@/components/farmer/SellerParts'
 
 // The aggregator's source-farmer registry, on its own page.
 //
@@ -43,29 +44,19 @@ export default function AggregatorFarmersPage() {
   }, [router])
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-green-800 px-4 pt-5 pb-8">
-        <BackButton fallback="/aggregator/dashboard" className="!text-green-200" />
-        <h1 className="text-white text-xl font-extrabold mt-2">
-          {L('Farmers you aggregate from', 'మీరు సేకరించే రైతులు')}
-        </h1>
-        <p className="text-green-100 text-xs mt-1 leading-snug">
+    <main className="min-h-screen bg-gg-surface pb-8 text-gg-primary">
+      <OrdersHeader title={L('Farmers you aggregate from', 'మీరు సేకరించే రైతులు')} fallback="/aggregator/dashboard" />
+      <div className="mx-auto max-w-lg space-y-4 px-4 pt-4">
+        <p className="text-[14px] leading-snug text-gg-muted">
           {L(
             'Every produce you list names one of these farmers, and buyers see who grew what they bought.',
             'మీరు జాబితా చేసే ప్రతి ఉత్పత్తి ఈ రైతులలో ఒకరిని పేర్కొంటుంది, కొనుగోలుదారులు ఎవరు పండించారో చూస్తారు.',
           )}
         </p>
+        {state === 'checking'
+          ? <p className={`${SELLER_CARD} ${SELLER_NOTE}`}>{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
+          : <SourceFarmersManager endpoint="/api/aggregator/source-farmers" shop />}
       </div>
-
-      <div className="px-4 -mt-5 pb-10 max-w-md mx-auto">
-        {state === 'checking' ? (
-          <div className="bg-white border border-gray-100 shadow-sm rounded-2xl p-4">
-            <p className="text-sm text-gray-400">{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
-          </div>
-        ) : (
-          <SourceFarmersManager endpoint="/api/aggregator/source-farmers" />
-        )}
-      </div>
-    </div>
+    </main>
   )
 }

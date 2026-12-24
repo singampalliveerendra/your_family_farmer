@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { overlayStepGone } from '@/lib/overlayHistory'
+import { nextOverlayId, overlayStepGone } from '@/lib/overlayHistory'
 
 /* Phone Back (and the browser's Back) closes the overlay on top — the produce
  * form, its Preview, an edit sheet — instead of leaving the page underneath
@@ -35,7 +35,8 @@ export function useBackToClose(open: boolean, onClose: () => void): void {
       clearTimeout(entry.timer)
       entry.timer = null
     } else {
-      entry = { id: ++seq, timer: null, closedByBack: false }
+      seq = nextOverlayId(seq, window.history.state)
+      entry = { id: seq, timer: null, closedByBack: false }
       entryRef.current = entry
       // Keep the router's own state (Next.js reads it on popstate) and add ours.
       window.history.pushState({ ...(window.history.state ?? {}), yffOverlay: entry.id }, '')

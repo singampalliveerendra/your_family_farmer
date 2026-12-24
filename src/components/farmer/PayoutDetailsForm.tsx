@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { LockIcon } from '@/components/consumer/OrderParts'
+import { BankIcon, BTN_OUTLINE, BTN_PRIMARY, BTN_TEXT, SELLER_ERROR, SELLER_INPUT, SELLER_NOTE, SellerField, SellerSection } from '@/components/farmer/SellerParts'
 
 // Where we send this seller's money. Farmers and aggregators both use this —
 // an aggregator is a `farmers` row with account_type = 'aggregator'.
@@ -74,7 +76,7 @@ export default function PayoutDetailsForm() {
       })
       const json = await res.json()
       if (!res.ok) {
-        setError(json?.error || 'Could not save. Please try again.')
+        setError(json?.error || L('Could not save. Please try again.', 'సేవ్ కాలేదు. మళ్ళీ ప్రయత్నించండి.'))
         return
       }
       setSaved({
@@ -94,151 +96,69 @@ export default function PayoutDetailsForm() {
     }
   }
 
-  const inputCls =
-    'w-full border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none'
-
   return (
-    <>
-      <div className="pt-3 border-t-2 border-green-100">
-        <h4 className="text-sm font-extrabold text-green-800">
-          {L('Payout Details', 'చెల్లింపు ఖాతా వివరాలు')}
-        </h4>
-        <p className="text-[11px] text-gray-500">
-          {L('The bank account we send your money to', 'మీ డబ్బు పంపే బ్యాంక్ ఖాతా')}
-        </p>
-      </div>
-
-      <div className="space-y-4 border border-gray-200 rounded-2xl p-4">
+    <SellerSection title={L('Payout Details', 'చెల్లింపు ఖాతా వివరాలు')} note={L('The bank account we send your money to', 'మీ డబ్బు పంపే బ్యాంక్ ఖాతా')}>
+      <div className="space-y-4">
         {saved?.hasAccount && !editing ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl p-3">
-              <span className="text-lg">🏦</span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-bold text-green-900 truncate">
-                  {saved.accountHolderName}
-                </span>
-                <span className="block text-[11px] text-green-700 font-mono">
-                  {saved.accountLast4} · {saved.ifsc}
-                </span>
+          <div className="rounded-xl bg-gg-sage px-3.5 pb-1 pt-3">
+            <div className="flex items-start gap-3 text-gg-primary">
+              <span className="mt-0.5 flex-shrink-0"><BankIcon /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-[15px] font-semibold leading-snug">{saved.accountHolderName}</span>
+                <span className="mt-0.5 block break-words text-[13px] text-gg-muted">{saved.accountLast4} · {saved.ifsc}</span>
+                {saved.upiId && <span className="block break-all text-[13px] text-gg-muted">UPI: {saved.upiId}</span>}
               </span>
             </div>
-            {saved.upiId && (
-              <p className="text-[11px] text-gray-500">UPI: {saved.upiId}</p>
-            )}
-            <button
-              type="button"
-              onClick={() => { setEditing(true); setSuccess(false) }}
-              className="text-sm font-bold text-green-700 active:text-green-900"
-            >
+            <button type="button" onClick={() => { setEditing(true); setSuccess(false) }} className={`${BTN_TEXT} ml-[34px]`}>
               {L('Change account', 'ఖాతా మార్చండి')}
             </button>
           </div>
         ) : (
           <>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1">
-                {L('Account holder name', 'ఖాతాదారు పేరు')}
-              </label>
-              <p className="text-[11px] text-gray-500 mb-2">
-                {L('Exactly as it appears on your passbook.', 'మీ పాస్‌బుక్‌లో ఉన్నట్టే.')}
-              </p>
-              <input
-                type="text"
-                value={holder}
-                onChange={(e) => setHolder(e.target.value)}
-                placeholder={L('Full name', 'పూర్తి పేరు')}
-                className={inputCls}
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1">
-                {L('Account number', 'ఖాతా నంబర్')}
-              </label>
-              {saved?.hasAccount && (
-                <p className="text-[11px] text-amber-700 mb-2">
-                  {L(
-                    `Currently ${saved.accountLast4}. Type the full number again to change it.`,
-                    `ప్రస్తుతం ${saved.accountLast4}. మార్చాలంటే పూర్తి నంబర్ మళ్లీ టైప్ చేయండి.`,
-                  )}
-                </p>
+            <SellerField label={L('Account holder name', 'ఖాతాదారు పేరు')} help={L('Exactly as it appears on your passbook.', 'మీ పాస్‌బుక్‌లో ఉన్నట్టే.')}>
+              {(id) => <input id={id} type="text" value={holder} onChange={(e) => setHolder(e.target.value)} placeholder={L('Full name', 'పూర్తి పేరు')} className={SELLER_INPUT} />}
+            </SellerField>
+            <SellerField
+              label={L('Account number', 'ఖాతా నంబర్')}
+              help={saved?.hasAccount && L(
+                `Currently ${saved.accountLast4}. Type the full number again to change it.`,
+                `ప్రస్తుతం ${saved.accountLast4}. మార్చాలంటే పూర్తి నంబర్ మళ్లీ టైప్ చేయండి.`,
               )}
-              <input
-                type="text"
-                inputMode="numeric"
-                value={account}
-                onChange={(e) => setAccount(e.target.value)}
-                placeholder="00000000000"
-                className={inputCls}
-              />
-            </div>
+            >
+              {(id) => <input id={id} type="text" inputMode="numeric" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="00000000000" className={SELLER_INPUT} />}
+            </SellerField>
+            <SellerField label="IFSC">
+              {(id) => <input id={id} type="text" value={ifsc} onChange={(e) => setIfsc(e.target.value.toUpperCase())} placeholder="SBIN0001234" className={SELLER_INPUT} />}
+            </SellerField>
+            <SellerField label={L('UPI ID (optional)', 'UPI ID (ఐచ్ఛికం)')}>
+              {(id) => <input id={id} type="text" inputMode="email" value={upi} onChange={(e) => setUpi(e.target.value.trim())} placeholder="yourname@ybl" className={SELLER_INPUT} />}
+            </SellerField>
 
-            <div>
-              <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1">
-                IFSC
-              </label>
-              <input
-                type="text"
-                value={ifsc}
-                onChange={(e) => setIfsc(e.target.value.toUpperCase())}
-                placeholder="SBIN0001234"
-                className={`${inputCls} font-mono`}
-              />
-            </div>
+            {error && <p role="alert" className={SELLER_ERROR}>{error}</p>}
 
-            <div>
-              <label className="text-xs font-semibold text-gray-700 uppercase tracking-wide block mb-1">
-                {L('UPI ID (optional)', 'UPI ID (ఐచ్ఛికం)')}
-              </label>
-              <input
-                type="text"
-                inputMode="email"
-                value={upi}
-                onChange={(e) => setUpi(e.target.value.trim())}
-                placeholder="yourname@ybl"
-                className={inputCls}
-              />
-            </div>
-
-            {error && (
-              <p className="text-sm font-semibold text-red-600">{error}</p>
-            )}
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={save}
-                disabled={busy}
-                className="flex-1 bg-green-700 text-white font-bold py-3 rounded-xl text-sm active:bg-green-800 disabled:opacity-50"
-              >
-                {busy ? L('Saving…', 'సేవ్ అవుతోంది…') : L('Save payout details', 'సేవ్ చేయండి')}
-              </button>
+            <div className="flex gap-2.5">
               {saved?.hasAccount && (
-                <button
-                  type="button"
-                  onClick={() => { setEditing(false); setError(''); setAccount('') }}
-                  className="text-sm font-bold text-gray-500 active:text-gray-700"
-                >
+                <button type="button" onClick={() => { setEditing(false); setError(''); setAccount('') }} className={`${BTN_OUTLINE} flex-1`}>
                   {L('Cancel', 'రద్దు')}
                 </button>
               )}
+              <button type="button" onClick={save} disabled={busy} className={`${BTN_PRIMARY} flex-1`}>
+                {busy ? L('Saving…', 'సేవ్ అవుతోంది…') : L('Save payout details', 'సేవ్ చేయండి')}
+              </button>
             </div>
           </>
         )}
 
-        {success && (
-          <p className="text-sm font-semibold text-green-700">
-            ✓ {L('Payout details saved.', 'చెల్లింపు వివరాలు సేవ్ అయ్యాయి.')}
-          </p>
-        )}
+        {success && <p role="status" className="text-[14px] font-semibold text-gg-success">✓ {L('Payout details saved.', 'చెల్లింపు వివరాలు సేవ్ అయ్యాయి.')}</p>}
 
-        <p className="text-[11px] text-gray-400 leading-relaxed">
+        <p className={`${SELLER_NOTE} flex items-start gap-2`}>
+          <span className="mt-0.5 flex-shrink-0"><LockIcon size={16} /></span>
           {L(
             'Only you and the Go Grameen team can see these details. They are never shown to buyers.',
             'ఈ వివరాలు మీకు మరియు Go Grameen బృందానికి మాత్రమే కనిపిస్తాయి. కొనుగోలుదారులకు ఎప్పుడూ చూపబడవు.',
           )}
         </p>
       </div>
-    </>
+    </SellerSection>
   )
 }

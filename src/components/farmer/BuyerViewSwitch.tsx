@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLang } from '@/lib/LanguageContext'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
+import { BTN_OUTLINE, BTN_PRIMARY, SELLER_ERROR, SellerSection } from '@/components/farmer/SellerParts'
 
 /**
  * The seller's way over to the buyer side — one tap, no second sign-up.
@@ -43,42 +44,22 @@ export default function BuyerViewSwitch({ slug }: { slug: string | null }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-4">
-      <h2 className="font-extrabold text-gray-900 text-base leading-tight flex items-center gap-2">
-        <span aria-hidden>🛒</span>
-        {L('Buyer view', 'కొనుగోలుదారు వీక్షణ')}
-      </h2>
-      <p className="text-xs text-gray-500 mt-0.5 mb-3 leading-snug">
-        {L(
-          'Shop from other farmers, or see your own harvests exactly as a buyer sees them. You stay logged in here.',
-          'ఇతర రైతుల నుండి కొనండి, లేదా మీ కోతలు కొనుగోలుదారుకు ఎలా కనిపిస్తాయో చూడండి. మీరు ఇక్కడ లాగిన్‌లోనే ఉంటారు.',
-        )}
-      </p>
-
+    <SellerSection
+      title={L('Buyer view', 'కొనుగోలుదారు వీక్షణ')}
+      note={L(
+        'Shop from other farmers, or see your own harvests exactly as a buyer sees them. You stay logged in here.',
+        'ఇతర రైతుల నుండి కొనండి, లేదా మీ కోతలు కొనుగోలుదారుకు ఎలా కనిపిస్తాయో చూడండి. మీరు ఇక్కడ లాగిన్‌లోనే ఉంటారు.',
+      )}
+    >
       <div className="grid grid-cols-2 gap-2.5">
-        <button
-          onClick={() => go('shop')}
-          disabled={busy !== null}
-          className="bg-green-700 text-white font-bold text-sm rounded-xl px-3 py-3 leading-tight active:bg-green-800 disabled:opacity-60"
-        >
-          {busy === 'shop'
-            ? L('Opening…', 'తెరుస్తోంది…')
-            : L('🛒 Shop as buyer', '🛒 కొనుగోలుదారుగా')}
+        <button type="button" onClick={() => go('shop')} disabled={busy !== null} className={BTN_PRIMARY}>
+          {busy === 'shop' ? L('Opening…', 'తెరుస్తోంది…') : L('Shop as buyer', 'కొనుగోలుదారుగా')}
         </button>
-        <button
-          onClick={() => go('preview')}
-          disabled={busy !== null || !slug}
-          className="bg-white border-2 border-green-700 text-green-800 font-bold text-sm rounded-xl px-3 py-3 leading-tight active:bg-green-50 disabled:opacity-60"
-        >
-          {busy === 'preview'
-            ? L('Opening…', 'తెరుస్తోంది…')
-            : L('👁 Preview my shop', '👁 నా షాప్ ప్రివ్యూ')}
+        <button type="button" onClick={() => go('preview')} disabled={busy !== null || !slug} className={BTN_OUTLINE}>
+          {busy === 'preview' ? L('Opening…', 'తెరుస్తోంది…') : L('Preview my shop', 'నా షాప్ ప్రివ్యూ')}
         </button>
       </div>
-
-      {error && (
-        <p className="text-xs font-semibold text-red-600 mt-2.5 leading-snug">{error}</p>
-      )}
-    </div>
+      {error && <p role="alert" className={`${SELLER_ERROR} mt-2.5`}>{error}</p>}
+    </SellerSection>
   )
 }

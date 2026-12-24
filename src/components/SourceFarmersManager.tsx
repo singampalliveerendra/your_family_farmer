@@ -1,7 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { CART_CARD } from '@/components/consumer/CartParts'
+import { BTN_OUTLINE, BTN_PRIMARY, BTN_TEXT, BTN_TEXT_RED, SELLER_CARD, SELLER_ERROR, SELLER_INPUT, SELLER_NOTE, SELLER_TITLE, SellerField } from '@/components/farmer/SellerParts'
 
 // The farmers an aggregator sources from. Rendered in two places — the
 // aggregator's own /aggregator/farmers page and the moderator's farmer edit
@@ -27,11 +29,14 @@ const EMPTY: Draft = { name: '', village: '', address: '', phone: '' }
 export default function SourceFarmersManager({
   endpoint,
   aggregatorId,
+  shop = false,
 }: {
   /** '/api/aggregator/source-farmers' or '/api/moderator/source-farmers' */
   endpoint: string
   /** Required for the moderator endpoint; omitted when the aggregator manages their own. */
   aggregatorId?: string
+  /** The shop look (the aggregator's own page). */
+  shop?: boolean
 }) {
   const { L } = useLang()
 
@@ -41,6 +46,9 @@ export default function SourceFarmersManager({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The farmer whose Remove failed: the reason shows on that row, not far below.
+  const [errorOn, setErrorOn] = useState<string | null>(null)
+  const formRef = useRef<HTMLElement>(null)
 
   const listUrl = aggregatorId ? `${endpoint}?aggregatorId=${aggregatorId}` : endpoint
 
@@ -52,16 +60,19 @@ export default function SourceFarmersManager({
       if (json?.ok) setRows(json.sourceFarmers ?? [])
       else setError(json?.error ?? '')
     } catch {
-      setError('Could not load the farmer list.')
+      setError(L('Could not load the farmer list.', 'రైతుల జాబితా లోడ్ కాలేదు.'))
     } finally {
       setLoading(false)
     }
+    // L changes with the language only; the list need not reload for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listUrl])
 
   useEffect(() => { load() }, [load])
 
   function startEdit(r: SourceFarmer) {
     setEditingId(r.id)
+    setErrorOn(null)
     setDraft({
       name: r.name ?? '',
       village: r.village ?? '',
@@ -69,9 +80,12 @@ export default function SourceFarmersManager({
       phone: r.phone ?? '',
     })
     setError('')
+    // The form sits under the list: on a long list Edit seemed to do nothing.
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   function cancel() {
+    setErrorOn(null)
     setEditingId(null)
     setDraft(EMPTY)
     setError('')
@@ -79,6 +93,7 @@ export default function SourceFarmersManager({
 
   async function save() {
     if (busy) return
+    setErrorOn(null)
     if (!draft.name.trim()) { setError(L("Please enter the farmer's name.", 'రైతు పేరు నమోదు చేయండి.')); return }
     if (draft.phone.replace(/\D/g, '').length !== 10) {
       setError(L('Enter a valid 10-digit phone number.', 'సరైన 10 అంకెల ఫోన్ నంబర్ నమోదు చేయండి.'))
@@ -98,7 +113,7 @@ export default function SourceFarmersManager({
       cancel()
       await load()
     } catch {
-      setError('Could not save. Please check your connection.')
+      setError(L('Could not save. Please check your connection.', 'సేవ్ కాలేదు. మీ కనెక్షన్ చూడండి.'))
     } finally {
       setBusy(false)
     }
@@ -112,6 +127,7 @@ export default function SourceFarmersManager({
     if (!ok) return
     setBusy(true)
     setError('')
+    setErrorOn(r.id)
     try {
       const res = await fetch(`${endpoint}/${r.id}`, { method: 'DELETE', credentials: 'include' })
       const json = await res.json()
@@ -120,10 +136,75 @@ export default function SourceFarmersManager({
       if (!res.ok) { setError(json?.error ?? 'Could not remove.'); return }
       await load()
     } catch {
-      setError('Could not remove. Please check your connection.')
+      setError(L('Could not remove. Please check your connection.', 'తొలగించలేకపోయాం. మీ కనెక్షన్ చూడండి.'))
     } finally {
       setBusy(false)
     }
+  }
+
+  if (shop) {
+    const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
+    return (
+      <div className="space-y-4">
+        {loading ? (
+          <p className={`${SELLER_CARD} ${SELLER_NOTE}`}>{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
+        ) : rows.length === 0 ? (
+          <p className={`${SELLER_CARD} ${SELLER_NOTE}`}>
+            {L(
+              'No farmers added yet. Add at least one before logging a harvest.',
+              'ఇంకా రైతులు జోడించబడలేదు. కోత నమోదు చేసే ముందు కనీసం ఒకరిని జోడించండి.',
+            )}
+          </p>
+        ) : (
+          <ul className={`${CART_CARD} divide-y divide-gg-line/50`}>
+            {rows.map((r) => (
+              <li key={r.id} className="flex items-start gap-3 px-4 pb-1.5 pt-3.5">
+                <span aria-hidden className="gg-serif flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-gg-sage text-[18px] font-semibold text-gg-primary">
+                  {(Array.from(r.name.trim())[0] ?? '').toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[16px] font-semibold leading-snug text-gg-primary">{r.name}</p>
+                  {(r.village || r.address) && <p className={`${SELLER_NOTE} mt-0.5 break-words`}>{[r.village, r.address].filter(Boolean).join(' · ')}</p>}
+                  {r.phone && <p className={SELLER_NOTE}>{r.phone}</p>}
+                  {/* Far apart on purpose: Remove must not be hit instead of Edit. */}
+                  <div className="flex justify-between">
+                    <button type="button" onClick={() => startEdit(r)} aria-label={L(`Edit ${r.name}`, `${r.name} సవరించు`)} className={`${BTN_TEXT} min-w-[56px]`}>{L('Edit', 'సవరించు')}</button>
+                    <button type="button" onClick={() => remove(r)} aria-label={L(`Remove ${r.name}`, `${r.name} తొలగించు`)} className={BTN_TEXT_RED}>{L('Remove', 'తొలగించు')}</button>
+                  </div>
+                  {error && errorOn === r.id && <p role="alert" className={`${SELLER_ERROR} mb-2`}>{error}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className={`${SELLER_NOTE} px-1`}>
+          {L('Buyers see their name and village (never the phone).', 'కొనుగోలుదారులకు వారి పేరు, ఊరు కనిపిస్తాయి (ఫోన్ కాదు).')}
+        </p>
+
+        <section ref={formRef} className={`${SELLER_CARD} scroll-mt-24 space-y-4`}>
+          <h2 className={SELLER_TITLE}>{editingId ? L('Edit farmer', 'రైతును సవరించు') : L('Add a farmer', 'రైతును జోడించు')}</h2>
+          <SellerField label={L('Farmer name', 'రైతు పేరు')}>
+            {(id) => <input id={id} type="text" value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} className={SELLER_INPUT} />}
+          </SellerField>
+          <SellerField label={L('Village', 'ఊరు')}>
+            {(id) => <input id={id} type="text" value={draft.village} onChange={(e) => set({ village: e.target.value })} maxLength={100} className={SELLER_INPUT} />}
+          </SellerField>
+          <SellerField label={L('Address (optional)', 'చిరునామా (ఐచ్ఛికం)')}>
+            {(id) => <input id={id} type="text" value={draft.address} onChange={(e) => set({ address: e.target.value })} placeholder={L('Street or landmark', 'వీధి లేదా ల్యాండ్‌మార్క్')} maxLength={300} className={SELLER_INPUT} />}
+          </SellerField>
+          <SellerField label={L('Phone number (10 digits)', 'ఫోన్ నంబర్ (10 అంకెలు)')}>
+            {(id) => <input id={id} type="tel" inputMode="numeric" value={draft.phone} onChange={(e) => set({ phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} maxLength={10} className={SELLER_INPUT} />}
+          </SellerField>
+          {error && !errorOn && <p role="alert" className={SELLER_ERROR}>{error}</p>}
+          <div className="flex gap-2.5">
+            {editingId && <button type="button" onClick={cancel} className={`${BTN_OUTLINE} flex-1`}>{L('Cancel', 'రద్దు')}</button>}
+            <button type="button" onClick={save} disabled={busy} className={`${BTN_PRIMARY} flex-1`}>
+              {busy ? L('Saving…', 'సేవ్ అవుతోంది…') : editingId ? L('Save changes', 'మార్పులు సేవ్ చేయండి') : L('Add farmer', 'రైతును జోడించు')}
+            </button>
+          </div>
+        </section>
+      </div>
+    )
   }
 
   const inputCls =
