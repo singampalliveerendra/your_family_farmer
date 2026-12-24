@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
 import { localizeName } from '@/lib/localizeName'
+import { CART_INPUT, CartAlert } from '@/components/consumer/CartParts'
+import { ORDER_PRIMARY, OrderSheet, OrderStars } from '@/components/consumer/OrderParts'
 import type { MyReview } from '@/components/consumer/ProduceReviewBox'
 
 // Shared feedback sheet, opened from an order card. A buyer can rate the produce
@@ -27,7 +29,6 @@ export default function OrderFeedbackModal({
   const { L, lang } = useLang()
   const name = localizeName(produceName, lang) || L('this harvest', 'ఈ కోత')
   const [rating, setRating] = useState(existing?.star_rating ?? 0)
-  const [hover, setHover] = useState(0)
   const [text, setText] = useState(existing?.review_text ?? '')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -55,71 +56,43 @@ export default function OrderFeedbackModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-1">
-          <p className="font-extrabold text-gray-900">
-            {readOnly
-              ? L('Your feedback', 'మీ అభిప్రాయం')
-              : completed
-                ? `${L('Rate', 'రేటింగ్')} ${name}`
-                : L('Give feedback', 'అభిప్రాయం ఇవ్వండి')}
-          </p>
-          <button onClick={onClose} className="text-gray-400 text-2xl leading-none p-1">×</button>
-        </div>
+    <OrderSheet
+      title={readOnly ? L('Your feedback', 'మీ అభిప్రాయం') : completed ? L(`Rate ${name}`, `${name} కు రేటింగ్ ఇవ్వండి`) : L('Give feedback', 'అభిప్రాయం ఇవ్వండి')}
+      onClose={onClose}
+      locked={submitting}
+    >
+      <p className="text-[14px] text-gg-muted leading-snug">
+        {readOnly
+          ? L('Thanks for helping other buyers!', 'ఇతర కొనుగోలుదారులకు సహాయం చేసినందుకు ధన్యవాదాలు!')
+          : completed
+            ? L('How was it? Your review helps other buyers.', 'ఎలా ఉంది? మీ సమీక్ష ఇతర కొనుగోలుదారులకు సహాయపడుతుంది.')
+            : L('Tell us about this order. This stays private and helps us improve.', 'ఈ ఆర్డర్ గురించి చెప్పండి. ఇది గోప్యంగా ఉంటుంది & మేము మెరుగుపడటానికి సహాయపడుతుంది.')}
+      </p>
 
-        <p className="text-[11px] text-gray-500 mb-3">
-          {readOnly
-            ? L('Thanks for helping other buyers!', 'ఇతర కొనుగోలుదారులకు సహాయం చేసినందుకు ధన్యవాదాలు!')
-            : completed
-              ? L('How was it? Your review helps other buyers.', 'ఎలా ఉంది? మీ సమీక్ష ఇతర కొనుగోలుదారులకు సహాయపడుతుంది.')
-              : L('Tell us about this order. This stays private and helps us improve.', 'ఈ ఆర్డర్ గురించి చెప్పండి. ఇది గోప్యంగా ఉంటుంది & మేము మెరుగుపడటానికి సహాయపడుతుంది.')}
-        </p>
+      <OrderStars value={rating} onPick={readOnly ? undefined : setRating} />
 
-        <div className="flex gap-1 mb-3">
-          {[1, 2, 3, 4, 5].map((s) => (
-            <button
-              key={s}
-              type="button"
-              disabled={readOnly}
-              onClick={() => setRating(s)}
-              onMouseEnter={() => !readOnly && setHover(s)}
-              onMouseLeave={() => !readOnly && setHover(0)}
-              className="text-4xl leading-none transition-transform active:scale-110 disabled:active:scale-100"
-              aria-label={`${s} stars`}
-            >
-              <span className={(hover || rating) >= s ? 'text-yellow-400' : 'text-gray-200'}>★</span>
-            </button>
-          ))}
-        </div>
+      {readOnly ? (
+        existing?.review_text && (
+          <p className="text-[14px] text-gg-primary bg-gg-sage rounded-xl px-4 py-3 leading-relaxed break-words">{existing.review_text}</p>
+        )
+      ) : (
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, 600))}
+          placeholder={L('Share a few words (optional)', 'కొన్ని మాటలు రాయండి (ఐచ్ఛికం)')}
+          aria-label={L('Share a few words (optional)', 'కొన్ని మాటలు రాయండి (ఐచ్ఛికం)')}
+          rows={3}
+          className={`${CART_INPUT} bg-white text-[16px] resize-none`}
+        />
+      )}
 
-        {readOnly ? (
-          existing?.review_text && (
-            <p className="text-sm text-gray-700 bg-gray-50 rounded-xl px-4 py-3 leading-relaxed">{existing.review_text}</p>
-          )
-        ) : (
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value.slice(0, 600))}
-            placeholder={L('Share a few words (optional)', 'కొన్ని మాటలు రాయండి (ఐచ్ఛికం)')}
-            rows={3}
-            className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm resize-none focus:border-green-500 focus:outline-none"
-          />
-        )}
+      {error && <CartAlert>{error}</CartAlert>}
 
-        {error && <p className="text-sm text-red-600 bg-red-50 rounded-xl px-3 py-2 mt-2">{error}</p>}
-
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={submit}
-            disabled={submitting}
-            className="mt-3 w-full bg-green-700 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-50 active:bg-green-800"
-          >
-            {submitting ? L('Submitting…', 'సమర్పిస్తోంది…') : L('Submit feedback', 'అభిప్రాయం సమర్పించు')}
-          </button>
-        )}
-      </div>
-    </div>
+      {!readOnly && (
+        <button type="button" onClick={submit} disabled={submitting} className={ORDER_PRIMARY}>
+          {submitting ? L('Submitting…', 'సమర్పిస్తోంది…') : L('Submit feedback', 'అభిప్రాయం సమర్పించు')}
+        </button>
+      )}
+    </OrderSheet>
   )
 }

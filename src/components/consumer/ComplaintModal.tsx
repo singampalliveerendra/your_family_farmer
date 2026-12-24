@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { CART_INPUT, CART_LABEL, CartAlert } from '@/components/consumer/CartParts'
+import { ORDER_PLAIN, ORDER_PRIMARY, OrderSheet } from '@/components/consumer/OrderParts'
 
 // Bilingual labels for the complaint categories (matches the moderator side).
 const TYPE_OPTIONS = (L: (en: string, te: string) => string) => [
@@ -51,62 +53,51 @@ export default function ComplaintModal({
     onCreated()
   }
 
+  const field = `${CART_INPUT} bg-white text-[16px]`
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-3">
-          <p className="font-extrabold text-gray-900">{L('Log a complaint', 'ఫిర్యాదు')}</p>
-          <button onClick={onClose} className="text-gray-400 text-2xl leading-none p-1">×</button>
-        </div>
-
-        {err && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{err}</p>}
-
-        <label className="block text-xs font-bold text-gray-500 mb-1">{L('Type', 'రకం')}</label>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm mb-3 focus:outline-none focus:border-green-500"
-        >
+    <OrderSheet title={L('Log a complaint', 'ఫిర్యాదు')} onClose={onClose} locked={saving}>
+      <div>
+        <label htmlFor="complaint-type" className={CART_LABEL}>{L('Type', 'రకం')}</label>
+        <select id="complaint-type" value={type} onChange={(e) => setType(e.target.value)} className={field}>
           {TYPE_OPTIONS(L).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+      </div>
 
-        <label className="block text-xs font-bold text-gray-500 mb-1">{L('What happened?', 'ఏం జరిగింది?')}</label>
+      <div>
+        <label htmlFor="complaint-text" className={CART_LABEL}>{L('What happened?', 'ఏం జరిగింది?')}</label>
         <textarea
+          id="complaint-text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={4}
           autoFocus
           placeholder={L('e.g. Tomatoes arrived spoiled', 'ఉదా: టమోటాలు పాడైపోయాయి')}
-          className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm mb-3 focus:outline-none focus:border-green-500"
+          className={`${field} resize-none`}
         />
+      </div>
 
-        <label className="block text-xs font-bold text-gray-500 mb-1">
-          {L('Order code', 'ఆర్డర్ కోడ్')} <span className="font-normal text-gray-300">{L('(optional)', '(ఐచ్ఛికం)')}</span>
+      <div>
+        <label htmlFor="complaint-order" className={CART_LABEL}>
+          {L('Order code', 'ఆర్డర్ కోడ్')}{locked ? '' : ` ${L('(optional)', '(ఐచ్ఛికం)')}`}
         </label>
         <input
+          id="complaint-order"
           value={orderCode}
           onChange={(e) => setOrderCode(e.target.value)}
           readOnly={locked}
           placeholder="YFF-1042"
-          className={`w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm mb-4 font-mono focus:outline-none focus:border-green-500 ${locked ? 'bg-gray-50 text-gray-500' : ''}`}
+          className={locked ? field.replace('bg-white', 'bg-gg-surface-mid') : field}
         />
-
-        <div className="flex gap-2">
-          <button
-            onClick={onClose}
-            className="flex-1 border-2 border-gray-200 text-gray-700 font-bold py-3 rounded-xl text-sm active:bg-gray-50"
-          >
-            {L('Cancel', 'రద్దు')}
-          </button>
-          <button
-            onClick={submit}
-            disabled={saving}
-            className="flex-1 bg-green-700 text-white font-bold py-3 rounded-xl text-sm active:bg-green-800 disabled:opacity-50"
-          >
-            {saving ? L('Sending…', 'పంపుతోంది') : L('Submit', 'సమర్పించండి')}
-          </button>
-        </div>
       </div>
-    </div>
+
+      {err && <CartAlert>{err}</CartAlert>}
+
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={onClose} className={ORDER_PLAIN}>{L('Cancel', 'రద్దు')}</button>
+        <button type="button" onClick={submit} disabled={saving} className={ORDER_PRIMARY}>
+          {saving ? L('Sending…', 'పంపుతోంది') : L('Submit', 'సమర్పించండి')}
+        </button>
+      </div>
+    </OrderSheet>
   )
 }

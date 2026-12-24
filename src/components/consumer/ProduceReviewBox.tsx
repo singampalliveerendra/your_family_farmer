@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { CART_INPUT, CartAlert } from '@/components/consumer/CartParts'
+import { ORDER_PLAIN, OrderCardBox, OrderStars } from '@/components/consumer/OrderParts'
 
 export type MyReview = {
   id: string
@@ -28,7 +30,6 @@ export default function ProduceReviewBox({
   const { L } = useLang()
   const [review, setReview] = useState<MyReview | null>(existing)
   const [rating, setRating] = useState(0)
-  const [hover, setHover] = useState(0)
   const [text, setText] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -56,74 +57,38 @@ export default function ProduceReviewBox({
 
   if (review) {
     return (
-      <div className="bg-green-50 border border-green-200 rounded-2xl p-4">
-        <p className="text-xs font-bold text-green-700 uppercase tracking-wide mb-1">
-          ⭐ {L('Your rating', 'మీ రేటింగ్')}
-        </p>
-        <div className="flex items-center gap-0.5">
-          {[1, 2, 3, 4, 5].map((s) => (
-            <span key={s} className={`text-xl ${s <= review.star_rating ? 'text-yellow-400' : 'text-gray-300'}`}>★</span>
-          ))}
-        </div>
-        {review.review_text && (
-          <p className="text-sm text-gray-700 mt-2 leading-relaxed">{review.review_text}</p>
-        )}
-        <p className="text-[11px] text-green-700 mt-2">
+      <OrderCardBox title={L('Your rating', 'మీ రేటింగ్')}>
+        <OrderStars value={review.star_rating} />
+        {review.review_text && <p className="text-[14px] text-gg-primary mt-2 leading-relaxed break-words">{review.review_text}</p>}
+        <p className="text-[13px] text-gg-success mt-2">
           {completed
             ? L('Thanks for helping other buyers!', 'ఇతర కొనుగోలుదారులకు సహాయం చేసినందుకు ధన్యవాదాలు!')
             : L('Thanks for your feedback!', 'మీ అభిప్రాయానికి ధన్యవాదాలు!')}
         </p>
-      </div>
+      </OrderCardBox>
     )
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl p-4">
-      <p className="text-sm font-extrabold text-gray-900">
-        {completed
-          ? <>{L('Rate', 'రేటింగ్ ఇవ్వండి')} {produceName}</>
-          : L('Rate this order', 'ఈ ఆర్డర్‌కు రేటింగ్ ఇవ్వండి')}
-      </p>
-      <p className="text-[11px] text-gray-500 mt-0.5 mb-3">
+    <OrderCardBox title={completed ? L(`Rate ${produceName}`, `${produceName} కు రేటింగ్ ఇవ్వండి`) : L('Rate this order', 'ఈ ఆర్డర్‌కు రేటింగ్ ఇవ్వండి')}>
+      <p className="text-[13px] text-gg-muted -mt-2 mb-2 leading-snug">
         {completed
           ? L('How was it? Your review helps other buyers.', 'ఎలా ఉంది? మీ సమీక్ష ఇతర కొనుగోలుదారులకు సహాయపడుతుంది.')
           : L('Tell us about this order. This stays private and helps us improve.', 'ఈ ఆర్డర్ గురించి చెప్పండి. ఇది గోప్యంగా ఉంటుంది & మేము మెరుగుపడటానికి సహాయపడుతుంది.')}
       </p>
-
-      <div className="flex gap-1 mb-3">
-        {[1, 2, 3, 4, 5].map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setRating(s)}
-            onMouseEnter={() => setHover(s)}
-            onMouseLeave={() => setHover(0)}
-            className="text-4xl leading-none transition-transform active:scale-110"
-            aria-label={`${s} stars`}
-          >
-            <span className={(hover || rating) >= s ? 'text-yellow-400' : 'text-gray-200'}>★</span>
-          </button>
-        ))}
-      </div>
-
+      <OrderStars value={rating} onPick={setRating} />
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value.slice(0, 600))}
         placeholder={L('Share a few words (optional)', 'కొన్ని మాటలు రాయండి (ఐచ్ఛికం)')}
-        rows={3}
-        className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm resize-none focus:border-green-500 focus:outline-none"
+        aria-label={L('Share a few words (optional)', 'కొన్ని మాటలు రాయండి (ఐచ్ఛికం)')}
+        rows={2}
+        className={`${CART_INPUT} text-[16px] resize-none my-3`}
       />
-
-      {error && <p className="text-sm text-red-600 bg-red-50 rounded-xl px-3 py-2 mt-2">{error}</p>}
-
-      <button
-        type="button"
-        onClick={submit}
-        disabled={submitting}
-        className="mt-3 w-full bg-green-700 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-50 active:bg-green-800"
-      >
+      {error && <div className="mb-3"><CartAlert>{error}</CartAlert></div>}
+      <button type="button" onClick={submit} disabled={submitting} className={ORDER_PLAIN}>
         {submitting ? L('Submitting…', 'సమర్పిస్తోంది…') : L('Submit rating', 'రేటింగ్ సమర్పించు')}
       </button>
-    </div>
+    </OrderCardBox>
   )
 }

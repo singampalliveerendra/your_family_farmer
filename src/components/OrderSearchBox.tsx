@@ -14,6 +14,7 @@ export default function OrderSearchBox({
   onChange,
   matchCount,
   vocabulary,
+  shop = false,
 }: {
   value: string
   onChange: (value: string) => void
@@ -21,6 +22,8 @@ export default function OrderSearchBox({
   matchCount: number
   /** Telugu text from the loaded orders, so the preview can use real spellings. */
   vocabulary: string[]
+  /** Buyer pages: the cream-and-green look of the shop. */
+  shop?: boolean
 }) {
   const { L, lang } = useLang()
   const query = value.trim()
@@ -31,7 +34,7 @@ export default function OrderSearchBox({
   }, [lang, query, vocabulary])
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 p-3">
+    <div className={shop ? '' : 'bg-white rounded-2xl border border-gray-100 p-3'}>
       <div className="relative">
         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" aria-hidden>🔍</span>
         <input
@@ -47,7 +50,9 @@ export default function OrderSearchBox({
           placeholder={L('Search: crop, name, order no.', 'వెతకండి: పంట, పేరు, ఆర్డర్ నం.')}
           aria-label={L('Search orders', 'ఆర్డర్లు వెతకండి')}
           // 16px text so iOS Safari doesn't zoom the page on focus.
-          className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-10 pr-10 py-2.5 text-base focus:border-green-500 focus:bg-white focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          className={`w-full border pl-10 pr-10 text-base focus:outline-none [&::-webkit-search-cancel-button]:hidden ${shop
+            ? 'min-h-[48px] bg-white border-gg-line rounded-full text-gg-primary placeholder:text-gg-muted focus:border-gg-primary'
+            : 'bg-gray-50 border-gray-200 rounded-xl py-2.5 focus:border-green-500 focus:bg-white'}`}
         />
         {value && (
           <button
