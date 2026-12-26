@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { uploadFarmImage } from '@/lib/farmImageUpload'
 import LocationSearch from '@/components/LocationSearch'
+import LocationPin, { gpsMessage, type PinStart } from '@/components/LocationPin'
+import { locate } from '@/lib/gps'
 import {
   normalizePickupSchedule, emptyPickupSlot, normalizePickupPhones,
   type PickupSchedule, type PickupPhones,
@@ -174,22 +176,14 @@ export default function ModeratorFarmerForm({
     set(emptyPhoto(null))
   }
 
-  const handleGPS = () => {
-    if (!navigator.geolocation) { setLocError('Geolocation not supported on this device.'); return }
+  // GPS and the search both end on the map, where the exact farm is confirmed.
+  const [pin, setPin] = useState<PinStart | null>(null)
+  const handleGPS = async () => {
     setLocating(true); setLocError('')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLat(pos.coords.latitude); setLng(pos.coords.longitude)
-        setLocationName(form.village || 'Farm'); setLocating(false)
-      },
-      (err) => {
-        setLocError(err.code === 1
-          ? 'Location permission denied. Allow location in browser settings.'
-          : 'Could not get location. Please try again.')
-        setLocating(false)
-      },
-      { timeout: 15000, enableHighAccuracy: true },
-    )
+    const r = await locate()
+    setLocating(false)
+    if (r.ok) setPin(r.fix)
+    else setLocError(gpsMessage(r.error, (en) => en))
   }
 
   // One-time signed upload link (security fix, 2026-11-04): the server puts it
@@ -428,13 +422,16 @@ export default function ModeratorFarmerForm({
           {lat != null && lng != null ? (
             <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl px-4 py-3">
               <span className="text-sm font-semibold text-green-800">✓ 📍 {locationName || 'Location set'}</span>
-              <button type="button" onClick={() => { setLat(null); setLng(null); setLocationName('') }} className="text-xs text-green-700 underline font-semibold">Change</button>
+              <span className="flex shrink-0 gap-4">
+                <button type="button" onClick={() => setPin({ lat, lng, name: locationName || undefined })} className="text-xs text-green-700 underline font-semibold">Map</button>
+                <button type="button" onClick={() => { setLat(null); setLng(null); setLocationName('') }} className="text-xs text-green-700 underline font-semibold">Change</button>
+              </span>
             </div>
           ) : (
             <div className="space-y-2">
               <button
                 type="button"
-                onClick={handleGPS}
+                onClick={() => void handleGPS()}
                 disabled={locating}
                 className="w-full flex items-center justify-center gap-2 bg-green-700 text-white font-bold py-3 rounded-xl text-sm active:bg-green-800 disabled:opacity-50"
               >
@@ -446,10 +443,18 @@ export default function ModeratorFarmerForm({
                 <div className="flex-1 border-t border-gray-200" />
               </div>
               <LocationSearch
-                placeholder="Search farm location"
-                onSelect={(la, ln, nm) => { setLat(la); setLng(ln); setLocationName(nm) }}
+                placeholder="Village, town, street or place"
+                onSelect={(la, ln, nm) => setPin({ lat: la, lng: ln, name: nm, zoom: 16 })}
               />
             </div>
+          )}
+          {pin && (
+            <LocationPin
+              farm
+              start={pin}
+              onClose={() => setPin(null)}
+              onConfirm={(la, ln, nm) => { setLat(la); setLng(ln); setLocationName(nm); setLocError(''); setPin(null) }}
+            />
           )}
           {locError && <p className="text-xs text-red-600 bg-red-50 rounded-xl px-3 py-2 mt-2">{locError}</p>}
         </div>

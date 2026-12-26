@@ -82,8 +82,8 @@ const CSP_REPORT_ONLY = [
   // to the repo and served from our own origin (see src/app/layout.tsx).
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "img-src 'self' data: blob: https://*.supabase.co",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.cashfree.com",
+  "img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.cashfree.com https://photon.komoot.io",
   "frame-src https://*.cashfree.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -98,6 +98,12 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  // The village list is read from disk by these routes (src/lib/places.ts), so
+  // it must travel with them to the server.
+  outputFileTracingIncludes: Object.fromEntries(
+    ["/api/places/search", "/api/places/near", "/api/produce", "/api/produce/search", "/api/farm-areas", "/api/orders/place", "/farmer/[[]slug[]]", "/region/[[]slug[]]"]
+      .map((route) => [route, ["./data/places.tsv"]]),
+  ),
   images: {
     // Serve Supabase images as-is instead of through Vercel's optimiser.
     // On 2026-10-15 Image Transformations hit 5,457 of the Hobby plan's 5,000

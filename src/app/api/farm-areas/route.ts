@@ -3,7 +3,7 @@ import { farmAreas } from '@/lib/farmArea'
 
 export const dynamic = 'force-dynamic'
 
-// GET ?ids=<uuid>,<uuid> — the rough (~5 km grid) farm point of each farmer,
+// GET ?ids=<uuid>,<uuid> — the rough (~1 km grid) farm point of each farmer,
 // for the cart's "is this buyer within 20 km, or does it go by cargo?"
 // (src/lib/courierOptions.ts cargoNeeded, 2026-11-27). The same rough point
 // /api/produce already sends with every produce — never the exact farm.

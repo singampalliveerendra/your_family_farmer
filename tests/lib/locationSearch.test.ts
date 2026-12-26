@@ -42,6 +42,6 @@ describe('wiring', () => {
   const src = readFileSync('src/components/LocationSearch.tsx', 'utf8')
   it('shows built-in matches before the online answer, and keeps them on error', () => {
     expect(src).toMatch(/const local = localSuggestions\(clean\)\s*\n\s*setSuggestions\(local\)/)
-    expect(src).toContain('setNoResults(local.length === 0)')
+    expect(src).toContain('setNoResults(mergeSuggestions(villages ?? local, streets).length === 0)')
   })
 })

@@ -120,9 +120,11 @@ export function orderTransportCharge(
   return max
 }
 
-/** A coarse farm point for public use: ~5.5 km grid, never the exact farm. */
+/** A coarse farm point for public use: ~1 km grid (at most ~0.8 km out), never
+ *  the exact farm. It was ~5.5 km, which put a farm that delivers 3 km out of
+ *  reach of its own neighbours (2026-12-26). */
 export function coarsePoint(lat: number, lng: number): { lat: number; lng: number } {
-  const r = (n: number) => Math.round(n * 20) / 20
+  const r = (n: number) => Math.round(n * 100) / 100
   return { lat: r(lat), lng: r(lng) }
 }
 

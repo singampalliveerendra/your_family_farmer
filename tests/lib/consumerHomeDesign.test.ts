@@ -83,7 +83,7 @@ describe('owner changes, 2026-12-21 (second round)', () => {
     expect(home).toMatch(/view: distanceFilter,/)
   })
   it('the welcome banner shows for every buyer and every filter, and its image exists', () => {
-    const intro = home.slice(home.indexOf('const sliderIntro = useMemo('), home.indexOf('}, [harvestSlides, buyer, L])'))
+    const intro = home.slice(home.indexOf('const sliderIntro = useMemo('), home.indexOf('}, [harvestSlides, buyer, consumerLocationName, L])'))
     expect(intro).not.toMatch(/return null/)
     expect(home).toMatch(/<HarvestSlider \{\.\.\.harvestSlides\} intro=\{sliderIntro\} onAdd=\{addFromSlider\} \/>/)
     expect(() => readFileSync(join(__dirname, '../..', 'public/banners/fresh-local-farmers-en.webp'))).not.toThrow()

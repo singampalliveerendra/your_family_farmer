@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     .in('id', farmerIds)
     .eq('active', true)) as unknown as PromiseLike<{ data: Array<{ id: string; account_type?: string | null; selling_until?: string | null } & Record<string, unknown>> | null; error: { message: string } | null }>)
 
-  // A rough farm point (~5 km grid, never the exact farm) for the buyer's
+  // A rough farm point (~1 km grid, never the exact farm) for the buyer's
   // distance and "delivers here?" — src/lib/farmArea.ts (2026-11-05).
   const areas = await farmAreas((farmers ?? []).map((f) => f.id as string))
   // An aggregator without a live Selling plan is not shown to buyers

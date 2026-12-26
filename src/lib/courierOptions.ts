@@ -364,7 +364,7 @@ type Point = { lat: number; lng: number } | null | undefined
  * Must this buyer's home delivery of a cargo produce go by cargo? Yes when
  * they are more than CARGO_LOCAL_KM away — and also when we can't tell (no
  * saved buyer location, or no farm point), to be safe (decision 2026-11-27).
- * The farm point is the rough ~5 km area (farmArea.ts), so the line is soft by
+ * The farm point is the rough ~1 km area (farmArea.ts), so the line is soft by
  * a few km.
  */
 export function cargoNeeded(farm: Point, buyer: Point): boolean {

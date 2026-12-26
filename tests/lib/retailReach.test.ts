@@ -85,8 +85,8 @@ describe('the charge on one farmer’s order', () => {
 })
 
 describe('privacy and wiring', () => {
-  it('the public farm point is a ~5 km grid, never the exact farm', () => {
-    expect(coarsePoint(14.90913, 78.00921)).toEqual({ lat: 14.9, lng: 78 })
+  it('the public farm point is a ~1 km grid, never the exact farm', () => {
+    expect(coarsePoint(14.90913, 78.00921)).toEqual({ lat: 14.91, lng: 78.01 })
   })
   const src = (p: string) => readFileSync(join(process.cwd(), p), 'utf8')
   it('the feed sends the rough point, not lat / lng', () => {
