@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { uploadFarmImage } from '@/lib/farmImageUpload'
 import LocationSearch from '@/components/LocationSearch'
 import LocationPin, { gpsMessage, type PinStart } from '@/components/LocationPin'
+import { useSavedPlace } from '@/lib/savedPlace'
 import { locate } from '@/lib/gps'
 import {
   normalizePickupSchedule, emptyPickupSlot, normalizePickupPhones,
@@ -178,6 +179,8 @@ export default function ModeratorFarmerForm({
 
   // GPS and the search both end on the map, where the exact farm is confirmed.
   const [pin, setPin] = useState<PinStart | null>(null)
+  // The real village of the saved point, not the word saved with it.
+  const farmPlace = useSavedPlace(lat, lng, locationName, { village: form.village, farmer: form.name })
   const handleGPS = async () => {
     setLocating(true); setLocError('')
     const r = await locate()
@@ -280,7 +283,7 @@ export default function ModeratorFarmerForm({
       photo_url: avatarR.url,
       pesticide_cert_url: certR.url,
       lat, lng,
-      location_name: lat != null && lng != null ? (locationName || form.village) : null,
+      location_name: lat != null && lng != null ? (farmPlace.name || locationName || form.village) : null,
     }
 
     const url = mode === 'edit' && farmerId ? `/api/moderator/farmers/${farmerId}` : '/api/moderator/farmers'
@@ -421,9 +424,12 @@ export default function ModeratorFarmerForm({
           <p className="text-[11px] text-gray-500 mb-2">Set the farm location so nearby buyers discover their harvests first.</p>
           {lat != null && lng != null ? (
             <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl px-4 py-3">
-              <span className="text-sm font-semibold text-green-800">✓ 📍 {locationName || 'Location set'}</span>
+              <span className="min-w-0 break-words text-sm font-semibold text-green-800">
+                ✓ 📍 {farmPlace.title ?? 'Location set'}
+                {farmPlace.line && <span className="block text-xs font-normal">{farmPlace.line}</span>}
+              </span>
               <span className="flex shrink-0 gap-4">
-                <button type="button" onClick={() => setPin({ lat, lng, name: locationName || undefined })} className="text-xs text-green-700 underline font-semibold">Map</button>
+                <button type="button" onClick={() => setPin({ lat, lng, name: farmPlace.name || undefined })} className="text-xs text-green-700 underline font-semibold">Map</button>
                 <button type="button" onClick={() => { setLat(null); setLng(null); setLocationName('') }} className="text-xs text-green-700 underline font-semibold">Change</button>
               </span>
             </div>
