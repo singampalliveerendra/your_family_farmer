@@ -1,14 +1,16 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
 import { requireFarmerSession } from '@/lib/farmer-auth-client'
-import LanguageToggle from '@/components/LanguageToggle'
-import BackButton from '@/components/BackButton'
 import PlanCard from '@/components/PlanCard'
 import Icon from '@/components/home/Icon'
-import { PLAN_KIND_LABELS, accessOf, inr, isPlanKind, planPrice, sortPlans, type PlanKind, type PlanRow, type SubscriptionRow } from '@/lib/subscriptionPlans'
+import { CART_CARD } from '@/components/consumer/CartParts'
+import { OrderLoading, OrderNotice, OrderSheet, OrderTag, OrdersHeader, ReceiptIcon } from '@/components/consumer/OrderParts'
+import { BTN_PRIMARY, BTN_TEXT, RowChevron, SELLER_CARD, TagIcon } from '@/components/farmer/SellerParts'
+import { useBackToClose } from '@/lib/useBackToClose'
+import { PLAN_KIND_LABELS, accessOf, inr, isPlanKind, planPrice, sortPlans, unlocksSelling, type PlanKind, type PlanRow, type SubscriptionRow } from '@/lib/subscriptionPlans'
 import { currentCoverEnd, standingOf, type StartMode } from '@/lib/subscriptionLifecycle'
 import { hasReceipt } from '@/lib/subscriptionReceipt'
 import { paySubscription, startSubscription } from '@/lib/subscriptionCheckout'
@@ -22,42 +24,58 @@ import { paySubscription, startSubscription } from '@/lib/subscriptionCheckout'
  *   nothing on this screen decides what is charged. */
 
 type Sub = SubscriptionRow & { amount_paid?: number | string | null; receipt_no?: string | null; created_at?: string; plan_name?: string | null }
-type Phase = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'done'; subscriptionId: string } | { kind: 'error'; text: string }
+type Phase = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'done'; subscriptionId: string } | { kind: 'error'; text: string } | { kind: 'wait'; text: string }
 
-const SLATE = '#27486a'
+const H2 = 'gg-serif text-[20px] font-semibold leading-tight text-gg-primary'
+const CHOICE = 'block w-full rounded-2xl border-2 bg-white p-4 text-left text-gg-primary active:bg-gg-surface-low'
 const fmt = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : ''
 
 export default function AggregatorSubscriptionPage() {
   const { lang, L } = useLang()
   const lg = lang === 'te' ? 'te' : 'en'
-  const [state, setState] = useState<'loading' | 'ready' | 'notAggregator' | 'off'>('loading')
+  const [state, setState] = useState<'loading' | 'ready' | 'notAggregator' | 'off' | 'failed'>('loading')
   const [plans, setPlans] = useState<PlanRow[]>([])
   const [subs, setSubs] = useState<Sub[]>([])
   const [ask, setAsk] = useState<{ plan: PlanRow; currentEnd: string } | null>(null)
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
 
+  useBackToClose(!!ask, () => setAsk(null))
+
+  // Once the plans are on screen a failed refresh keeps them (and the message
+  // about the payment that was just made) instead of blanking the page.
   const load = useCallback(async () => {
     const r = await fetch('/api/aggregator/subscription', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null)
     if (r?.status === 401) { setState('notAggregator'); return }
-    const j = r ? await r.json().catch(() => null) : null
-    if (!j) { setState('off'); return }
+    const j = r?.ok ? await r.json().catch(() => null) : null
+    if (!j) { setState((s) => (s === 'ready' ? s : 'failed')); return }
+    if (j.configured === false) { setState((s) => (s === 'ready' ? s : 'off')); return }
     setPlans((j.plans ?? []) as PlanRow[])
     setSubs((j.subscriptions ?? []) as Sub[])
-    setState(j.configured === false ? 'off' : 'ready')
+    setState('ready')
   }, [])
 
-  useEffect(() => {
-    void (async () => {
-      const id = await requireFarmerSession()
-      if (id) await load()
-    })()
+  const open = useCallback(async () => {
+    const id = await requireFarmerSession()
+    if (id) await load()
   }, [load])
+
+  useEffect(() => { void (async () => { await open() })() }, [open])
+
+  // The message sits at the top, next to the plan's new status; the button that
+  // was tapped may be two cards further down.
+  const messageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (phase.kind !== 'idle') messageRef.current?.scrollIntoView({ block: 'center' })
+  }, [phase.kind])
 
   const now = new Date()
   const access = accessOf(subs, now)
   const standing = standingOf(subs, now)
   const list = sortPlans(plans, now)
+  const past = subs.filter((s) => s.status !== 'pending')
+  const everSold = past.some((s) => isPlanKind(s.kind) && unlocksSelling(s.kind))
+  const days = (n: number) => (n === 1 ? L('1 day', '1 రోజు') : L(`${n} days`, `${n} రోజులు`))
 
   const choose = (plan: PlanRow) => {
     if (!isPlanKind(plan.kind)) return
@@ -77,112 +95,121 @@ export default function AggregatorSubscriptionPage() {
     await load()
     if (out.kind === 'active') setPhase({ kind: 'done', subscriptionId: out.subscriptionId })
     else if (out.kind === 'unpaid') setPhase({ kind: 'error', text: L('Payment was not completed. No money was taken — you can try again.', 'చెల్లింపు పూర్తి కాలేదు. డబ్బు తీసుకోలేదు — మళ్లీ ప్రయత్నించవచ్చు.') })
-    else if (out.kind === 'processing') setPhase({ kind: 'error', text: L('Your bank is still confirming. If money was taken, your plan starts by itself within a few minutes — please check back.', 'మీ బ్యాంక్ ఇంకా ధృవీకరిస్తోంది. డబ్బు తీసుకుంటే, కొన్ని నిమిషాల్లో మీ ప్లాన్ దానంతటదే మొదలవుతుంది — మళ్లీ చూడండి.') })
+    else if (out.kind === 'processing') setPhase({ kind: 'wait', text: L('Your bank is still confirming. If money was taken, your plan starts by itself within a few minutes — please check back.', 'మీ బ్యాంక్ ఇంకా ధృవీకరిస్తోంది. డబ్బు తీసుకుంటే, కొన్ని నిమిషాల్లో మీ ప్లాన్ దానంతటదే మొదలవుతుంది — మళ్లీ చూడండి.') })
     else setPhase({ kind: 'error', text: out.error })
   }
 
+  const header = <OrdersHeader title={L('Your plan', 'మీ ప్లాన్')} fallback="/aggregator/dashboard" />
+
   if (state === 'notAggregator') {
     return (
-      <main className="min-h-screen bg-[#f7f4ec] px-4 py-16 text-center text-[#1d2a20]">
-        <p className="brand-wordmark text-2xl font-bold">{L('Plans are for aggregators', 'ప్లాన్లు అగ్రిగేటర్ల కోసం')}</p>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-black/65">{L('Farmers never pay — your account is free, always.', 'రైతులు ఎప్పుడూ చెల్లించరు — మీ ఖాతా ఎప్పటికీ ఉచితం.')}</p>
-        <Link href="/aggregator/login?next=/aggregator/subscription" className="mt-6 inline-flex min-h-[48px] items-center rounded-xl px-5 font-bold text-white" style={{ background: SLATE }}>
-          {L('Log in as aggregator', 'అగ్రిగేటర్‌గా లాగిన్')}
-        </Link>
+      <main className="min-h-screen bg-gg-surface text-gg-primary">
+        {header}
+        <OrderNotice icon={<TagIcon />} title={L('Plans are for aggregators', 'ప్లాన్లు అగ్రిగేటర్ల కోసం')}>
+          <p className="-mt-3 mb-5 text-[14px] leading-snug text-gg-muted">{L('Farmers never pay — your account is free, always.', 'రైతులు ఎప్పుడూ చెల్లించరు — మీ ఖాతా ఎప్పటికీ ఉచితం.')}</p>
+          <Link href="/aggregator/login?next=/aggregator/subscription" className={`${BTN_PRIMARY} w-full`}>
+            {L('Log in as aggregator', 'అగ్రిగేటర్‌గా లాగిన్')}
+          </Link>
+        </OrderNotice>
       </main>
     )
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f4ec] pb-24 text-[#1d2a20]">
-      <header className="px-4 pb-8 pt-4 text-white" style={{ background: SLATE }}>
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <BackButton fallback="/aggregator/dashboard" className="!text-white/80" />
-          <LanguageToggle size="sm" />
-        </div>
-        <div className="mx-auto mt-5 max-w-3xl">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">{L('Aggregator', 'అగ్రిగేటర్')}</p>
-          <h1 className="brand-wordmark mt-1 text-3xl font-bold">{L('Your plan', 'మీ ప్లాన్')}</h1>
-        </div>
-      </header>
+    <main className="min-h-screen bg-gg-surface pb-8 text-gg-primary">
+      {header}
 
-      <div className="mx-auto -mt-4 max-w-3xl space-y-8 px-4">
+      <div className="mx-auto max-w-lg space-y-4 px-4 pt-4">
         {state === 'loading' ? (
-          <div className="h-32 animate-pulse rounded-2xl bg-white" />
+          <OrderLoading />
+        ) : state === 'failed' ? (
+          <OrderNotice title={L('Could not load your plan. Please check your internet.', 'మీ ప్లాన్ లోడ్ కాలేదు. మీ ఇంటర్నెట్ చూడండి.')}>
+            <button type="button" onClick={() => { setState('loading'); void open() }} className={`${BTN_PRIMARY} w-full`}>{L('Try again', 'మళ్లీ ప్రయత్నించండి')}</button>
+          </OrderNotice>
         ) : state === 'off' ? (
-          <div className="rounded-2xl bg-white p-5 text-sm ring-1 ring-black/10">{L('Plans are not open yet. Please check back soon.', 'ప్లాన్లు ఇంకా మొదలవలేదు. త్వరలో మళ్లీ చూడండి.')}</div>
+          <OrderNotice icon={<TagIcon />} title={L('Plans are not open yet. Please check back soon.', 'ప్లాన్లు ఇంకా మొదలవలేదు. త్వరలో మళ్లీ చూడండి.')} />
         ) : (
           <>
             {/* Where they stand */}
-            <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/10" aria-label={L('Plan status', 'ప్లాన్ స్థితి')}>
-              <div className="flex flex-wrap gap-2">
-                <Unlock on={access.buying} label={L('Buying', 'కొనుగోలు')} />
-                <Unlock on={access.selling} label={L('Selling', 'అమ్మకం')} />
+            <section className={`${CART_CARD} overflow-hidden`} aria-label={L('Plan status', 'ప్లాన్ స్థితి')}>
+              <div className="p-4">
+                <div className="flex flex-wrap gap-2">
+                  <Unlock on={access.buying} label={L('Buying', 'కొనుగోలు')} />
+                  <Unlock on={access.selling} label={L('Selling', 'అమ్మకం')} />
+                </div>
+                {standing.state === 'forever' && <p className={`${H2} mt-3`}>{L('Free forever — nothing to pay.', 'ఎప్పటికీ ఉచితం — చెల్లించాల్సింది ఏమీ లేదు.')}</p>}
+                {standing.state === 'none' && <p className={`${H2} mt-3`}>{L('You have no plan yet. Choose one below.', 'మీకు ఇంకా ప్లాన్ లేదు. కింద ఒకటి ఎంచుకోండి.')}</p>}
+                {standing.state === 'active' && (
+                  <>
+                    <p className={`${H2} mt-3`}>{L(`Active until ${fmt(standing.endsAt)}`, `${fmt(standing.endsAt)} వరకు`)}</p>
+                    <p className="mt-1 text-[14px] text-gg-muted">{L(`${days(standing.daysLeft)} left`, `${days(standing.daysLeft)} మిగిలాయి`)}</p>
+                  </>
+                )}
+                {standing.state === 'ending' && (
+                  <p className="mt-3 rounded-xl bg-gg-warn-bg px-3.5 py-3 text-[14px] font-medium leading-snug text-gg-on-warn-bg">
+                    {L(`Your plan ends on ${fmt(standing.endsAt)} (${days(standing.daysLeft)}). Renew below to keep going.`, `మీ ప్లాన్ ${fmt(standing.endsAt)}న ముగుస్తుంది (${days(standing.daysLeft)}). కొనసాగించడానికి కింద రీన్యూ చేయండి.`)}
+                    {access.selling && L(' After that, buyers won’t see your produce.', ' ఆ తర్వాత కొనుగోలుదారులకు మీ ఉత్పత్తులు కనిపించవు.')}
+                  </p>
+                )}
+                {standing.state === 'expired' && (
+                  <p className="mt-3 rounded-xl bg-red-50 px-3.5 py-3 text-[14px] font-medium leading-snug text-red-800">
+                    {L(`Your plan ended on ${fmt(standing.endedAt)}.`, `మీ ప్లాన్ ${fmt(standing.endedAt)}న ముగిసింది.`)}{' '}
+                    {everSold
+                      ? L('Buyers can’t see your produce now — renew to show it again.', 'ఇప్పుడు కొనుగోలుదారులకు మీ ఉత్పత్తులు కనిపించవు — మళ్ళీ చూపించడానికి రీన్యూ చేయండి.')
+                      : L('Renew below to buy in bulk again.', 'మళ్లీ బల్క్‌లో కొనడానికి కింద రీన్యూ చేయండి.')}
+                  </p>
+                )}
               </div>
-              <p className="mt-3 text-[15px] font-bold leading-snug">
-                {standing.state === 'forever' && L('Free forever — nothing to pay.', 'ఎప్పటికీ ఉచితం — చెల్లించాల్సింది ఏమీ లేదు.')}
-                {standing.state === 'active' && L(`Active until ${fmt(standing.endsAt)} · ${standing.daysLeft} days left`, `${fmt(standing.endsAt)} వరకు · ${standing.daysLeft} రోజులు మిగిలాయి`)}
-                {standing.state === 'none' && L('You have no plan yet. Choose one below.', 'మీకు ఇంకా ప్లాన్ లేదు. కింద ఒకటి ఎంచుకోండి.')}
-              </p>
-              <Link href="/aggregator/market" className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold" style={{ color: SLATE }}>
-                <Icon name="box" className="h-4 w-4" /> {L('Open the bulk market', 'బల్క్ మార్కెట్ తెరవండి')} <Icon name="arrow" className="h-4 w-4" />
+              <Link href="/aggregator/market" className="flex min-h-[52px] items-center gap-3 border-t border-gg-line/50 px-4 py-2.5 text-[15px] font-semibold active:bg-gg-surface-low">
+                <Icon name="box" className="h-5 w-5 shrink-0" />
+                <span className="flex-1">{L('Open the bulk market', 'బల్క్ మార్కెట్ తెరవండి')}</span>
+                <RowChevron />
               </Link>
-              {standing.state === 'ending' && (
-                <p className="mt-3 border-l-4 border-[#d99a1e] bg-[#fdf4df] px-3 py-2 text-sm font-bold text-[#6b4a07]">
-                  {L(`Your plan ends on ${fmt(standing.endsAt)} (${standing.daysLeft} days). Renew below to keep going.`, `మీ ప్లాన్ ${fmt(standing.endsAt)}న ముగుస్తుంది (${standing.daysLeft} రోజులు). కొనసాగించడానికి కింద రీన్యూ చేయండి.`)}
-                  {access.selling && L(' After that, buyers won’t see your produce.', ' ఆ తర్వాత కొనుగోలుదారులకు మీ ఉత్పత్తులు కనిపించవు.')}
-                </p>
-              )}
-              {standing.state === 'expired' && (
-                <p className="mt-3 border-l-4 border-[#b4532a] bg-[#f8e7de] px-3 py-2 text-sm font-bold text-[#6e2c12]">
-                  {L(`Your plan ended on ${fmt(standing.endedAt)}. Buyers can’t see your produce now — renew to show it again.`, `మీ ప్లాన్ ${fmt(standing.endedAt)}న ముగిసింది. ఇప్పుడు కొనుగోలుదారులకు మీ ఉత్పత్తులు కనిపించవు — మళ్ళీ చూపించడానికి రీన్యూ చేయండి.`)}
-                </p>
-              )}
             </section>
 
             {/* What happened just now */}
-            {phase.kind === 'busy' && (
-              <p role="status" className="flex items-center gap-3 rounded-2xl bg-white p-4 text-sm font-bold ring-1 ring-black/10">
-                <span className="h-5 w-5 animate-spin rounded-full border-[3px] border-[#27486a] border-t-transparent" /> {phase.text}
-              </p>
-            )}
-            {phase.kind === 'error' && <p role="alert" className="rounded-2xl bg-[#f8e7de] p-4 text-sm font-bold text-[#6e2c12]">{phase.text}</p>}
-            {phase.kind === 'done' && (
-              <div role="status" className="rounded-2xl bg-[#e7f0e9] p-4 text-sm text-[#1f4a35]">
-                <p className="font-bold">{L('Your plan is active. Thank you!', 'మీ ప్లాన్ ప్రారంభమైంది. ధన్యవాదాలు!')}</p>
-                <Link href={`/aggregator/subscription/receipt/${phase.subscriptionId}`} className="mt-2 inline-flex items-center gap-1.5 font-bold underline">
-                  <Icon name="receipt" className="h-4 w-4" /> {L('View receipt', 'రసీదు చూడండి')}
-                </Link>
+            {phase.kind !== 'idle' && (
+              <div ref={messageRef}>
+                {phase.kind === 'busy' && (
+                  <p role="status" className={`${SELLER_CARD} flex items-center gap-3 text-[15px] font-semibold`}>
+                    <span aria-hidden className="h-5 w-5 shrink-0 animate-spin rounded-full border-[3px] border-gg-primary border-t-transparent" /> {phase.text}
+                  </p>
+                )}
+                {phase.kind === 'error' && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-[15px] font-semibold leading-snug text-red-800">{phase.text}</p>}
+                {phase.kind === 'wait' && <p role="alert" className="rounded-2xl bg-gg-warn-bg p-4 text-[15px] font-semibold leading-snug text-gg-on-warn-bg">{phase.text}</p>}
+                {phase.kind === 'done' && (
+                  <div role="status" className="rounded-2xl bg-gg-success-bg px-4 pb-1.5 pt-4 text-gg-on-success-bg">
+                    <p className="text-[16px] font-semibold">{L('Your plan is active. Thank you!', 'మీ ప్లాన్ ప్రారంభమైంది. ధన్యవాదాలు!')}</p>
+                    <Link href={`/aggregator/subscription/receipt/${phase.subscriptionId}`} className={`${BTN_TEXT} underline underline-offset-4`}>
+                      <ReceiptIcon /> {L('View receipt', 'రసీదు చూడండి')}
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
 
             {/* Plans */}
-            <section aria-labelledby="plans">
-              <h2 id="plans" className="brand-wordmark text-2xl font-bold">{L('Choose a plan', 'ప్లాన్ ఎంచుకోండి')}</h2>
+            <section aria-labelledby="plans" className="pt-2">
+              <h2 id="plans" className={H2}>{L('Choose a plan', 'ప్లాన్ ఎంచుకోండి')}</h2>
               {list.length === 0 ? (
-                <p className="mt-3 rounded-2xl bg-white p-5 text-sm ring-1 ring-black/10">{L('No plans are on offer right now.', 'ప్రస్తుతం ప్లాన్లు అందుబాటులో లేవు.')}</p>
+                <p className={`${SELLER_CARD} mt-3 text-[14px] text-gg-muted`}>{L('No plans are on offer right now.', 'ప్రస్తుతం ప్లాన్లు అందుబాటులో లేవు.')}</p>
               ) : (
-                <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div className="mt-3 space-y-3">
                   {list.map((p) => {
                     const price = planPrice(p, now)
                     const coverForever = isPlanKind(p.kind) && currentCoverEnd(subs, p.kind as PlanKind, now).forever
                     return (
                       <PlanCard
                         key={p.id}
+                        shop
                         plan={p}
                         lang={lg}
                         now={now}
                         footer={
                           coverForever ? (
-                            <p className="rounded-xl bg-[#e7f0e9] px-3 py-3 text-center text-sm font-bold text-[#1f4a35]">{L('Included free for you', 'మీకు ఉచితంగా ఉంది')}</p>
+                            <p className="rounded-xl bg-gg-success-bg px-3 py-3 text-center text-[14px] font-semibold text-gg-on-success-bg">{L('Included free for you', 'మీకు ఉచితంగా ఉంది')}</p>
                           ) : (
-                            <button
-                              type="button"
-                              disabled={phase.kind === 'busy'}
-                              onClick={() => choose(p)}
-                              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl text-[15px] font-bold text-white disabled:opacity-50"
-                              style={{ background: SLATE }}
-                            >
+                            <button type="button" disabled={phase.kind === 'busy'} onClick={() => choose(p)} className={`${BTN_PRIMARY} w-full`}>
                               {price.free ? L('Start free plan', 'ఉచిత ప్లాన్ మొదలుపెట్టండి') : L(`Pay ${inr(price.price)} & start`, `${inr(price.price)} చెల్లించి మొదలుపెట్టండి`)}
                             </button>
                           )
@@ -192,29 +219,29 @@ export default function AggregatorSubscriptionPage() {
                   })}
                 </div>
               )}
-              <p className="mt-3 text-xs leading-relaxed text-black/55">
+              <p className="mt-3 text-[13px] leading-relaxed text-gg-muted">
                 {L('Paid securely through Cashfree (UPI, cards, net banking). No refunds or part payments. We remind you on WhatsApp 3 days before a plan ends — nothing is charged automatically.', 'క్యాష్‌ఫ్రీ ద్వారా సురక్షితంగా చెల్లించండి (UPI, కార్డులు, నెట్ బ్యాంకింగ్). రీఫండ్‌లు, పాక్షిక చెల్లింపులు లేవు. ప్లాన్ ముగియడానికి 3 రోజుల ముందు వాట్సాప్‌లో గుర్తుచేస్తాం — ఆటోమేటిక్‌గా ఏమీ వసూలు చేయం.')}
               </p>
             </section>
 
             {/* History */}
-            {subs.filter((s) => s.status !== 'pending').length > 0 && (
-              <section aria-labelledby="history">
-                <h2 id="history" className="brand-wordmark text-2xl font-bold">{L('Your plans', 'మీ ప్లాన్లు')}</h2>
-                <ul className="mt-3 divide-y divide-black/10 rounded-2xl bg-white ring-1 ring-black/10">
-                  {subs.filter((s) => s.status !== 'pending').map((s) => (
+            {past.length > 0 && (
+              <section aria-labelledby="history" className="pt-2">
+                <h2 id="history" className={H2}>{L('Your plans', 'మీ ప్లాన్లు')}</h2>
+                <ul className={`${CART_CARD} mt-3 divide-y divide-gg-line/50`}>
+                  {past.map((s) => (
                     <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                      <span className="min-w-0 text-sm">
-                        <span className="block font-bold">{s.plan_name || (isPlanKind(s.kind) ? PLAN_KIND_LABELS[s.kind][lg] : s.kind)}</span>
-                        <span className="block text-xs text-black/60">
+                      <span className="min-w-0">
+                        <span className="block break-words text-[15px] font-semibold">{s.plan_name || (isPlanKind(s.kind) ? PLAN_KIND_LABELS[s.kind][lg] : s.kind)}</span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-gg-muted">
                           {s.ends_at ? `${fmt(s.starts_at)} – ${fmt(s.ends_at)}` : L('No end date', 'ముగింపు లేదు')}
                           {s.status === 'cancelled' ? ` · ${L('Switched off', 'ఆపివేయబడింది')}` : ''}
                           {Number(s.amount_paid) > 0 ? ` · ${inr(Number(s.amount_paid))}` : ''}
                         </span>
                       </span>
                       {hasReceipt({ source: s.source, status: s.status, receipt_no: s.receipt_no ?? null }) && (
-                        <Link href={`/aggregator/subscription/receipt/${s.id}`} className="flex shrink-0 items-center gap-1 text-sm font-bold" style={{ color: SLATE }}>
-                          <Icon name="receipt" className="h-4 w-4" /> {L('Receipt', 'రసీదు')}
+                        <Link href={`/aggregator/subscription/receipt/${s.id}`} className={`${BTN_TEXT} shrink-0`}>
+                          <ReceiptIcon /> {L('Receipt', 'రసీదు')}
                         </Link>
                       )}
                     </li>
@@ -228,25 +255,22 @@ export default function AggregatorSubscriptionPage() {
 
       {/* Start now, or after the current plan? */}
       {ask && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setAsk(null)}>
-          <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-t-3xl bg-white p-5 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="brand-wordmark text-xl font-bold">{L('When should it start?', 'ఎప్పటి నుండి మొదలవ్వాలి?')}</h2>
-            <p className="mt-1 text-sm text-black/65">
-              {L(`You already have this until ${fmt(ask.currentEnd)}.`, `మీకు ఇది ఇప్పటికే ${fmt(ask.currentEnd)} వరకు ఉంది.`)}
-            </p>
-            <div className="mt-4 space-y-2">
-              <button type="button" onClick={() => void buy(ask.plan, 'after_current')} className="w-full rounded-xl border-2 p-4 text-left" style={{ borderColor: SLATE }}>
-                <span className="block font-bold">{L(`After my current plan (from ${fmt(ask.currentEnd)})`, `ప్రస్తుత ప్లాన్ తర్వాత (${fmt(ask.currentEnd)} నుండి)`)}</span>
-                <span className="block text-xs text-black/60">{L('You keep every day you have already paid for.', 'మీరు చెల్లించిన ప్రతి రోజూ మీకే.')}</span>
-              </button>
-              <button type="button" onClick={() => void buy(ask.plan, 'now')} className="w-full rounded-xl border-2 border-black/15 p-4 text-left">
-                <span className="block font-bold">{L('Start now at the full price', 'పూర్తి ధరతో ఇప్పుడే మొదలుపెట్టండి')}</span>
-                <span className="block text-xs text-black/60">{L('The days left on your current plan are not refunded.', 'ప్రస్తుత ప్లాన్‌లో మిగిలిన రోజులకు రీఫండ్ ఉండదు.')}</span>
-              </button>
-            </div>
-            <button type="button" onClick={() => setAsk(null)} className="mt-3 min-h-[44px] w-full text-sm font-bold text-black/60">{L('Cancel', 'రద్దు')}</button>
+        <OrderSheet title={L('When should it start?', 'ఎప్పటి నుండి మొదలవ్వాలి?')} onClose={() => setAsk(null)}>
+          <p className="text-[14px] text-gg-muted">
+            {L(`You already have this until ${fmt(ask.currentEnd)}.`, `మీకు ఇది ఇప్పటికే ${fmt(ask.currentEnd)} వరకు ఉంది.`)}
+          </p>
+          <div className="space-y-3">
+            <button type="button" onClick={() => void buy(ask.plan, 'after_current')} className={`${CHOICE} border-gg-primary`}>
+              <span className="block text-[15px] font-semibold leading-snug">{L(`After my current plan (from ${fmt(ask.currentEnd)})`, `ప్రస్తుత ప్లాన్ తర్వాత (${fmt(ask.currentEnd)} నుండి)`)}</span>
+              <span className="mt-1 block text-[13px] leading-snug text-gg-muted">{L('You keep every day you have already paid for.', 'మీరు చెల్లించిన ప్రతి రోజూ మీకే.')}</span>
+            </button>
+            <button type="button" onClick={() => void buy(ask.plan, 'now')} className={`${CHOICE} border-gg-line`}>
+              <span className="block text-[15px] font-semibold leading-snug">{L('Start now at the full price', 'పూర్తి ధరతో ఇప్పుడే మొదలుపెట్టండి')}</span>
+              <span className="mt-1 block text-[13px] leading-snug text-gg-muted">{L('The days left on your current plan are not refunded.', 'ప్రస్తుత ప్లాన్‌లో మిగిలిన రోజులకు రీఫండ్ ఉండదు.')}</span>
+            </button>
           </div>
-        </div>
+          <button type="button" onClick={() => setAsk(null)} className={`${BTN_TEXT} w-full justify-center`}>{L('Cancel', 'రద్దు')}</button>
+        </OrderSheet>
       )}
     </main>
   )
@@ -254,8 +278,8 @@ export default function AggregatorSubscriptionPage() {
 
 function Unlock({ on, label }: { on: boolean; label: string }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-bold ${on ? 'bg-[#e7f0e9] text-[#1f4a35]' : 'bg-black/5 text-black/45'}`}>
-      <Icon name={on ? 'check' : 'lock'} className="h-4 w-4" strokeWidth={on ? 2.4 : 1.8} /> {label}
-    </span>
+    <OrderTag tone={on ? 'ok' : 'plain'}>
+      <span className="inline-flex items-center gap-1.5 text-[13px]"><Icon name={on ? 'check' : 'lock'} className="h-4 w-4" strokeWidth={on ? 2.4 : 1.8} /> {label}</span>
+    </OrderTag>
   )
 }
