@@ -35,6 +35,7 @@ import SellHowFields, { perUnitPriceRow, type RetailSellForm } from '@/component
 import { PACKS_NOT_READY, isPackColumnMissing, legacyColumnsForPack, listPriceLabel, resolveRetailPack, retailPackFormFromRow, unitAllowsRetailPacks, type PackTierForm } from '@/lib/packPricing'
 import LocationSearch from '@/components/LocationSearch'
 import LocationPin, { gpsMessage, type PinStart } from '@/components/LocationPin'
+import { useSavedPlace } from '@/lib/savedPlace'
 import { locate } from '@/lib/gps'
 import {
   normalizePickupSchedule, emptyPickupSlot, normalizePickupPhones,
@@ -1094,7 +1095,7 @@ function ProfileEditModal({
   onClose: () => void
   onSaved: (updated: Farmer) => void
 }) {
-  const { tx, L } = useLang()
+  const { tx, L, lang } = useLang()
   // Phone Back closes this sheet, not the dashboard (2026-11-05).
   useBackToClose(true, onClose)
   const [name, setName] = useState(farmer.name ?? '')
@@ -1196,6 +1197,8 @@ function ProfileEditModal({
   // GPS and the search both end on the map, where the farmer puts the pin on
   // the farm itself. An empty village / district is filled in from it.
   const [pin, setPin] = useState<PinStart | null>(null)
+  // The real village of the saved point, not the word saved with it.
+  const farmPlace = useSavedPlace(farmerLat, farmerLng, farmerLocationName, { village, farmer: name }, lang)
   const locationRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (atLocation) locationRef.current?.scrollIntoView({ block: 'start' })
@@ -1347,7 +1350,7 @@ function ProfileEditModal({
       pickup_location_phones: normalizePickupPhones(pickupPhones, pickupLocations),
       lat: farmerLat,
       lng: farmerLng,
-      location_name: farmerLat ? (farmerLocationName || name.trim()) : null,
+      location_name: farmerLat ? (farmPlace.name || farmerLocationName || village.trim()) : null,
       phone:               whatsapp.trim() || farmer.phone,
       farm_size_acres:     farmSize ? Number(farmSize) : null,
       soil_organic_carbon: soilCarbon ? Number(soilCarbon) : null,
@@ -1523,7 +1526,8 @@ function ProfileEditModal({
               <div className="rounded-xl bg-gg-sage py-1 pl-3.5 pr-3">
                 <div className="flex items-center justify-between gap-3">
                 <span className="min-w-0 break-words text-[15px] font-medium">
-                  ✓ {farmerLocationName || L('Location set', 'లొకేషన్ సెట్ అయింది')}
+                  ✓ {farmPlace.title ?? L('Location set', 'లొకేషన్ సెట్ అయింది')}
+                  {farmPlace.line && <span className="mt-0.5 block text-[14px] font-normal text-gg-muted">{farmPlace.line}</span>}
                 </span>
                 <button
                   type="button"
@@ -1533,7 +1537,7 @@ function ProfileEditModal({
                   {L('Change', 'మార్చు')}
                 </button>
                 </div>
-                <button type="button" onClick={() => setPin({ lat: farmerLat, lng: farmerLng, name: farmerLocationName || undefined })} className={`${BTN_TEXT} underline underline-offset-4`}>
+                <button type="button" onClick={() => setPin({ lat: farmerLat, lng: farmerLng, name: farmPlace.name || undefined })} className={`${BTN_TEXT} underline underline-offset-4`}>
                   {L('Check on the map', 'మ్యాప్‌లో చూడండి')}
                 </button>
               </div>
