@@ -17,7 +17,9 @@ import HarvestSlider from '@/components/consumer/HarvestSlider'
 import { pickHarvestSlides, anyPickedToday, type HarvestSlide } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
 import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
-import { haversineKm, nearestTown, nearestPlace, farmerCoords, townByName } from '@/lib/location'
+import LocationPin, { gpsMessage, type PinStart } from '@/components/LocationPin'
+import { locate } from '@/lib/gps'
+import { haversineKm, nearestPlace, farmerCoords, townByName } from '@/lib/location'
 import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
 import { todayInIndia, isPastDate } from '@/lib/date'
 import LocationSearch from '@/components/LocationSearch'
@@ -444,13 +446,13 @@ export default function ConsumerPage() {
   // buyer's own town.
   const sliderIntro = useMemo(() => {
     const pickedToday = anyPickedToday(harvestSlides.slides.filter((sl) => sl.kind === 'fresh'))
-    const town = buyer ? nearestPlace(buyer.lat, buyer.lng).name : null
+    const town = buyer ? consumerLocationName || nearestPlace(buyer.lat, buyer.lng).name : null
     return {
       image: '/banners/fresh-local-farmers-en.webp',
       alt: L('Fresh from your local farmers. Straight from the farm. No middlemen.', 'మీ స్థానిక రైతుల నుండి తాజా ఆహారం. నేరుగా పొలం నుండి. మధ్యవర్తులు లేరు.'),
       todayPill: pickedToday ? (town ? L(`Harvested today · ${town}`, `ఈరోజు కోసినవి · ${town}`) : L('Harvested today', 'ఈరోజు కోసినవి')) : null,
     }
-  }, [harvestSlides, buyer, L])
+  }, [harvestSlides, buyer, consumerLocationName, L])
 
   // Search-box suggestions: words, from everything that can reach the buyer —
   // not the filtered list, so a category pick never hides one.
@@ -567,7 +569,7 @@ export default function ConsumerPage() {
   )
   const otherCount = displayItems.length - nearCount
   const noFilters = !search.trim() && method === 'all' && category === 'all' && farmerFilter === 'all'
-  const area = buyer ? nearestPlace(buyer.lat, buyer.lng).name : null
+  const area = buyer ? consumerLocationName || nearestPlace(buyer.lat, buyer.lng).name : null
 
   // Draw the grid FEED_PAGE_SIZE cards at a time (see src/lib/feedPaging.ts).
   // Back to the first page only when the buyer changes what they're looking
@@ -928,6 +930,7 @@ export default function ConsumerPage() {
       {/* ── Location bottom sheet ─────────────── */}
       {showLocationSheet && (
         <LocationBottomSheet
+          current={buyer ? { lat: buyer.lat, lng: buyer.lng, name: consumerLocationName || undefined } : null}
           onSet={saveConsumerLocation}
           onClose={() => {
             localStorage.setItem('yff_location_prompted', '1')
@@ -1347,105 +1350,80 @@ function EmptyState() {
 
 /* ─── Location bottom sheet ─────────────────────────────────── */
 function LocationBottomSheet({
+  current,
   onSet,
   onClose,
 }: {
+  /** The place already saved, to look at or fine-tune on the map. */
+  current: PinStart | null
   onSet: (lat: number, lng: number, name: string) => void
   onClose: () => void
 }) {
   const { L } = useLang()
-  const [gpsStatus, setGpsStatus] = useState<'idle' | 'loading' | 'error'>('idle')
-  const [gpsError, setGpsError]   = useState('')
+  const [locating, setLocating] = useState(false)
+  const [gpsError, setGpsError] = useState('')
+  // GPS and the search both end on the map, where the exact place is confirmed.
+  const [pin, setPin] = useState<PinStart | null>(null)
 
-  const handleGPS = () => {
-    if (!navigator.geolocation) {
-      setGpsError(L('GPS not supported on this device', 'GPS అందుబాటులో లేదు'))
-      return
-    }
-    setGpsStatus('loading')
+  const handleGPS = async () => {
+    setLocating(true)
     setGpsError('')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords
-        const name = nearestTown(latitude, longitude)
-        onSet(latitude, longitude, name)
-      },
-      (err) => {
-        setGpsStatus('error')
-        setGpsError(
-          err.code === 1
-            ? L('Location access denied. Search your town below.', 'లొకేషన్ అనుమతి లేదు. పట్టణం వెతకండి.')
-            : L('Could not get GPS. Search your town below.', 'GPS రాలేదు. పట్టణం వెతకండి.')
-        )
-      },
-      { timeout: 12000, enableHighAccuracy: true },
-    )
+    const r = await locate()
+    setLocating(false)
+    if (r.ok) setPin(r.fix)
+    else setGpsError(gpsMessage(r.error, L))
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/50 flex items-end justify-center">
-      <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-extrabold text-gray-900 text-lg leading-tight">
-              {L('Where are you?', 'మీరు ఎక్కడ ఉన్నారు?')}
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {L('See harvests from farmers near you', 'దగ్గరలోని రైతుల కోతలు చూడండి')}
-            </p>
+    <>
+      <div role="dialog" aria-modal="true" aria-label={L('Where are you?', 'మీరు ఎక్కడ ఉన్నారు?')} className="fixed inset-0 z-[100] bg-black/50 flex items-end justify-center">
+        <div className="bg-gg-surface text-gg-primary w-full max-w-md rounded-t-[28px] p-5 space-y-4 pb-[calc(20px+env(safe-area-inset-bottom,0px))]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="gg-serif text-[21px] font-semibold leading-tight">{L('Where are you?', 'మీరు ఎక్కడ ఉన్నారు?')}</h2>
+              <p className="text-[14px] text-gg-muted mt-1 leading-snug">{L('See harvests from farmers near you', 'దగ్గరలోని రైతుల కోతలు చూడండి')}</p>
+            </div>
+            <button type="button" onClick={onClose} aria-label={L('Close', 'మూసివేయి')} className="w-11 h-11 -mr-2 -mt-1 rounded-full flex items-center justify-center text-[26px] leading-none flex-shrink-0 active:bg-gg-surface-mid">×</button>
           </div>
-          <button onClick={onClose} className="text-gray-400 text-3xl leading-none p-1">×</button>
-        </div>
 
-        {/* GPS button */}
-        <button
-          onClick={handleGPS}
-          disabled={gpsStatus === 'loading'}
-          className="w-full flex items-center justify-center gap-2 bg-green-700 text-white font-bold py-4 rounded-xl text-base active:bg-green-800 disabled:opacity-60"
-        >
-          {gpsStatus === 'loading' ? (
-            <>
-              <span className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-              {L('Detecting...', 'వెతుకుతోంది')}
-            </>
-          ) : (
-            <>{L('📍 Use my current location', 'నా లొకేషన్ వాడండి')}</>
+          <button
+            type="button"
+            onClick={() => void handleGPS()}
+            disabled={locating}
+            className="w-full min-h-[50px] flex items-center justify-center gap-2 bg-gg-primary text-white font-semibold rounded-xl text-[15px] active:bg-gg-primary-2 disabled:opacity-60"
+          >
+            {locating && <span aria-hidden className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />}
+            {locating ? L('Finding your exact place…', 'మీ ఖచ్చితమైన స్థలం వెతుకుతోంది…') : L('Use my current location', 'నా లొకేషన్ వాడండి')}
+          </button>
+          {gpsError && <p role="alert" className="text-[13px] font-medium text-red-800 bg-red-50 rounded-xl px-3 py-2.5 leading-snug">{gpsError}</p>}
+
+          <div className="flex items-center gap-3">
+            <div className="flex-1 border-t border-gg-line" />
+            <span className="text-[13px] text-gg-muted font-semibold">{L('OR', 'లేదా')}</span>
+            <div className="flex-1 border-t border-gg-line" />
+          </div>
+
+          <div>
+            <p className="text-[14px] font-medium mb-1.5">{L('Search your location', 'లొకేషన్ వెతకండి')}</p>
+            <LocationSearch
+              shop
+              near={current}
+              placeholder={L('Village, town, street or place', 'ఊరు, పట్టణం, వీధి లేదా స్థలం')}
+              onSelect={(lat, lng, name) => setPin({ lat, lng, name, zoom: 16 })}
+            />
+            <p className="text-[13px] text-gg-muted mt-1.5 leading-snug">{L('Any village, town or street in Andhra Pradesh and Telangana', 'ఆంధ్రప్రదేశ్, తెలంగాణలో ఏ ఊరైనా, పట్టణమైనా, వీధైనా')}</p>
+          </div>
+
+          {current && (
+            <button type="button" onClick={() => setPin(current)} className="w-full min-h-[44px] text-[14px] font-semibold underline underline-offset-4 break-words">
+              {current.name ? L(`Check ${current.name} on the map`, `${current.name}ను మ్యాప్‌లో చూడండి`) : L('Check my place on the map', 'నా స్థలాన్ని మ్యాప్‌లో చూడండి')}
+            </button>
           )}
-        </button>
-
-        {gpsError && (
-          <p className="text-xs text-red-600 bg-red-50 rounded-xl px-3 py-2 leading-snug">{gpsError}</p>
-        )}
-
-        {/* Divider */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1 border-t border-gray-200" />
-          <span className="text-xs text-gray-400 font-semibold">{L('OR', 'లేదా')}</span>
-          <div className="flex-1 border-t border-gray-200" />
+          <button type="button" onClick={onClose} className="w-full min-h-[44px] text-[14px] text-gg-muted">{L('Skip for now', 'తర్వాత చేస్తాను')}</button>
         </div>
-
-        {/* Search input */}
-        <div>
-          <label className="text-xs font-bold text-gray-700 uppercase tracking-wide block mb-2">
-            {L('Search your location', 'లొకేషన్ వెతకండి')}
-          </label>
-          <p className="text-[11px] text-gray-500 mb-2">
-            {L('Type any city, town or village in AP / Telangana', 'ఆంధ్రప్రదేశ్ / తెలంగాణలో ఏ పట్టణమైనా టైప్ చేయండి')}
-          </p>
-          <LocationSearch
-            placeholder={L('e.g. Visakhapatnam, Hyderabad, Eluru...', 'ఉదా. విశాఖపట్నం, హైదరాబాద్, ఏలూరు...')}
-            onSelect={(lat, lng, name) => onSet(lat, lng, name)}
-          />
-        </div>
-
-        <button
-          onClick={onClose}
-          className="w-full text-sm text-gray-500 py-2"
-        >
-          {L('Skip for now', 'తర్వాత చేస్తాను')}
-        </button>
       </div>
-    </div>
+      {pin && <LocationPin start={pin} onConfirm={(lat, lng, name) => onSet(lat, lng, name)} onClose={() => setPin(null)} />}
+    </>
   )
 }
 

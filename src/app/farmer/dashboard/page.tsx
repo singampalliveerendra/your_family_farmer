@@ -34,6 +34,8 @@ import type { CatalogItem } from '@/lib/produceCatalog'
 import SellHowFields, { perUnitPriceRow, type RetailSellForm } from '@/components/SellHowFields'
 import { PACKS_NOT_READY, isPackColumnMissing, legacyColumnsForPack, listPriceLabel, resolveRetailPack, retailPackFormFromRow, unitAllowsRetailPacks, type PackTierForm } from '@/lib/packPricing'
 import LocationSearch from '@/components/LocationSearch'
+import LocationPin, { gpsMessage, type PinStart } from '@/components/LocationPin'
+import { locate } from '@/lib/gps'
 import {
   normalizePickupSchedule, emptyPickupSlot, normalizePickupPhones,
   type PickupSchedule, type PickupPhones,
@@ -284,6 +286,8 @@ export default function FarmerDashboard() {
   // Which way of selling a NEW produce form starts on: 'wholesale' from Sell bulk.
   const [formSaleMode, setFormSaleMode] = useState<SaleMode | null>(null)
   const [showProfileEdit, setShowProfileEdit] = useState(false)
+  // The "Set your farm location" card opens Edit profile at that part.
+  const [profileAtLocation, setProfileAtLocation] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   // Phone Back closes the Settings sheet, not the dashboard.
   useBackToClose(showSettings, () => setShowSettings(false))
@@ -646,6 +650,19 @@ export default function FarmerDashboard() {
           </p>
         </section>
 
+        {/* No farm location: buyers nearby can't be told this farm is near
+            (owner, 2026-12-26). Gone once it is set. */}
+        {profileComplete && (farmer!.lat == null || farmer!.lng == null) && (
+          <section aria-label={L('Farm location', 'పొలం లొకేషన్')} className="flex items-start gap-3 rounded-2xl bg-gg-warn-bg p-4 text-gg-on-warn-bg">
+            <span aria-hidden className="mt-0.5 flex-shrink-0"><TargetIcon /></span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[16px] font-semibold leading-snug">{L('Set your farm location', 'మీ పొలం లొకేషన్ సెట్ చేయండి')}</h2>
+              <p className="mt-1 text-[14px] leading-snug">{L('Without it, buyers near you may not see that you are close.', 'ఇది లేకపోతే, మీరు దగ్గరలో ఉన్నారని కొనుగోలుదారులకు తెలియకపోవచ్చు.')}</p>
+              <button type="button" onClick={() => { setProfileAtLocation(true); setShowProfileEdit(true) }} className={`${BTN_PRIMARY} mt-3 !px-5`}>{L('Set location', 'లొకేషన్ సెట్ చేయండి')}</button>
+            </div>
+          </section>
+        )}
+
         {/* Aggregator plan status (Phase 4) — farmers are free and never see it. */}
         {farmer?.account_type === 'aggregator' && (
           <SubscriptionStatusCard
@@ -904,14 +921,17 @@ export default function FarmerDashboard() {
       {/* Edit profile modal */}
       {showProfileEdit && farmer && (
         <ProfileEditModal
+          atLocation={profileAtLocation}
           farmer={farmer}
           onClose={() => {
             // If profile still incomplete, don't allow close (keep banner as fallback)
+            setProfileAtLocation(false)
             if (isProfileComplete(farmer)) setShowProfileEdit(false)
             else setShowProfileEdit(false) // allow dismiss; banner still shown
           }}
           onSaved={(updated) => {
             setFarmer(updated)
+            setProfileAtLocation(false)
             setShowProfileEdit(false)
           }}
         />
@@ -1064,10 +1084,13 @@ function StatTile({ value, label, action }: { value: string | number; label: str
 /* ─── Profile edit modal ─────────────────────────────────── */
 function ProfileEditModal({
   farmer,
+  atLocation = false,
   onClose,
   onSaved,
 }: {
   farmer: Farmer
+  /** Open at Farm location (the dashboard's reminder). */
+  atLocation?: boolean
   onClose: () => void
   onSaved: (updated: Farmer) => void
 }) {
@@ -1170,32 +1193,21 @@ function ProfileEditModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const handleFarmerGPS = () => {
-    if (!navigator.geolocation) {
-      setLocError('Geolocation not supported on this device.')
-      return
-    }
+  // GPS and the search both end on the map, where the farmer puts the pin on
+  // the farm itself. An empty village / district is filled in from it.
+  const [pin, setPin] = useState<PinStart | null>(null)
+  const locationRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (atLocation) locationRef.current?.scrollIntoView({ block: 'start' })
+  }, [atLocation])
+
+  const handleFarmerGPS = async () => {
     setLocating(true)
     setLocError('')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords
-        setFarmerLat(latitude)
-        setFarmerLng(longitude)
-        // Use village name as display name since we have it
-        setFarmerLocationName(farmer.village || 'Farm')
-        setLocating(false)
-      },
-      (err) => {
-        setLocError(
-          err.code === 1
-            ? L('Location permission denied', 'లొకేషన్ అనుమతి లేదు. Please allow location in browser settings.')
-            : L('Could not get location. Please try again.', 'మళ్ళీ ప్రయత్నించండి.')
-        )
-        setLocating(false)
-      },
-      { timeout: 15000, enableHighAccuracy: true },
-    )
+    const r = await locate()
+    setLocating(false)
+    if (r.ok) setPin(r.fix)
+    else setLocError(gpsMessage(r.error, L))
   }
 
   const handlePickFile = async (
@@ -1502,12 +1514,14 @@ function ProfileEditModal({
           </SellerSection>
 
           {/* ── Farm GPS location ── */}
+          <div ref={locationRef} className="scroll-mt-4">
           <SellerSection
             title={L('Farm location', 'పొలం లొకేషన్')}
             note={L('Set your farm location so nearby buyers discover your harvests first.', 'దగ్గరలో ఉన్న కొనుగోలుదారులు మీ కోతలను ముందుగా కనుగొంటారు.')}
           >
             {farmerLat && farmerLng ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-gg-sage py-1 pl-3.5 pr-3">
+              <div className="rounded-xl bg-gg-sage py-1 pl-3.5 pr-3">
+                <div className="flex items-center justify-between gap-3">
                 <span className="min-w-0 break-words text-[15px] font-medium">
                   ✓ {farmerLocationName || L('Location set', 'లొకేషన్ సెట్ అయింది')}
                 </span>
@@ -1518,10 +1532,14 @@ function ProfileEditModal({
                 >
                   {L('Change', 'మార్చు')}
                 </button>
+                </div>
+                <button type="button" onClick={() => setPin({ lat: farmerLat, lng: farmerLng, name: farmerLocationName || undefined })} className={`${BTN_TEXT} underline underline-offset-4`}>
+                  {L('Check on the map', 'మ్యాప్‌లో చూడండి')}
+                </button>
               </div>
             ) : (
               <div className="space-y-3">
-                <button type="button" onClick={handleFarmerGPS} disabled={locating} className={`${BTN_SAGE} w-full`}>
+                <button type="button" onClick={() => void handleFarmerGPS()} disabled={locating} className={`${BTN_SAGE} w-full`}>
                   {locating ? (
                     <>
                       <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-gg-primary border-t-transparent" />
@@ -1534,17 +1552,30 @@ function ProfileEditModal({
                 <p className="text-center text-[13px] font-semibold text-gg-muted">{L('OR', 'లేదా')}</p>
                 <LocationSearch
                   shop
-                  placeholder={L('Search farm location', 'పొలం లొకేషన్ వెతకండి')}
-                  onSelect={(lat, lng, name) => {
-                    setFarmerLat(lat)
-                    setFarmerLng(lng)
-                    setFarmerLocationName(name)
-                  }}
+                  placeholder={L('Village, town, street or place', 'ఊరు, పట్టణం, వీధి లేదా స్థలం')}
+                  onSelect={(lat, lng, name) => setPin({ lat, lng, name, zoom: 16 })}
                 />
               </div>
             )}
+            {pin && (
+              <LocationPin
+                farm
+                start={pin}
+                onClose={() => setPin(null)}
+                onConfirm={(lat, lng, name, place) => {
+                  setFarmerLat(lat)
+                  setFarmerLng(lng)
+                  setFarmerLocationName(name)
+                  if (place && !village.trim()) setVillage(place.name)
+                  if (place && !district.trim()) setDistrict(place.district)
+                  setLocError('')
+                  setPin(null)
+                }}
+              />
+            )}
             {locError && <p role="alert" className={`${SELLER_ERROR} mt-2`}>{locError}</p>}
           </SellerSection>
+          </div>
 
           {/* ── Photos ── */}
           <SellerSection title={L('Photos', 'ఫోటోలు')}>

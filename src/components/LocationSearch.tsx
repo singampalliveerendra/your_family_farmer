@@ -2,93 +2,108 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useLang } from '@/lib/LanguageContext'
-import { searchPlaces } from '@/lib/location'
+import { haversineKm, searchPlaces } from '@/lib/location'
 
-type Suggestion = {
+/* Any place in Andhra Pradesh and Telangana (owner, 2026-12-26), from three
+ * sources, quickest first:
+ *   1. the built-in towns — instantly, even with no network;
+ *   2. our own list of ~77,000 cities, towns, villages and city areas, with
+ *      mandal and district (/api/places/search);
+ *   3. OpenStreetMap's search, for streets, colonies, temples, shops, stations. */
+
+export type Suggestion = {
   name: string
   subtitle: string
   lat: number
   lng: number
+  te?: string
 }
 
 // AP + Telangana bbox: min_lon,min_lat,max_lon,max_lat
 const BBOX = '76.0,12.0,85.5,20.5'
-
-// States we allow in results
 const ALLOWED_STATES = ['andhra pradesh', 'telangana']
+const STATE_NAME = { AP: 'Andhra Pradesh', TG: 'Telangana' } as const
+const MAX_SHOWN = 15
+
+const noMandal = (s: string) => s.replace(/\s+(mandal|district)$/i, '')
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function parsePhoton(data: any): Suggestion[] {
-  const seen = new Set<string>()
+export function parsePhoton(data: any): Suggestion[] {
   const results: Suggestion[] = []
-
   for (const feature of data?.features ?? []) {
     const p = feature?.properties ?? {}
-    const coords: [number, number] = feature?.geometry?.coordinates ?? [0, 0]
-    const lng = coords[0]
-    const lat = coords[1]
-
+    const [lng, lat]: [number, number] = feature?.geometry?.coordinates ?? [0, 0]
     if (!lat || !lng) continue
-
-    // Filter to AP + Telangana only
-    const state: string = (p.state ?? '').toLowerCase()
+    const state = String(p.state ?? '').toLowerCase()
     if (state && !ALLOWED_STATES.some((s) => state.includes(s))) continue
-
-    // Best name for this result
-    const name: string = (
-      p.name || p.city || p.town || p.village || p.hamlet || p.suburb || p.county || ''
-    ).trim()
+    // Borders of a mandal or district are areas, not a place to stand on.
+    if (p.osm_value === 'administrative') continue
+    const name = String(p.name || (p.street && p.housenumber ? `${p.housenumber}, ${p.street}` : p.street) || p.city || p.county || '').trim()
     if (!name) continue
-
-    const key = name.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-
-    const parts: string[] = []
-    const district = p.county || p.district || p.state_district
-    if (district && district.toLowerCase() !== key) parts.push(district)
-    if (p.state) parts.push(p.state)
-
-    results.push({ name, subtitle: parts.join(', '), lat, lng })
+    const parts = [p.street, p.locality, p.district, p.city, p.county, p.postcode]
+      .filter((x): x is string => typeof x === 'string' && !!x.trim())
+      .map(noMandal)
+    const subtitle = [...new Set(parts)].filter((x) => x.toLowerCase() !== name.toLowerCase()).slice(0, 4).join(', ')
+    results.push({ name, subtitle: subtitle || String(p.state ?? ''), lat, lng })
   }
-
   return results
 }
 
-const STATE_NAME = { AP: 'Andhra Pradesh', TG: 'Telangana' } as const
-
-// Built-in towns first (instant, no network), then the online results that
-// are not already listed (2026-12-18: Photon went down and search was dead).
 export function localSuggestions(q: string): Suggestion[] {
   return searchPlaces(q).map((p) => ({ name: p.name, subtitle: STATE_NAME[p.state], lat: p.lat, lng: p.lng }))
 }
 
-export function mergeSuggestions(local: Suggestion[], online: Suggestion[]): Suggestion[] {
-  const seen = new Set(local.map((s) => s.name.toLowerCase()))
-  return [...local, ...online.filter((s) => !seen.has(s.name.toLowerCase()))].slice(0, 10)
+/** One list, in order. The same name again is dropped only when it is the same
+ *  PLACE (under 3 km apart): villages often share a name, and hiding the second
+ *  one sent people to the wrong Pentapadu. */
+export function mergeSuggestions(...lists: Suggestion[][]): Suggestion[] {
+  const out: Suggestion[] = []
+  for (const s of lists.flat()) {
+    const same = out.some((o) => o.name.toLowerCase() === s.name.toLowerCase() && haversineKm(o.lat, o.lng, s.lat, s.lng) < 3)
+    if (!same) out.push(s)
+  }
+  return out.slice(0, MAX_SHOWN)
 }
 
-async function fetchSuggestions(q: string, signal: AbortSignal): Promise<Suggestion[]> {
+/** The search's own abort plus an 8 s limit: a hanging answer on slow 4G must
+ *  not keep the spinner going. (AbortSignal.any is missing on older phones.) */
+function withTimeout(signal: AbortSignal): AbortSignal {
+  const ctrl = new AbortController()
+  const stop = () => ctrl.abort()
+  if (signal.aborted) stop()
+  signal.addEventListener('abort', stop, { once: true })
+  setTimeout(stop, 8000)
+  return ctrl.signal
+}
+
+type Near = { lat: number; lng: number } | null
+
+async function fetchVillages(q: string, near: Near, signal: AbortSignal): Promise<Suggestion[]> {
+  const params = new URLSearchParams({ q })
+  // Roughly where the person is (~10 km), only to put the nearest first.
+  if (near) { params.set('lat', near.lat.toFixed(1)); params.set('lng', near.lng.toFixed(1)) }
+  const res = await fetch(`/api/places/search?${params}`, { signal: withTimeout(signal) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const j = (await res.json()) as { places?: Array<{ name: string; te: string; lat: number; lng: number; mandal: string; district: string; state: 'AP' | 'TG' }> }
+  return (j.places ?? []).map((p) => ({
+    name: p.name,
+    te: p.te || undefined,
+    subtitle: [...new Set([p.mandal, p.district, STATE_NAME[p.state]].filter(Boolean))].join(', '),
+    lat: p.lat,
+    lng: p.lng,
+  }))
+}
+
+async function fetchStreets(q: string, near: Near, signal: AbortSignal): Promise<Suggestion[]> {
   const url = new URL('https://photon.komoot.io/api/')
   url.searchParams.set('q', q)
-  url.searchParams.set('limit', '8')
+  url.searchParams.set('limit', '10')
   url.searchParams.set('bbox', BBOX)
   url.searchParams.set('lang', 'en')
-
-  // 8s hard timeout — Photon hangs on slow Indian 4G otherwise.
-  // Combine the parent abort + a local timeout into one signal.
-  const ctrl = new AbortController()
-  const onParentAbort = () => ctrl.abort()
-  signal.addEventListener('abort', onParentAbort)
-  const timer = setTimeout(() => ctrl.abort(), 8000)
-  try {
-    const res = await fetch(url.toString(), { signal: ctrl.signal })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return parsePhoton(await res.json())
-  } finally {
-    clearTimeout(timer)
-    signal.removeEventListener('abort', onParentAbort)
-  }
+  if (near) { url.searchParams.set('lat', near.lat.toFixed(1)); url.searchParams.set('lon', near.lng.toFixed(1)) }
+  const res = await fetch(url.toString(), { signal: withTimeout(signal) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return parsePhoton(await res.json())
 }
 
 export default function LocationSearch({
@@ -96,15 +111,18 @@ export default function LocationSearch({
   onSelect,
   initialValue = '',
   shop = false,
+  near = null,
 }: {
   placeholder?: string
   onSelect: (lat: number, lng: number, name: string) => void
   initialValue?: string
   /** The shop look (the seller's own profile). */
   shop?: boolean
+  /** Roughly where the person is: the nearest of same-named villages comes first. */
+  near?: Near
 }) {
-  const { L } = useLang()
-  const placeholderText = placeholder ?? L('Search city, town or village...', 'పట్టణం వెతకండి')
+  const { L, lang } = useLang()
+  const placeholderText = placeholder ?? L('Search village, town, street or place', 'ఊరు, పట్టణం, వీధి వెతకండి')
   const [query, setQuery]             = useState(initialValue)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const [loading, setLoading]         = useState(false)
@@ -126,24 +144,29 @@ export default function LocationSearch({
       setShowDrop(false)
       return
     }
-    abortRef.current = new AbortController()
-    // Built-in towns show at once; the online search adds villages after.
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+    // Built-in towns show at once; villages and streets join as they answer.
     const local = localSuggestions(clean)
     setSuggestions(local)
     setShowDrop(true)
     setLoading(true)
     setNoResults(false)
-    try {
-      const results = mergeSuggestions(local, await fetchSuggestions(clean, abortRef.current.signal))
-      setSuggestions(results)
-      setNoResults(results.length === 0)
-    } catch (err: unknown) {
-      // Online search down or slow: keep the built-in matches. With none,
-      // say so — before, the box just stayed empty.
-      if ((err as Error).name !== 'AbortError') setNoResults(local.length === 0)
-    } finally {
-      setLoading(false)
+    let villages: Suggestion[] | null = null
+    let streets: Suggestion[] = []
+    const show = () => {
+      if (ctrl.signal.aborted) return
+      // Our own list already holds the built-in towns, with their district.
+      setSuggestions(mergeSuggestions(villages ?? local, streets))
     }
+    await Promise.all([
+      fetchVillages(clean, near, ctrl.signal).then((r) => { villages = r.length ? r : null; show() }).catch(() => {}),
+      fetchStreets(clean, near, ctrl.signal).then((r) => { streets = r; show() }).catch(() => {}),
+    ])
+    // A newer search took over: its own answers decide.
+    if (ctrl.signal.aborted) return
+    setNoResults(mergeSuggestions(villages ?? local, streets).length === 0)
+    setLoading(false)
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -174,8 +197,8 @@ export default function LocationSearch({
     abortRef.current?.abort()
   }
 
-  // Flip dropdown upward when the keyboard shrinks the visual viewport and
-  // leaves insufficient space below the input to show results
+  // Open the list upward when there is no room below the input: the keyboard is
+  // up, or the box sits at the bottom of a sheet. Measured each time it opens.
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
@@ -186,13 +209,14 @@ export default function LocationSearch({
       const spaceBelow = vv.height + vv.offsetTop - rect.bottom
       setDropUp(spaceBelow < 220)
     }
+    update()
     vv.addEventListener('resize', update)
     vv.addEventListener('scroll', update)
     return () => {
       vv.removeEventListener('resize', update)
       vv.removeEventListener('scroll', update)
     }
-  }, [])
+  }, [showDrop])
 
   // Close on outside click
   useEffect(() => {
@@ -239,7 +263,8 @@ export default function LocationSearch({
           <button
             type="button"
             onMouseDown={(e) => { e.preventDefault(); handleClear() }}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-xl leading-none"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 text-xl leading-none"
+            aria-label={L('Clear', 'తొలగించు')}
           >
             ×
           </button>
@@ -256,9 +281,9 @@ export default function LocationSearch({
               onMouseDown={(e) => { e.preventDefault(); handleSelect(s) }}
               className="w-full text-left px-4 py-3 hover:bg-green-50 active:bg-green-100 border-b border-gray-100 last:border-0"
             >
-              <p className="font-semibold text-sm text-gray-900 leading-snug">📍 {s.name}</p>
+              <p className="font-semibold text-[15px] text-gray-900 leading-snug">{lang === 'te' && s.te ? s.te : s.name}</p>
               {s.subtitle && (
-                <p className="text-xs text-gray-500 mt-0.5">{s.subtitle}</p>
+                <p className="text-[13px] text-gray-600 mt-0.5">{lang === 'te' && s.te ? `${s.name} · ` : ''}{s.subtitle}</p>
               )}
             </button>
           ))}
@@ -271,8 +296,8 @@ export default function LocationSearch({
           <p className="text-sm font-semibold text-gray-600">
             {L('No results', 'ఫలితాలు లేవు')}
           </p>
-          <p className="text-xs text-gray-400 mt-1 leading-snug">
-            {L('Try a nearby larger town, or use your current location', 'దగ్గరలోని పెద్ద పట్టణం వెతకండి, లేదా మీ లొకేషన్ వాడండి')}
+          <p className="text-[13px] text-gray-600 mt-1 leading-snug">
+            {L('Try another spelling, or a nearby village, then move the pin on the map.', 'వేరే స్పెల్లింగ్ లేదా పక్క ఊరు వెతికి, మ్యాప్‌పై పిన్ జరపండి.')}
           </p>
         </div>
       )}
