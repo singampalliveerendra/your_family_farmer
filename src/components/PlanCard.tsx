@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react'
 import Icon from '@/components/home/Icon'
+import { CART_CARD } from '@/components/consumer/CartParts'
+import { OrderTag } from '@/components/consumer/OrderParts'
 import {
   PLAN_KIND_BLURBS,
   PLAN_KIND_LABELS,
@@ -16,7 +18,7 @@ import {
 
 // One subscription plan as an aggregator sees it. The same card is the
 // moderator's live preview, so what they set is exactly what /home/aggregator
-// and /aggregator/subscription show. All numbers come from
+// and /aggregator/subscription show (that page in the shop look). All numbers come from
 // src/lib/subscriptionPlans.ts.
 //
 // The offer is the loudest thing on the card on purpose: a turmeric price tag
@@ -36,6 +38,7 @@ export default function PlanCard({
   now,
   footer,
   highlight,
+  shop = false,
 }: {
   plan: PlanRow
   lang: Lang
@@ -44,6 +47,8 @@ export default function PlanCard({
   footer?: ReactNode
   /** The best-value plan gets a heavier outline and a "Best value" note. */
   highlight?: boolean
+  /** The shop look, for the aggregator's own plan page. Same facts, same prices. */
+  shop?: boolean
 }) {
   const t = (m: { en: string; te: string }) => m[lang]
   const pick = (en?: string | null, te?: string | null) => (lang === 'te' && te?.trim() ? te : en) ?? ''
@@ -52,6 +57,61 @@ export default function PlanCard({
   const benefits = highlightLines(pick(plan.highlights_en, plan.highlights_te))
   const per = t(perLabel(plan.duration_days))
   const offerTag = pick(plan.offer_label_en, plan.offer_label_te) || (lang === 'te' ? 'ప్రత్యేక ఆఫర్' : 'Special offer')
+
+  if (shop) {
+    return (
+      <article className={`${CART_CARD} p-4 text-left text-gg-primary`}>
+        {p.onOffer && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <OrderTag tone="wait">{offerTag}</OrderTag>
+            {p.offerEndsAt && (
+              <span className="text-[13px] text-gg-muted">
+                {lang === 'te' ? `${endDate(p.offerEndsAt)} వరకు` : `Ends ${endDate(p.offerEndsAt)}`}
+              </span>
+            )}
+          </div>
+        )}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-gg-muted">{t(PLAN_KIND_LABELS[kind])}</p>
+            <h3 className="gg-serif mt-0.5 break-words text-[20px] font-semibold leading-tight">{pick(plan.name_en, plan.name_te)}</h3>
+          </div>
+          {highlight && !p.onOffer && <OrderTag tone="info">{lang === 'te' ? 'ఉత్తమ విలువ' : 'Best value'}</OrderTag>}
+        </div>
+        <p className="mt-1.5 text-[14px] leading-snug text-gg-muted">{t(PLAN_KIND_BLURBS[kind])}</p>
+
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-2 leading-none">
+          <span className="text-[30px] font-bold tabular-nums">{p.free ? (lang === 'te' ? 'ఉచితం' : 'Free') : inr(p.price)}</span>
+          {!p.free && <span className="text-[14px] text-gg-muted">{per}</span>}
+          {p.onOffer && (
+            <s className="text-[16px] tabular-nums text-gg-muted">
+              <span className="sr-only">{lang === 'te' ? 'అసలు ధర ' : 'Usual price '}</span>{inr(p.actual)}
+            </s>
+          )}
+        </p>
+        <p className="mt-2 flex flex-wrap gap-x-2 text-[14px] text-gg-muted">
+          <span>{t(durationLabel(plan.duration_days))}</span>
+          {p.onOffer && p.savings > 0 && (
+            <span className="font-semibold text-gg-success">
+              {lang === 'te' ? `${inr(p.savings)} ఆదా · ${p.savingsPct}% తగ్గింపు` : `You save ${inr(p.savings)} · ${p.savingsPct}% off`}
+            </span>
+          )}
+        </p>
+
+        {benefits.length > 0 && (
+          <ul className="mt-4 space-y-2 border-t border-gg-line/50 pt-3.5 text-[14px]">
+            {benefits.map((b) => (
+              <li key={b} className="flex gap-2.5 leading-snug">
+                <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-gg-success" strokeWidth={2.4} />
+                <span className="min-w-0 break-words">{b}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {footer && <div className="mt-4">{footer}</div>}
+      </article>
+    )
+  }
 
   return (
     <article
