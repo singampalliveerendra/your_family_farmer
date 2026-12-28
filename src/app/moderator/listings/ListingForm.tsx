@@ -17,7 +17,7 @@ import { parseDeliveryMode } from '@/lib/fulfillment'
 import { photosFromSaved, resolvePhotoUrls, type PhotoItem } from '@/lib/photoList'
 import PhotoPicker from '@/components/PhotoPicker'
 import { ExtraCard, ProducePicker, ReviewRow, WizardNav, WizardProgress } from '@/components/ProduceWizard'
-import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardSteps, PHOTO_REQUIRED, type WizardStep } from '@/lib/produceWizard'
+import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardSteps, NO_PHOTO_NOTE, SKIP_PHOTO, type WizardStep } from '@/lib/produceWizard'
 import type { CatalogItem } from '@/lib/produceCatalog'
 import {
   EMPTY_WHOLESALE_FORM, resolveWholesaleForm, offersRetail, wholesaleRequestBody, bothPricesError, type WholesaleForm,
@@ -255,7 +255,7 @@ export default function ListingForm({
       case 'grower':
         return isAggregator && !form.source_farmer_id ? 'Choose the farmer who grows this produce.' : null
       case 'photo':
-        return photos.length > 0 ? null : PHOTO_REQUIRED.en
+        return null // optional (owner, 2026-12-28)
       case 'price': {
         const pack = resolveRetailPack({ unit: form.unit, packSize: retailPacked ? retailPack.packSize : '', packPrice: retailPack.packPrice, tiers: retailPack.packTiers })
         if (!pack.ok) return pack.error.en
@@ -497,16 +497,19 @@ export default function ListingForm({
         </div>
       )}
 
-      {/* ── Photo (required, 2026-12-16). */}
+      {/* ── Photo (optional, owner 2026-12-28). */}
       {step === 'photo' && (
         <div className="space-y-3">
-          <p className="text-sm text-gray-600">Buyers trust real photos from the farm. At least one is needed.</p>
+          <p className="text-sm text-gray-600">Buyers trust real photos from the farm.</p>
           <PhotoPicker
             photos={photos}
             onChange={setPhotos}
             onError={setError}
             upload={(f) => uploadFarmImage(f, 'produce', farmerId || null).then((r) => r.url)}
           />
+          {photos.length === 0 && (
+            <p className="rounded-xl bg-gray-50 px-3 py-2.5 text-sm text-gray-600">{NO_PHOTO_NOTE.en}</p>
+          )}
         </div>
       )}
 
@@ -692,7 +695,7 @@ export default function ListingForm({
         busy={submitting}
         onBack={goBack ? () => goTo(goBack) : null}
         onNext={step === 'review' ? () => { submit() } : goNext}
-        nextLabel={step === 'review' ? (submitting ? 'Saving…' : mode === 'edit' ? 'Save changes' : 'Add harvest') : step === 'extras' ? 'Next: Check ›' : 'Next ›'}
+        nextLabel={step === 'review' ? (submitting ? 'Saving…' : mode === 'edit' ? 'Save changes' : 'Add harvest') : step === 'extras' ? 'Next: Check ›' : step === 'photo' && photos.length === 0 ? SKIP_PHOTO.en : 'Next ›'}
       />
       {step === 'extras' && (
         <button type="button" onClick={() => goTo('review')} className="w-full py-2 text-sm font-bold text-gray-500">

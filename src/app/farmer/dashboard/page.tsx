@@ -29,7 +29,7 @@ import { compressImage } from '@/lib/compressImage'
 import { photosFromSaved, resolvePhotoUrls, type PhotoItem } from '@/lib/photoList'
 import PhotoPicker from '@/components/PhotoPicker'
 import { ExtraCard, ProducePicker, ReviewRow, WizardNav, WizardProgress } from '@/components/ProduceWizard'
-import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardSteps, PHOTO_REQUIRED, type WizardStep } from '@/lib/produceWizard'
+import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardSteps, NO_PHOTO_NOTE, SKIP_PHOTO, type WizardStep } from '@/lib/produceWizard'
 import type { CatalogItem } from '@/lib/produceCatalog'
 import SellHowFields, { perUnitPriceRow, type RetailSellForm } from '@/components/SellHowFields'
 import { PACKS_NOT_READY, isPackColumnMissing, legacyColumnsForPack, listPriceLabel, resolveRetailPack, retailPackFormFromRow, unitAllowsRetailPacks, type PackTierForm } from '@/lib/packPricing'
@@ -2426,7 +2426,7 @@ function ProduceListingFormInner({
       case 'grower':
         return isAggregator && !sourceFarmerId ? L('Choose the farmer who grows this produce.', 'ఈ ఉత్పత్తిని పండించే రైతును ఎంచుకోండి.') : null
       case 'photo':
-        return photos.length > 0 ? null : L(PHOTO_REQUIRED.en, PHOTO_REQUIRED.te)
+        return null // optional (owner, 2026-12-28)
       case 'price': {
         const n = Number(price1)
         if (needsRetailPrice(wholesale.saleMode) && !retailPacked && (!price1 || !Number.isFinite(n) || n <= 0)) return tx.priceRequired
@@ -2864,7 +2864,7 @@ function ProduceListingFormInner({
           </div>
         )}
 
-        {/* ── Photo (required, decision 2026-12-16). */}
+        {/* ── Photo (optional, owner 2026-12-28). */}
         {step === 'photo' && (
           <div className="space-y-3">
             <p className="text-sm text-gray-600">{L('Buyers trust real photos from your farm. Take one now, or pick from the gallery.', 'మీ పొలం నిజమైన ఫోటోలను కొనుగోలుదారులు నమ్ముతారు. ఇప్పుడే తీయండి లేదా గ్యాలరీ నుండి ఎంచుకోండి.')}</p>
@@ -2874,6 +2874,9 @@ function ProduceListingFormInner({
               onError={setError}
               upload={(f) => uploadFarmImage(f, 'produce').then((r) => r.url)}
             />
+            {photos.length === 0 && (
+              <p className="rounded-xl bg-gray-50 px-3 py-2.5 text-sm text-gray-600">{L(NO_PHOTO_NOTE.en, NO_PHOTO_NOTE.te)}</p>
+            )}
           </div>
         )}
 
@@ -3271,6 +3274,8 @@ function ProduceListingFormInner({
               ? (loading ? (isEdit ? tx.saving : tx.publishing) : (isEdit ? tx.saveChanges : tx.publish))
               : step === 'extras'
                 ? L('Next: Check ›', 'తర్వాత: చూడండి ›')
+                : step === 'photo' && photos.length === 0
+                  ? L(SKIP_PHOTO.en, SKIP_PHOTO.te)
                 : L('Next ›', 'తర్వాత ›')
           }
         />
