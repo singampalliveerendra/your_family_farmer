@@ -4,7 +4,7 @@
  *
  *   what     → What are you selling? (picture grid, or type a name)
  *   grower   → Who grew it? — aggregators only
- *   photo    → Take a photo (required, decision 2026-12-16)
+ *   photo    → Add a photo (optional, owner 2026-12-28; was required)
  *   price    → How do you want to sell + price (SellHowFields)
  *   stock    → How much, and how long it stays fresh
  *   delivery → Delivery
@@ -27,7 +27,7 @@ export function wizardSteps(opts: { isAggregator: boolean }): WizardStep[] {
 export const WIZARD_STEP_TITLE: Record<WizardStep, { en: string; te: string }> = {
   what: { en: 'What are you selling?', te: 'మీరు ఏమి అమ్ముతున్నారు?' },
   grower: { en: 'Who grew it?', te: 'ఎవరు పండించారు?' },
-  photo: { en: 'Take a photo', te: 'ఫోటో తీయండి' },
+  photo: { en: 'Add a photo (optional)', te: 'ఫోటో పెట్టండి (ఐచ్ఛికం)' },
   price: { en: 'How do you want to sell?', te: 'ఎలా అమ్మాలనుకుంటున్నారు?' },
   stock: { en: 'How much do you have?', te: 'మీ దగ్గర ఎంత ఉంది?' },
   delivery: { en: 'Delivery', te: 'డెలివరీ' },
@@ -68,7 +68,9 @@ export function firstFailingStep<E>(steps: WizardStep[], check: (s: WizardStep) 
   return null
 }
 
-export const PHOTO_REQUIRED = {
-  en: 'Add at least one photo of your produce. Buyers trust real photos from your farm.',
-  te: 'మీ ఉత్పత్తి ఫోటో కనీసం ఒకటి పెట్టండి. మీ పొలం నిజమైన ఫోటోలను కొనుగోలుదారులు నమ్ముతారు.',
+/** Shown on the photo screen while there is none: it can be skipped. */
+export const NO_PHOTO_NOTE = {
+  en: 'No photo now? You can skip this and add one later. Buyers will see the icon instead.',
+  te: 'ఇప్పుడు ఫోటో లేదా? దాటవేసి తర్వాత పెట్టవచ్చు. అప్పటివరకు కొనుగోలుదారులకు ఐకాన్ కనిపిస్తుంది.',
 }
+export const SKIP_PHOTO = { en: 'Skip photo ›', te: 'దాటవేయండి ›' }

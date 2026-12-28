@@ -51,8 +51,10 @@ describe('farmer / aggregator produce form — one screen at a time (2026-12-16)
     expect(pub.indexOf('firstFailingStep(steps, stepError)')).toBeLessThan(pub.indexOf('setLoading(true)'))
     expect(form).toMatch(/const goNext = \(\) => \{\s*const e = stepError\(step\)/)
   })
-  it('a photo is required', () => {
-    expect(form).toMatch(/case 'photo':\s*return photos\.length > 0 \? null : L\(PHOTO_REQUIRED\.en, PHOTO_REQUIRED\.te\)/)
+  it('a photo is optional, and the button says it can be skipped', () => {
+    expect(form).toMatch(/case 'photo':\s*return null/)
+    expect(form).toContain("step === 'photo' && photos.length === 0")
+    expect(form).toContain('L(SKIP_PHOTO.en, SKIP_PHOTO.te)')
   })
   it('the error sits just above the Back / Next bar', () => {
     const err = form.indexOf('{error && (', form.indexOf("{step === 'review' && ("))
@@ -82,8 +84,9 @@ describe('moderator produce form (parity) — the same screens', () => {
     ])
     expect(m).not.toMatch(/<ModStep |<ModSubsection /)
   })
-  it('a photo is required and Save goes to the first unfinished screen', () => {
-    expect(m).toMatch(/case 'photo':\s*return photos\.length > 0 \? null : PHOTO_REQUIRED\.en/)
+  it('a photo is optional and Save goes to the first unfinished screen', () => {
+    expect(m).toMatch(/case 'photo':\s*return null/)
+    expect(m).toContain('SKIP_PHOTO.en')
     const sub = m.slice(m.indexOf('const submit = async () => {'))
     expect(sub.indexOf('firstFailingStep(steps, stepError)')).toBeLessThan(sub.indexOf('setSubmitting(true)'))
   })

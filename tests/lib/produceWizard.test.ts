@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { firstFailingStep, firstWizardStep, nextWizardStep, prevWizardStep, wizardPosition, wizardSteps, WIZARD_STEP_TITLE } from '@/lib/produceWizard'
 import { PRODUCE_CATALOG, catalogFor, catalogLabelTe, searchCatalog } from '@/lib/produceCatalog'
 
-// The Add-produce screens (farmers' complaint 2026-12-15; photo required and
+// The Add-produce screens (farmers' complaint 2026-12-15; photo required then, optional since 2026-12-28, and
 // one optional "+ Add" screen chosen 2026-12-16).
 
 describe('produce wizard steps', () => {
