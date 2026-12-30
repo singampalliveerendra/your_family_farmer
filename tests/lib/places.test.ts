@@ -133,11 +133,18 @@ describe('current location', () => {
 })
 
 describe('wiring', () => {
-  it('buyer, farmer and moderator all confirm on the map', () => {
+  it('buyer, farmer and moderator all have the map', () => {
     for (const p of ['src/app/consumer/page.tsx', 'src/app/farmer/dashboard/page.tsx', 'src/components/moderator/ModeratorFarmerForm.tsx']) {
       expect(src(p), p).toContain('<LocationPin')
       expect(src(p), p).not.toContain('getCurrentPosition')
     }
+  })
+  it("the buyer's current location is saved without opening the map; the farm's still opens it", () => {
+    const gps = (s: string) => s.slice(s.indexOf('await locate()'), s.indexOf('await locate()') + 900)
+    const buyer = gps(src('src/app/consumer/page.tsx')).split('return (\n')[0]
+    expect(buyer).toContain('onSet(r.fix.lat, r.fix.lng')
+    expect(buyer).not.toContain('setPin(')
+    for (const p of ['src/app/farmer/dashboard/page.tsx', 'src/components/moderator/ModeratorFarmerForm.tsx']) expect(gps(src(p)), p).toContain('setPin(r.fix)')
   })
   it('a position goes only to our own server, except a ~10 km hint to the street search', () => {
     expect(src('src/components/LocationPin.tsx')).not.toMatch(/https?:\/\//)
