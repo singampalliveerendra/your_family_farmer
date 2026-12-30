@@ -11,7 +11,7 @@ import { BRAND, DELETION_DAYS, LEGAL, SITE, legalOr } from '@/lib/legal'
  * The full policy is in English: it is the legal text, and a machine-made
  * Telugu copy of a legal text is worse than none. A Telugu summary sits on top
  * so a Telugu reader still learns the essentials. Every statement here was
- * checked against the code on 2026-12-22 — keep it true when features change
+ * checked against the code on 2026-12-30 — keep it true when features change
  * (new data collected, a new outside service, a new kind of account). */
 
 export default function PrivacyContent() {
@@ -35,6 +35,7 @@ export default function PrivacyContent() {
             <ul className="list-disc pl-4 space-y-1.5">
               <li>మీ పేరు, ఫోన్ నంబర్, డెలివరీ చిరునామా ఆర్డర్ పూర్తి చేయడానికి మాత్రమే తీసుకుంటాం.</li>
               <li>మీ సమాచారాన్ని మేము ఎవరికీ అమ్మం. ప్రకటనలు లేవు.</li>
+              <li>మీ లొకేషన్ మీ ఖాతాలో సేవ్ కాదు. రైతు పొలం ఉన్న చోటు కొనుగోలుదారులకు సుమారుగా (దాదాపు 1 కి.మీ.) మాత్రమే కనిపిస్తుంది.</li>
               <li>మీరు ఆర్డర్ చేసిన రైతుకు, డెలివరీ వ్యక్తికి మాత్రమే మీ పేరు, ఫోన్, చిరునామా కనిపిస్తాయి.</li>
               <li>చెల్లింపులు Cashfree ద్వారా జరుగుతాయి. మీ కార్డ్ / UPI పిన్ మేము చూడం.</li>
               <li>
@@ -63,12 +64,13 @@ export default function PrivacyContent() {
           <ul className="list-disc pl-4 space-y-1">
             <li>Name, mobile number and a password (stored only as a one-way hash).</li>
             <li>Delivery address, landmark, pincode and an alternate phone, if you save or enter them.</li>
-            <li>Your orders, payments status, ratings, reviews, complaints and crop requests.</li>
-            <li>Farmers you follow.</li>
+            <li>An email address, only if you type one while ordering.</li>
+            <li>Your orders, payment status and payment screenshots, ratings, reviews, complaints and crop requests.</li>
+            <li>Farmers you follow, and produce you asked us to notify you about.</li>
           </ul>
           <p className="font-bold text-gray-800 pt-1">Farmers and aggregators</p>
           <ul className="list-disc pl-4 space-y-1">
-            <li>Name, mobile number, password hash, village, district, farm address and farm location (map point).</li>
+            <li>Name, mobile number, password hash, village, district, farm address and the exact farm location you set (GPS or a pin on the map).</li>
             <li>Farm story, photos of the farm and produce, certificates, and social media links you add.</li>
             <li>Produce listings, prices, stock, harvests and orders.</li>
             <li>Payout details you give us: UPI ID / QR code, bank account number and IFSC.</li>
@@ -82,14 +84,30 @@ export default function PrivacyContent() {
           <p className="font-bold text-gray-800 pt-1">Everyone</p>
           <ul className="list-disc pl-4 space-y-1">
             <li>
-              <b>Location:</b> if you allow it, your phone&apos;s location is used to show farms near you and
-              whether produce can be delivered to you. A buyer&apos;s location stays on the phone; it is not
-              stored in your account. A farmer&apos;s farm point is saved so buyers can see how far it is.
+              <b>Buyer&apos;s location:</b> if you allow it, or if you pick a place yourself, it is used to
+              show farms near you and whether produce can be delivered to you. It is saved on your phone,
+              not in your account. To find the name of your village or area, the point (to about 100
+              metres) is sent to our own server.
+            </li>
+            <li>
+              <b>Farm location:</b> the exact point is saved in the farmer&apos;s account. Buyers are shown
+              only the village and an approximate point (about 1 km), to see how far the farm is.
+            </li>
+            <li>
+              <b>Place search and map:</b> what you type in the place search, with your rough area (about
+              10 km) if known, goes to Photon, a free search service. The map pictures come from
+              OpenStreetMap, which sees which part of the map you open. Both see your IP address, like any
+              website you visit. We do not send them your name or phone number.
             </li>
             <li><b>Photos and camera:</b> only the photos you choose to upload.</li>
             <li><b>Notifications:</b> only if you allow them, for order updates.</li>
             <li>
-              <b>Technical data:</b> login cookies that keep you signed in, your language choice, and
+              <b>App installs:</b> when the app is installed we count it once, using a random number made on
+              your phone, the type of phone (Android, iPhone or computer) and whether you opened it as a
+              buyer or a seller. It is not linked to your name, phone number or account.
+            </li>
+            <li>
+              <b>Technical data:</b> login cookies that keep you signed in, your language choice and cart, and
               server logs (time, page, IP address) kept for security and fixing errors.
             </li>
           </ul>
@@ -115,14 +133,19 @@ export default function PrivacyContent() {
               rider, see your name, phone and delivery address for that order. A buyer sees the
               farmer&apos;s name, village, pickup place and phone for their order.
             </li>
-            <li><b>The public.</b> A farmer&apos;s or aggregator&apos;s profile, farm story, photos and listings are public, like a shop front.</li>
+            <li>
+              <b>The public.</b> A farmer&apos;s or aggregator&apos;s profile, village, pickup places, farm story,
+              photos and listings are public, like a shop front. So are the name and village of the grower an
+              aggregator buys from, and the name on a review you write.
+            </li>
             <li><b>Our moderators</b>, who approve sellers and riders and handle complaints in their area.</li>
             <li>
               <b>Service providers</b> who work for us: Supabase (database and file storage), Vercel
-              (hosting), Cashfree Payments (payments and refunds — we never see your card details or UPI
+              (hosting), Cashfree Payments (payments and refunds; it gets your name, phone and the amount — we never see your card details or UPI
               PIN), Meta WhatsApp Business (order messages and login codes), 2Factor (SMS login codes),
               and Google Gemini (translating the text farmers write about their farm and produce between
-              English and Telugu — no buyer data is sent).
+              English and Telugu — no buyer data is sent), Photon by Komoot (place search) and
+              OpenStreetMap (map pictures).
             </li>
             <li><b>The law.</b> When a court, police or government authority requires it.</li>
           </ul>
@@ -133,10 +156,11 @@ export default function PrivacyContent() {
           <ul className="list-disc pl-4 space-y-1">
             <li>Your account information: until you delete your account.</li>
             <li>
-              Order records (item, quantity, price, date, payment and refund): kept after an account is
+              Order records (item, quantity, price, date, town and pincode, payment and refund): kept after an account is
               deleted, because the farmer needs them for their sales and the law requires accounting
               records — but your name, phone, email and address are removed from them.
             </li>
+            <li>An aggregator&apos;s plan payment records: kept, for the same accounting reason.</li>
             <li>Login codes expire within minutes. Server logs are kept for a short period, for security.</li>
           </ul>
         </Card>
@@ -155,9 +179,12 @@ export default function PrivacyContent() {
             </li>
           </ul>
           <p>
-            What is deleted: your name, phone, password, address, saved details, follows, crop requests,
-            photos, payout details and login. What is kept: order records without your personal details,
-            and your star ratings without your name.
+            What is deleted: your name, phone, password, address, farm location, saved details, follows,
+            crop requests, profile and farm photos, payout details and login. What is kept: order records
+            (item, quantity, price, date, town and pincode, payment reference and any payment screenshot)
+            without your name, phone, email or address;
+            your ratings and reviews without your name; and a farmer&apos;s old product entries with their
+            photos, taken off the shop, because past orders point to them.
           </p>
         </Card>
 
@@ -171,9 +198,11 @@ export default function PrivacyContent() {
 
         <Card title="8. Security">
           <p>
-            Data travels over HTTPS. Passwords are stored as salted hashes. The database is reached only
-            by our servers. Farm and produce photos are public by design; ID proofs, bank details and
-            phone numbers are seen only by the people who need them. No system is perfectly secure, so please keep your password private.
+            Data travels over HTTPS. Passwords are stored as salted hashes. The app on your phone can read
+            only the public shop information directly; accounts, orders and payout details are reached only
+            through our servers, after a login check. Farm and produce photos are public by design; ID
+            proofs, bank details and phone numbers are seen only by the people who need them. No system is
+            perfectly secure, so please keep your password private.
           </p>
         </Card>
 

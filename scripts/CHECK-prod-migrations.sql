@@ -299,6 +299,12 @@ SELECT * FROM (
       WHERE table_name='account_deletion_requests')
      AND EXISTS (SELECT 1 FROM pg_proc WHERE proname='delete_buyer_account')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- produce-reviews-phone-lockdown.sql (SECURITY). MISSING = anyone can read
+  -- the phone number of a buyer who reviewed a product.
+  SELECT 45, 'produce-reviews-phone-lockdown', 'anon cannot read produce_reviews.reviewer_phone',
+    CASE WHEN has_column_privilege('anon', 'public.produce_reviews', 'reviewer_phone', 'SELECT')
+      THEN 'MISSING' ELSE 'PRESENT' END
 
 ) checks ORDER BY ord;
 

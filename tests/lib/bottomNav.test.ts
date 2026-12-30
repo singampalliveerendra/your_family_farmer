@@ -43,7 +43,9 @@ describe('navKindFor', () => {
     const walk = (d: string) => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); if (fs.statSync(f).isDirectory()) walk(f); else if (n === 'page.tsx') pages.push(f) } }
     walk(path.join(process.cwd(), 'src/app'))
     const routes = pages.map((f) => f.slice(path.join(process.cwd(), 'src/app').length).replace(/[\\/]page\.tsx$/, '').replace(/\[[^\]]+\]/g, 'x') || '/')
-    const NO_BAR = /^\/($|home|moderator|rider|admin|aggregator$|farmer$|(farmer|aggregator)\/(login|signup))/
+    // /privacy and /delete-account serve buyers, sellers, riders and people with
+    // no account alike, so neither bar fits: they have a Back button instead.
+    const NO_BAR = /^\/($|home|moderator|rider|admin|privacy$|delete-account$|aggregator$|farmer$|(farmer|aggregator)\/(login|signup))/
     expect(routes.length).toBeGreaterThan(50)
     const missing = routes.filter((r) => !NO_BAR.test(r) && navKindFor(r) === null)
     expect(missing).toEqual([])

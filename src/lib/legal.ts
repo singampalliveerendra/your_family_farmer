@@ -16,7 +16,7 @@ export const LEGAL = {
   email: 'GovuGrameenam@gmail.com',
   phone: '+91 96031 74271',
   /** Last time the policy text changed. */
-  updated: '22 December 2026',
+  updated: '30 December 2026',
 } as const
 
 export const BRAND = 'Go Grameen'

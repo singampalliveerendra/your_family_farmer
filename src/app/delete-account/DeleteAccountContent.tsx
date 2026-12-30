@@ -70,12 +70,12 @@ export default function DeleteAccountContent() {
           <p className="font-extrabold text-gray-900 text-sm">{L('What happens', 'ఏమి జరుగుతుంది')}</p>
           <ul className="mt-2 space-y-1.5 text-xs text-gray-600 list-disc pl-4">
             <li>{L(
-              'Deleted: your name, phone, password, address, saved details, follows, crop requests, photos and payout details. You cannot log in again with this account.',
-              'తొలగించబడేవి: మీ పేరు, ఫోన్, పాస్‌వర్డ్, చిరునామా, సేవ్ చేసిన వివరాలు, ఫాలోలు, పంట అభ్యర్థనలు, ఫోటోలు, చెల్లింపు వివరాలు. ఈ ఖాతాతో మళ్ళీ లాగిన్ అవ్వలేరు.',
+              'Deleted: your name, phone, password, address, farm location, saved details, follows, crop requests, profile and farm photos, and payout details. You cannot log in again with this account.',
+              'తొలగించబడేవి: మీ పేరు, ఫోన్, పాస్‌వర్డ్, చిరునామా, పొలం లొకేషన్, సేవ్ చేసిన వివరాలు, ఫాలోలు, పంట అభ్యర్థనలు, ప్రొఫైల్ మరియు పొలం ఫోటోలు, చెల్లింపు వివరాలు. ఈ ఖాతాతో మళ్ళీ లాగిన్ అవ్వలేరు.',
             )}</li>
             <li>{L(
-              'Kept: past order records (item, quantity, price, date, payment) without your name, phone or address — the farmer needs them for accounts and refunds. Star ratings stay without your name.',
-              'ఉంచబడేవి: పాత ఆర్డర్ రికార్డులు (వస్తువు, పరిమాణం, ధర, తేదీ, చెల్లింపు) — మీ పేరు, ఫోన్, చిరునామా లేకుండా. రైతు లెక్కలకు, రీఫండ్‌లకు అవసరం. రేటింగ్‌లు మీ పేరు లేకుండా ఉంటాయి.',
+              'Kept: past order records (item, quantity, price, date, town, pincode, payment) without your name, phone or address — the farmer needs them for accounts and refunds. Ratings and reviews stay without your name. A farmer’s old product entries and their photos are taken off the shop but kept for those orders.',
+              'ఉంచబడేవి: పాత ఆర్డర్ రికార్డులు (వస్తువు, పరిమాణం, ధర, తేదీ, ఊరు, పిన్‌కోడ్, చెల్లింపు) — మీ పేరు, ఫోన్, చిరునామా లేకుండా. రైతు లెక్కలకు, రీఫండ్‌లకు అవసరం. రేటింగ్‌లు, రివ్యూలు మీ పేరు లేకుండా ఉంటాయి. రైతు పాత ఉత్పత్తులు, వాటి ఫోటోలు షాప్ నుండి తీసేస్తాం, కానీ ఆ ఆర్డర్ల కోసం ఉంచుతాం.',
             )}</li>
             <li>{L(
               `Buyers: deleted at once. Farmers, aggregators and delivery riders: a moderator closes open orders first, then deletes it within ${DELETION_DAYS} days.`,

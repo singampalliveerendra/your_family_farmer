@@ -1251,6 +1251,12 @@ BEGIN
   END IF;
 END $$;
 
+-- Product reviews: no phone, account or order id for the browser
+-- (scripts/produce-reviews-phone-lockdown.sql, 2026-12-30).
+REVOKE ALL ON public.produce_reviews FROM anon, authenticated;
+GRANT SELECT (id, produce_listing_id, farmer_id, reviewer_name, star_rating, review_text, approved, created_at)
+  ON public.produce_reviews TO anon, authenticated;
+
 -- farm-images storage: see scripts/storage-buckets-all.sql (no public write
 -- or list policy; 8 MB; photos only).
 
