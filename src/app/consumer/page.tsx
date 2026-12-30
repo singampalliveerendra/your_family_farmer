@@ -17,7 +17,7 @@ import HarvestSlider from '@/components/consumer/HarvestSlider'
 import { pickHarvestSlides, anyPickedToday, type HarvestSlide } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
 import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
-import LocationPin, { gpsMessage, type PinStart } from '@/components/LocationPin'
+import LocationPin, { fetchPlaceNear, gpsMessage, type PinStart } from '@/components/LocationPin'
 import { locate } from '@/lib/gps'
 import { haversineKm, nearestPlace, farmerCoords, townByName } from '@/lib/location'
 import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
@@ -1362,16 +1362,29 @@ function LocationBottomSheet({
   const { L } = useLang()
   const [locating, setLocating] = useState(false)
   const [gpsError, setGpsError] = useState('')
-  // GPS and the search both end on the map, where the exact place is confirmed.
+  // Only a searched place (or the saved one) opens the map.
   const [pin, setPin] = useState<PinStart | null>(null)
+  // Closed while the GPS was still looking: nothing is saved.
+  const open = useRef(true)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
 
+  // GPS saves at once, with no map to confirm (owner, 2026-12-30): roughly right
+  // is enough to list farmers; the exact address and pincode come at checkout.
   const handleGPS = async () => {
     setLocating(true)
     setGpsError('')
     const r = await locate()
-    setLocating(false)
-    if (r.ok) setPin(r.fix)
-    else setGpsError(gpsMessage(r.error, L))
+    if (!r.ok) {
+      setLocating(false)
+      setGpsError(gpsMessage(r.error, L))
+      return
+    }
+    // The name is only a label: on a slow network, save without it after 5 s.
+    const place = await Promise.race([
+      fetchPlaceNear(r.fix.lat, r.fix.lng),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+    ])
+    if (open.current) onSet(r.fix.lat, r.fix.lng, place?.name ?? L('My location', 'నా లొకేషన్'))
   }
 
   return (
