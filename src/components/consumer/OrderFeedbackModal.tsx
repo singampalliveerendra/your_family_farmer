@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import { useReviewTerms } from '@/components/TermsParts'
 import { localizeName } from '@/lib/localizeName'
 import { CART_INPUT, CartAlert } from '@/components/consumer/CartParts'
 import { ORDER_PRIMARY, OrderSheet, OrderStars } from '@/components/consumer/OrderParts'
@@ -32,26 +33,30 @@ export default function OrderFeedbackModal({
   const [text, setText] = useState(existing?.review_text ?? '')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const terms = useReviewTerms()
   const readOnly = Boolean(existing)
 
   const submit = async () => {
     if (rating === 0) { setError(L('Please tap a star to rate.', 'రేటింగ్ కోసం స్టార్ నొక్కండి.')); return }
+    if (terms.missing) { setError(terms.missing); return }
     setSubmitting(true)
     setError('')
     const res = await fetch('/api/produce-reviews', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ order_id: orderId, star_rating: rating, review_text: text.trim() || null }),
+      body: JSON.stringify({ order_id: orderId, star_rating: rating, review_text: text.trim() || null, accept_terms: terms.accepting }),
     }).catch(() => null)
-    const json = await res?.json().catch(() => ({})) as { review?: MyReview; error?: string }
+    const json = await res?.json().catch(() => ({})) as { review?: MyReview; error?: string; code?: string }
     setSubmitting(false)
     if (!res || !res.ok || !json.review) {
+      if (terms.refused(json?.code)) { setError(L('Please tick the box to agree to the terms.', 'నిబంధనలకు అంగీకరిస్తూ బాక్స్‌లో టిక్ చేయండి.')); return }
       setError(json?.error === 'already_reviewed'
         ? L('You already gave feedback on this order.', 'మీరు ఇప్పటికే ఈ ఆర్డర్‌పై అభిప్రాయం ఇచ్చారు.')
         : (json?.error ?? L('Could not submit. Try again.', 'సమర్పించలేకపోయాం. మళ్ళీ ప్రయత్నించండి.')))
       return
     }
+    terms.accepted()
     onSaved()
   }
 
@@ -86,6 +91,7 @@ export default function OrderFeedbackModal({
         />
       )}
 
+      {!readOnly && terms.tick}
       {error && <CartAlert>{error}</CartAlert>}
 
       {!readOnly && (

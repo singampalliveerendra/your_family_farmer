@@ -45,6 +45,7 @@ import { type FarmerOrder as Order, isResolved } from '@/components/farmer/Order
 import DemandSupplyChart from '@/components/DemandSupplyChart'
 import { type CropBalance } from '@/lib/demand-supply'
 import HarvestManager from '@/components/HarvestManager'
+import { SellerTermsGate } from '@/components/TermsParts'
 import PayoutDetailsForm from '@/components/farmer/PayoutDetailsForm'
 import SourceFarmerPicker, { useSourceFarmers } from '@/components/SourceFarmerPicker'
 import { isLikelyUrl, normalizeUrl, linkHost } from '@/lib/links'
@@ -980,6 +981,10 @@ export default function FarmerDashboard() {
               <SellerSwitchRole current={farmer?.account_type === 'aggregator' ? 'aggregator' : 'farmer'} />
               {/* Google Play: privacy policy and account deletion reachable in-app. */}
               <SettingsGroup>
+                <Link href="/terms" className={SELLER_ROW}>
+                  <span className="flex-1">{L('Terms of use', 'వినియోగ నిబంధనలు')}</span>
+                  <RowChevron />
+                </Link>
                 <Link href="/privacy" className={SELLER_ROW}>
                   <span className="flex-1">{L('Privacy policy', 'గోప్యతా విధానం')}</span>
                   <RowChevron />
@@ -2113,6 +2118,7 @@ function Field({
 function ProduceListingForm(props: Omit<Parameters<typeof ProduceListingFormInner>[0], 'templateData' | 'onCopy'>) {
   const [template, setTemplate] = useState<ListingRow | null>(null)
   return (
+    <SellerTermsGate sellerId={props.farmerId} skip={!!props.editData} onClose={props.onClose}>
     <ProduceListingFormInner
       key={template?.id ?? 'new'}
       {...props}
@@ -2123,6 +2129,7 @@ function ProduceListingForm(props: Omit<Parameters<typeof ProduceListingFormInne
         setTemplate(row)
       }}
     />
+    </SellerTermsGate>
   )
 }
 

@@ -18,6 +18,7 @@ import { categoryLabel, methodLabel } from '@/lib/produceLabels'
 import { shownCategory } from '@/lib/produceCategory'
 import type { deliveryNotes } from '@/lib/productDelivery'
 import { useLang } from '@/lib/LanguageContext'
+import ReportLink from '@/components/ReportLink'
 
 /* The product page's look (owner's Stitch design, 2026-12-23), shared by
  * /consumer/produce/[id] and /consumer/harvest/[harvestId] so the two cannot
@@ -406,6 +407,8 @@ export default function ProductDetail({
               )}
             </Card>
           )}
+
+          <div className="text-center"><ReportLink type="product" id={share.id} /></div>
         </div>
       </div>
 

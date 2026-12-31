@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { SignupTerms } from '@/components/TermsParts'
+import { rememberTerms } from '@/lib/terms'
 import LanguageToggle from '@/components/LanguageToggle'
 import { useLang } from '@/lib/LanguageContext'
 import BackButton from '@/components/BackButton'
@@ -42,6 +44,11 @@ export default function FarmerSignupPage() {
     if (!res.ok) { setError(json?.error ?? L('Could not create account.', 'ఖాతా సృష్టించలేకపోయాం.')); return }
     localStorage.setItem('yff_farmer_id', json.farmerId)
     localStorage.setItem('yff_farmer_slug', json.farmerSlug)
+    // They agreed under the button. If this is lost on a bad network, the first
+    // "Add product" asks once.
+    void fetch('/api/terms', { method: 'POST', credentials: 'same-origin', keepalive: true })
+      .then((r) => { if (r.ok) rememberTerms(json.farmerId) })
+      .catch(() => null)
     router.replace('/farmer/dashboard')
   }
 
@@ -139,6 +146,7 @@ export default function FarmerSignupPage() {
           >
             {loading ? L('Creating account…', 'ఖాతా సృష్టిస్తోంది…') : L('Create account', 'ఖాతా సృష్టించండి')}
           </button>
+          <SignupTerms className="text-gray-600" />
 
           <div className="text-xs text-gray-600 text-center pt-1">
             {L('Already have an account?', 'ఇప్పటికే ఖాతా ఉందా?')}{' '}

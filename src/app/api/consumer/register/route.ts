@@ -5,6 +5,7 @@ import { normalizePhone } from '@/lib/phone'
 import { setSessionCookie } from '@/lib/session'
 import { rateLimit } from '@/lib/rate-limit'
 import { isPasswordless } from '@/lib/sellerBuyerLink'
+import { recordTerms } from '@/lib/termsServer'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -94,6 +95,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    if (body.accept_terms === true) await recordTerms(supabase, 'consumers_auth', adopted.id)
     const res = NextResponse.json({
       ok: true,
       consumer: { id: adopted.id, name: adopted.name, phone: adopted.phone },
@@ -130,6 +132,7 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  if (body.accept_terms === true) await recordTerms(supabase, 'consumers_auth', created.id)
   const res = NextResponse.json({
     ok: true,
     consumer: { id: created.id, name: created.name, phone: created.phone },

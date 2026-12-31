@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { clearBuyerView, writeBuyerView, type SellerRole } from '@/lib/buyerView'
+import { rememberTerms } from '@/lib/terms'
 
 export type Consumer = { id: string; name: string | null; phone: string }
 
@@ -212,12 +213,14 @@ export function ConsumerAuthProvider({ children }: { children: ReactNode }) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify(payload),
+      // The sign-up form says so under its button (SignupTerms).
+      body: JSON.stringify({ ...payload, accept_terms: true }),
     })
     const json = await r.json().catch(() => ({}))
     if (!r.ok || !json?.ok || !json?.consumer) {
       return { ok: false, error: json?.error ?? 'Sign-up failed.' }
     }
+    rememberTerms('buyer')
     handleAuthSuccess(json.consumer)
     return { ok: true }
   }, [handleAuthSuccess])

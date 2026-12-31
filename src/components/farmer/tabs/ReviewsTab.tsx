@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react'
 import { useLang } from '@/lib/LanguageContext'
 import { CART_CARD, CART_INPUT, CART_LABEL, CartAlert } from '@/components/consumer/CartParts'
 import { ORDER_PLAIN, ORDER_PRIMARY, OrderCardBox, OrderStars } from '@/components/consumer/OrderParts'
+import ReportLink from '@/components/ReportLink'
+import { useReviewTerms } from '@/components/TermsParts'
 import { EmptyNote, FarmerFace } from '@/components/farmer/ProfileParts'
 
 type Review = {
@@ -14,6 +16,8 @@ type Review = {
   review_text?: string
   produce_ordered?: string
   created_at: string
+  /** From an order (produce_reviews), not written here (reviews). */
+  from_order?: boolean
 }
 
 export default function ReviewsTab({
@@ -34,6 +38,7 @@ export default function ReviewsTab({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
+  const terms = useReviewTerms()
 
   // Restore already-reviewed state from localStorage on mount
   useEffect(() => {
@@ -64,6 +69,7 @@ export default function ReviewsTab({
       setError(tx.reviewRequiredFields)
       return
     }
+    if (terms.missing) { setError(terms.missing); return }
     setSubmitting(true)
     setError('')
 
@@ -77,6 +83,7 @@ export default function ReviewsTab({
         star_rating: rating,
         review_text: reviewText.trim() || null,
         produce_ordered: produceBought.trim() || null,
+        accept_terms: true,
       }),
     })
 
@@ -96,6 +103,7 @@ export default function ReviewsTab({
       return
     }
 
+    terms.accepted()
     if (json.review) setReviews((prev) => [json.review as Review, ...prev])
     localStorage.setItem(`yff_reviewed_${farmerId}`, '1')
     setDone(true)
@@ -158,6 +166,7 @@ export default function ReviewsTab({
               <textarea id="review-text" value={reviewText} onChange={(e) => setReviewText(e.target.value.slice(0, 400))} placeholder={L('Share your experience with this farmer...', 'ఈ రైతుతో మీ అనుభవం పంచుకోండి...')} rows={3} className={`${CART_INPUT} resize-none`} />
               <p className="text-right text-[12px] text-gg-muted">{reviewText.length}/400</p>
             </div>
+            {terms.tick}
             {error && <CartAlert>{error}</CartAlert>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => { setShowForm(false); resetForm() }} className={ORDER_PLAIN}>{tx.cancelBtn}</button>
@@ -183,6 +192,7 @@ export default function ReviewsTab({
           </div>
           {review.review_text && <p className="text-[14px] text-gg-muted mt-3 leading-relaxed whitespace-pre-line break-words">{review.review_text}</p>}
           {review.produce_ordered && <p className="text-[13px] text-gg-primary font-medium mt-2">{tx.bought} {review.produce_ordered}</p>}
+          <ReportLink type={review.from_order ? 'product_review' : 'farm_review'} id={review.id} className="-mb-2 mt-1" />
         </article>
       ))}
     </div>

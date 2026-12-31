@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
+import ReportLink from '@/components/ReportLink'
 
 type Review = {
   id: string
@@ -94,6 +95,7 @@ export default function ProduceReviewsModal({
                   <span className="text-gg-primary">{'★'.repeat(r.star_rating)}</span><span className="text-gg-line">{'★'.repeat(Math.max(0, 5 - r.star_rating))}</span>
                 </p>
                 {r.review_text && <p className="text-[13px] text-gg-muted leading-relaxed break-words">{r.review_text}</p>}
+                <ReportLink type="product_review" id={r.id} className="-mb-2" />
               </article>
             ))
           )}

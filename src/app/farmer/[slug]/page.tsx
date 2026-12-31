@@ -160,6 +160,7 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
     review_text: r.review_text,
     produce_ordered: r.produce_listing_id ? nameById.get(r.produce_listing_id) ?? null : null,
     created_at: r.created_at,
+    from_order: true,
   }))
 
   // Both sources, newest first — one combined list for the Reviews tab.

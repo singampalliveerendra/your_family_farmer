@@ -1919,3 +1919,37 @@ GRANT EXECUTE ON FUNCTION public.close_seller_account(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.delete_rider_account(uuid) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
+
+
+-- ================================================================
+-- content-reports-migration.sql (2026-12-31): terms of use + reports
+-- ================================================================
+-- 1. When a buyer accepted the terms. Sellers already have
+--    farmers.terms_accepted_at (aggregators accept it at sign-up).
+ALTER TABLE public.consumers_auth ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz;
+
+-- 2. The reports. No name, phone or account of the person who reported is
+--    stored, so there is nothing of theirs to remove later. What was reported
+--    is looked up live by id, so a deleted person's name is not kept here either.
+CREATE TABLE IF NOT EXISTS public.content_reports (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_type text NOT NULL CHECK (target_type IN ('product', 'seller', 'farm_review', 'product_review')),
+  target_id   uuid NOT NULL,
+  -- The moderator zone of the seller it is about.
+  region_slug text,
+  reason      text NOT NULL CHECK (reason IN ('false_info', 'abusive', 'not_allowed', 'fake', 'other')),
+  details     text CHECK (char_length(details) <= 500),
+  status      text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'hidden', 'kept')),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  handled_at  timestamptz,
+  handled_by  uuid
+);
+CREATE INDEX IF NOT EXISTS content_reports_zone_idx   ON public.content_reports (region_slug, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS content_reports_target_idx ON public.content_reports (target_type, target_id);
+
+-- Only our server reads or writes it.
+ALTER TABLE public.content_reports ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.content_reports FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.content_reports TO service_role;
+
+NOTIFY pgrst, 'reload schema';

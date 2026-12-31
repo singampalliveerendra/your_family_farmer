@@ -1,4 +1,4 @@
-/* Who runs Go Grameen — shown on /privacy and /delete-account.
+/* Who runs Go Grameen — shown on /privacy, /terms and /delete-account.
  *
  * ⚠️ FILL BEFORE PRODUCTION / PLAY STORE. The client is sending the registered
  * business name, address and grievance officer (2026-12-22). Until then the
@@ -16,7 +16,10 @@ export const LEGAL = {
   email: 'GovuGrameenam@gmail.com',
   phone: '+91 96031 74271',
   /** Last time the policy text changed. */
-  updated: '30 December 2026',
+  updated: '31 December 2026',
+  /** Last time the Terms of use changed. */
+  termsUpdated: '31 December 2026',
+  termsUpdatedTe: '31 డిసెంబర్ 2026',
 } as const
 
 export const BRAND = 'Go Grameen'

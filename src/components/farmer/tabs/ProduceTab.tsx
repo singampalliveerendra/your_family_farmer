@@ -10,6 +10,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { useLang } from '@/lib/LanguageContext'
+import { SellerTermsGate } from '@/components/TermsParts'
 import { localizeText } from '@/lib/textTranslations'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
 import { formatQty, normalizeStep, stepDown, stepUp } from '@/lib/saleStep'
@@ -309,6 +310,7 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
   }
 
   return (
+    <SellerTermsGate sellerId={farmerId} onClose={() => setOpen(false)}>
     <div className={`${CART_CARD} p-4 space-y-4`}>
       <div className="flex items-center justify-between">
         <h3 className="gg-serif text-[17px] font-semibold text-gg-primary">{L('Add harvest', 'కోత చేర్చండి')}</h3>
@@ -402,6 +404,7 @@ function AddProduceForm({ farmerId, onAdded }: { farmerId: string; onAdded: (ite
         </button>
       )}
     </div>
+    </SellerTermsGate>
   )
 }
 

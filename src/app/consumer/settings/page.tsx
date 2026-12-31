@@ -9,7 +9,7 @@ import { useLang } from '@/lib/LanguageContext'
 import { readBuyerView, sellerDashboardPath, type SellerRole } from '@/lib/buyerView'
 import { AccountAvatar, ChevronIcon, GlobeIcon, LogoutIcon, RequestIcon, ReturnIcon, SETTINGS_ROW, SettingsGroup, SettingsIcon, SettingsRow } from '@/components/consumer/AccountParts'
 import { BinIcon, CART_CARD, LeafIcon, StallIcon, TruckIcon } from '@/components/consumer/CartParts'
-import { HelpIcon, LockIcon, ORDER_PRIMARY, OrdersHeader } from '@/components/consumer/OrderParts'
+import { HelpIcon, LockIcon, ORDER_PRIMARY, OrdersHeader, ReceiptIcon } from '@/components/consumer/OrderParts'
 
 // The bottom bar's Settings tab — the one place for account things: the Account
 // button (name, phone, saved address), language, requests, complaints, the
@@ -89,6 +89,7 @@ export default function ConsumerSettingsPage() {
 
         {/* Google Play: privacy policy and account deletion reachable in-app. */}
         <SettingsGroup>
+          <SettingsRow href="/terms" icon={<ReceiptIcon size={20} />} label={L('Terms of use', 'వినియోగ నిబంధనలు')} />
           <SettingsRow href="/privacy" icon={<LockIcon size={20} />} label={L('Privacy policy', 'గోప్యతా విధానం')} />
           {loggedIn && <SettingsRow href="/delete-account?as=buyer" icon={<BinIcon />} label={L('Delete my account', 'నా ఖాతా తొలగించండి')} />}
         </SettingsGroup>

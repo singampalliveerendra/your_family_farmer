@@ -99,6 +99,14 @@ export default function PrivacyContent() {
               OpenStreetMap, which sees which part of the map you open. Both see your IP address, like any
               website you visit. We do not send them your name or phone number.
             </li>
+            <li>
+              <b>Reports:</b> when you report a product, a seller or a review, we save what you reported,
+              the reason and anything you write. We do not save who sent it.
+            </li>
+            <li>
+              <b>Terms of use:</b> the date you accepted our{' '}
+              <Link href="/terms" className="font-bold text-green-700 underline">Terms of use</Link>.
+            </li>
             <li><b>Photos and camera:</b> only the photos you choose to upload.</li>
             <li><b>Notifications:</b> only if you allow them, for order updates.</li>
             <li>

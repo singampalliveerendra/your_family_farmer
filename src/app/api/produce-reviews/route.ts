@@ -2,6 +2,9 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getConsumerSessionFromRequest } from '@/lib/session'
 import { canGiveFeedback, isOrderCompleted } from '@/lib/orderFeedback'
+import { refreshListingRating } from '@/lib/ratings'
+import { TERMS_CODE, TERMS_NEEDED } from '@/lib/terms'
+import { buyerAccepted } from '@/lib/termsServer'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -10,23 +13,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function admin() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-}
-
-// Recompute and cache a listing's rating aggregate after a review changes.
-async function refreshAggregate(supabase: ReturnType<typeof admin>, listingId: string) {
-  const { data: rows } = await supabase
-    .from('produce_reviews')
-    .select('star_rating')
-    .eq('produce_listing_id', listingId)
-    .eq('approved', true)
-  const count = rows?.length ?? 0
-  const avg = count > 0
-    ? Math.round((rows!.reduce((s, r: { star_rating: number }) => s + r.star_rating, 0) / count) * 10) / 10
-    : null
-  await supabase
-    .from('produce_listings')
-    .update({ rating_avg: avg, review_count: count })
-    .eq('id', listingId)
 }
 
 // GET /api/produce-reviews?listing_id=<uuid>
@@ -57,12 +43,12 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/produce-reviews
-// A buyer rates / reviews a produce they ordered, in any order status. Body: { order_id, star_rating, review_text? }.
+// A buyer rates / reviews a produce they ordered, in any order status. Body: { order_id, star_rating, review_text?, accept_terms? }.
 export async function POST(req: NextRequest) {
   const session = getConsumerSessionFromRequest(req)
   if (!session) return NextResponse.json({ error: 'Login required.' }, { status: 401 })
 
-  let body: { order_id?: unknown; star_rating?: unknown; review_text?: unknown }
+  let body: { order_id?: unknown; star_rating?: unknown; review_text?: unknown; accept_terms?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -114,6 +100,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'already_reviewed' }, { status: 409 })
   }
 
+  // Google Play: the terms are accepted before anything is posted. New buyers
+  // did at sign-up; the others tick them once, with this review.
+  if (!(await buyerAccepted(supabase, session.consumerId, body.accept_terms === true))) {
+    return NextResponse.json({ error: TERMS_NEEDED, code: TERMS_CODE }, { status: 403 })
+  }
+
   const { data: review, error: insErr } = await supabase
     .from('produce_reviews')
     .insert({
@@ -134,7 +126,7 @@ export async function POST(req: NextRequest) {
 
   // Private (non-completed) feedback never affects the public average, so only
   // recompute the aggregate when a completed order added a public rating.
-  if (completed) await refreshAggregate(supabase, order.produce_listing_id)
+  if (completed) await refreshListingRating(supabase, order.produce_listing_id)
 
   return NextResponse.json({ review })
 }

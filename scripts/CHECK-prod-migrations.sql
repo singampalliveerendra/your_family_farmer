@@ -305,6 +305,14 @@ SELECT * FROM (
   SELECT 45, 'produce-reviews-phone-lockdown', 'anon cannot read produce_reviews.reviewer_phone',
     CASE WHEN has_column_privilege('anon', 'public.produce_reviews', 'reviewer_phone', 'SELECT')
       THEN 'MISSING' ELSE 'PRESENT' END
+  UNION ALL
+  -- content-reports-migration.sql. MISSING = "Report" does not work, and the
+  -- date a buyer accepted the terms is not kept.
+  SELECT 46, 'content-reports', 'content_reports + consumers_auth.terms_accepted_at',
+    CASE WHEN to_regclass('public.content_reports') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema='public' AND table_name='consumers_auth' AND column_name='terms_accepted_at')
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 

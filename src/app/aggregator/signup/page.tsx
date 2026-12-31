@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import LanguageToggle from '@/components/LanguageToggle'
 import { useLang } from '@/lib/LanguageContext'
+import { AgreeText } from '@/components/TermsParts'
 import BackButton from '@/components/BackButton'
 
 // Step 1 of aggregator registration. Kept short on purpose — the remaining
@@ -196,7 +197,7 @@ export default function AggregatorSignupPage() {
                 className="mt-0.5 h-5 w-5 accent-green-600 shrink-0"
               />
               <span className="text-xs font-bold text-green-900">
-                {L('I agree to the above', 'నేను పైవాటికి అంగీకరిస్తున్నాను')}
+                {L('I agree to the above.', 'నేను పైవాటికి అంగీకరిస్తున్నాను.')} <AgreeText />
               </span>
             </label>
           </div>

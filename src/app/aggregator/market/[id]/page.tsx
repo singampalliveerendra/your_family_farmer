@@ -3,6 +3,7 @@
 import { packLabel } from '@/lib/packPricing'
 import Link from 'next/link'
 import Image from 'next/image'
+import ReportLink from '@/components/ReportLink'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useLang } from '@/lib/LanguageContext'
@@ -177,6 +178,7 @@ export default function BulkListingPage() {
               <p className="mt-4 text-sm text-black/60">{L('This seller has no phone number on file yet.', 'ఈ అమ్మకందారు ఫోన్ నంబర్ ఇంకా లేదు.')}</p>
             )}
           </section>
+          <div className="text-center"><ReportLink type="product" id={it.id} /></div>
         </div>
       </div>
     </main>

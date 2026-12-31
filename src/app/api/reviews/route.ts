@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { rateLimit } from '@/lib/rate-limit'
+import { refreshFarmRating } from '@/lib/ratings'
+import { TERMS_CODE, TERMS_NEEDED } from '@/lib/terms'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -31,6 +33,11 @@ export async function POST(req: NextRequest) {
     }
     if (typeof star_rating !== 'number' || star_rating < 1 || star_rating > 5) {
       return NextResponse.json({ error: 'Rating must be 1-5.' }, { status: 400 })
+    }
+
+    // No login here, so the terms are accepted with the review itself.
+    if (body.accept_terms !== true) {
+      return NextResponse.json({ error: TERMS_NEEDED, code: TERMS_CODE }, { status: 403 })
     }
 
     // Phone is required so each reviewer is uniquely identifiable for the
@@ -86,24 +93,7 @@ export async function POST(req: NextRequest) {
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-    const { data: allReviews } = await supabase
-      .from('reviews')
-      .select('star_rating')
-      .eq('farmer_id', farmer_id)
-      .eq('approved', true)
-
-    if (allReviews && allReviews.length > 0) {
-      const avg =
-        allReviews.reduce((sum: number, r: { star_rating: number }) => sum + r.star_rating, 0) /
-        allReviews.length
-      await supabase
-        .from('farmers')
-        .update({
-          rating_avg: Math.round(avg * 10) / 10,
-          buyer_count: allReviews.length,
-        })
-        .eq('id', farmer_id)
-    }
+    await refreshFarmRating(supabase, farmer_id)
 
     return NextResponse.json({ review })
   } catch {

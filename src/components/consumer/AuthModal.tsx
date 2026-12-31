@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import BrandLogo from '@/components/BrandLogo'
 import { CART_INPUT, CART_LABEL, CartAlert } from '@/components/consumer/CartParts'
+import { SignupTerms } from '@/components/TermsParts'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import ForgotPasswordModal from '@/components/ForgotPasswordModal'
 import { useLang } from '@/lib/LanguageContext'
@@ -223,6 +224,7 @@ export default function AuthModal() {
                   : L('Creating account...', 'ఖాతా సృష్టిస్తోంది...'))
               : (mode === 'login' ? L('Log in', 'లాగిన్') : L('Create account', 'ఖాతా సృష్టించండి'))}
           </button>
+          {mode === 'register' && <SignupTerms className="text-gg-muted" />}
 
           <p className="text-[14px] text-gg-muted text-center">
             {mode === 'login' ? L('New here?', 'కొత్తవారా?') : L('Already have an account?', 'ఖాతా ఉందా?')}{' '}

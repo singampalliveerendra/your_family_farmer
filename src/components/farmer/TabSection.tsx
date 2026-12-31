@@ -8,6 +8,7 @@ import ProduceTab from './tabs/ProduceTab'
 import QualityTab from './tabs/QualityTab'
 import ReviewsTab from './tabs/ReviewsTab'
 import FarmMediaTab from './tabs/FarmMediaTab'
+import ReportLink from '@/components/ReportLink'
 import { CartFab } from '@/components/consumer/Cart'
 import { TOP_NAV_HEIGHT } from '@/components/farmer/TopNav'
 
@@ -79,6 +80,7 @@ export default function TabSection({ farmer, produce, reviews, produceReviews, m
         {activeTab === 2 && <QualityTab farmer={farmer} produce={produce} />}
         {activeTab === 3 && <ReviewsTab reviews={reviews} farmerId={farmer.id as string} />}
         {activeTab === 4 && <FarmMediaTab media={media} />}
+        {!isEditMode && <div className="mt-4 text-center"><ReportLink type="seller" id={farmer.id as string} /></div>}
       </div>
       <CartFab />
     </div>
