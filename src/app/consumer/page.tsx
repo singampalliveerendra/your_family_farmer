@@ -1373,16 +1373,19 @@ function LocationBottomSheet({
   const handleGPS = async () => {
     setLocating(true)
     setGpsError('')
-    const r = await locate()
+    // The first name lookup on a sleeping server takes ~2 s: wake it while the
+    // GPS looks. A fixed point, so nobody's position is sent twice.
+    void fetchPlaceNear(16.814, 81.527)
+    const r = await locate(undefined, 'quick')
     if (!r.ok) {
       setLocating(false)
       setGpsError(gpsMessage(r.error, L))
       return
     }
-    // The name is only a label: on a slow network, save without it after 5 s.
+    // The name is only a label: on a slow network, save without it after 2.5 s.
     const place = await Promise.race([
       fetchPlaceNear(r.fix.lat, r.fix.lng),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
     ])
     if (open.current) onSet(r.fix.lat, r.fix.lng, place?.name ?? L('My location', 'నా లొకేషన్'))
   }
@@ -1406,7 +1409,7 @@ function LocationBottomSheet({
             className="w-full min-h-[50px] flex items-center justify-center gap-2 bg-gg-primary text-white font-semibold rounded-xl text-[15px] active:bg-gg-primary-2 disabled:opacity-60"
           >
             {locating && <span aria-hidden className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />}
-            {locating ? L('Finding your exact place…', 'మీ ఖచ్చితమైన స్థలం వెతుకుతోంది…') : L('Use my current location', 'నా లొకేషన్ వాడండి')}
+            {locating ? L('Finding your place…', 'మీ స్థలం వెతుకుతోంది…') : L('Use my current location', 'నా లొకేషన్ వాడండి')}
           </button>
           {gpsError && <p role="alert" className="text-[13px] font-medium text-red-800 bg-red-50 rounded-xl px-3 py-2.5 leading-snug">{gpsError}</p>}
 
