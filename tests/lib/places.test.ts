@@ -121,6 +121,22 @@ describe('current location', () => {
     expect(await p).toMatchObject({ ok: true, fix: { accuracy: 400 } })
     vi.useRealTimers()
   })
+  it('the shop takes a good-enough fix at once, a rough one within 4 seconds', async () => {
+    vi.useFakeTimers()
+    const took = async (steps: Parameters<typeof geo>[0]) => {
+      const start = Date.now()
+      let end = 0
+      const p = locate(geo(steps), 'quick').then((r) => { end = Date.now() - start; return r })
+      await vi.advanceTimersByTimeAsync(21000)
+      return { r: await p, ms: end }
+    }
+    expect(await took([{ after: 300, accuracy: 120 }])).toMatchObject({ ms: 300, r: { fix: { accuracy: 120 } } })
+    expect(await took([{ after: 300, accuracy: 600 }])).toMatchObject({ ms: 1800, r: { fix: { accuracy: 600 } } })
+    // A mobile tower's guess could name the wrong village: give it a little longer.
+    expect(await took([{ after: 300, accuracy: 3000 }, { after: 2500, accuracy: 400 }])).toMatchObject({ ms: 2500, r: { fix: { accuracy: 400 } } })
+    expect(await took([{ after: 300, accuracy: 3000 }])).toMatchObject({ ms: 4300, r: { fix: { accuracy: 3000 } } })
+    vi.useRealTimers()
+  })
   it('says when it is blocked, missing or never answers', async () => {
     vi.useFakeTimers()
     const denied = locate(geo([{ after: 10, code: 1 }])), silent = locate(geo([]))
@@ -140,11 +156,15 @@ describe('wiring', () => {
     }
   })
   it("the buyer's current location is saved without opening the map; the farm's still opens it", () => {
-    const gps = (s: string) => s.slice(s.indexOf('await locate()'), s.indexOf('await locate()') + 900)
+    const gps = (s: string) => s.slice(s.indexOf('await locate('), s.indexOf('await locate(') + 900)
     const buyer = gps(src('src/app/consumer/page.tsx')).split('return (\n')[0]
+    expect(buyer).toContain("locate(undefined, 'quick')")
     expect(buyer).toContain('onSet(r.fix.lat, r.fix.lng')
     expect(buyer).not.toContain('setPin(')
-    for (const p of ['src/app/farmer/dashboard/page.tsx', 'src/components/moderator/ModeratorFarmerForm.tsx']) expect(gps(src(p)), p).toContain('setPin(r.fix)')
+    for (const p of ['src/app/farmer/dashboard/page.tsx', 'src/components/moderator/ModeratorFarmerForm.tsx']) {
+      expect(gps(src(p)), p).toContain('setPin(r.fix)')
+      expect(src(p), p).toContain('await locate()') // a farm's pin stays exact
+    }
   })
   it('a position goes only to our own server, except a ~10 km hint to the street search', () => {
     expect(src('src/components/LocationPin.tsx')).not.toMatch(/https?:\/\//)
