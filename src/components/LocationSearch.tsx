@@ -186,6 +186,7 @@ export default function LocationSearch({
     setSuggestions([])
     setShowDrop(false)
     setNoResults(false)
+    inputRef.current?.blur() // or the phone's keyboard covers what comes next
     onSelect(s.lat, s.lng, s.name)
   }
 
@@ -297,7 +298,7 @@ export default function LocationSearch({
             {L('No results', 'ఫలితాలు లేవు')}
           </p>
           <p className="text-[13px] text-gray-600 mt-1 leading-snug">
-            {L('Try another spelling, or a nearby village, then move the pin on the map.', 'వేరే స్పెల్లింగ్ లేదా పక్క ఊరు వెతికి, మ్యాప్‌పై పిన్ జరపండి.')}
+            {L('Try another spelling, or a nearby village.', 'వేరే స్పెల్లింగ్ లేదా పక్క ఊరు వెతకండి.')}
           </p>
         </div>
       )}
