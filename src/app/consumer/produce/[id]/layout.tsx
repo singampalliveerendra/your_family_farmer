@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Metadata } from 'next'
 import { supabase } from '@/lib/supabase'
 import { isRetailVisible, readWithSaleMode } from '@/lib/wholesaleVisibility'
+import { isTakenDown } from '@/lib/produceStatus'
 import { productMetadata, type ProductMetaInput } from '@/lib/productShare'
 
 // The page under this layout is a client component: the server only sends its
@@ -25,17 +26,19 @@ export const revalidate = 300
 // chat instead of the generic site card. See src/lib/productShare.ts.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
-  const cols = 'name, variety, method, unit, price_tier_1_price, retail_pack_size, retail_pack_price, image_url, image_urls, farmer:farmers!farmer_id(name, village)'
+  const cols = 'status, name, variety, method, unit, price_tier_1_price, retail_pack_size, retail_pack_price, image_url, image_urls, farmer:farmers!farmer_id(name, village)'
   const { data } = await readWithSaleMode((withMode) =>
     supabase.from('produce_listings').select(withMode ? `${cols}, sale_mode` : cols).eq('id', id).maybeSingle())
-  // Missing, hidden from the public by RLS, or wholesale-only (never previewed
-  // for household buyers): keep the site's default preview.
+  // Missing, hidden from the public by RLS, taken down by a moderator, or
+  // wholesale-only (never previewed for household buyers): keep the site's
+  // default preview.
   // The column list is built at runtime, so supabase-js can't type the row.
   const row = data as unknown as (Omit<ProductMetaInput, 'farmer'> & {
+    status?: string | null
     sale_mode?: unknown
     farmer: ProductMetaInput['farmer'] | ProductMetaInput['farmer'][]
   }) | null
-  if (!row || !isRetailVisible(row)) return {}
+  if (!row || !isRetailVisible(row) || isTakenDown(row)) return {}
   const farmer = Array.isArray(row.farmer) ? row.farmer[0] : row.farmer
   return productMetadata({ ...row, farmer })
 }

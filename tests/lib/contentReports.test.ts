@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { groupReports, parseReport, REPORT_REASONS, REPORT_TARGETS, type ReportRow } from '@/lib/contentReports'
+import { isTakenDown } from '@/lib/produceStatus'
 
 const ID = 'a0000000-0000-4000-8000-000000000001'
 const src = (p: string) => readFileSync(p, 'utf8')
@@ -80,5 +81,13 @@ describe('Google Play: terms and Report are where people need them', () => {
   it('the terms promise the Report button, and the policy says what a report keeps', () => {
     expect(src('src/app/terms/TermsContent.tsx')).toContain('Press “Report”')
     expect(src('src/app/privacy/PrivacyContent.tsx')).toContain('We do not save who sent it.')
+  })
+})
+
+describe('a product a moderator hid', () => {
+  it('is gone from its own page and from the link preview too, not only the shop', () => {
+    for (const status of ['suspended', 'rejected', 'pending_review']) expect(isTakenDown({ status }), status).toBe(true)
+    for (const status of ['available', 'sold_out', 'coming_soon', 'paused', null]) expect(isTakenDown({ status }), String(status)).toBe(false)
+    for (const f of ['page', 'layout']) expect(src(`src/app/consumer/produce/[id]/${f}.tsx`), f).toMatch(/\|\| isTakenDown\(/)
   })
 })

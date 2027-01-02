@@ -2,11 +2,12 @@
 
 import { useLang } from '@/lib/LanguageContext'
 import BackButton from '@/components/BackButton'
+import { LEGAL } from '@/lib/legal'
 
-// ⚙️ EDIT ME: set your real support contact here. Phone is used for both the
-// "Call" and "WhatsApp" buttons. Leave email blank to hide the email row.
+// ⚙️ EDIT ME: set the support phone here. It is used for both the "Call" and
+// "WhatsApp" buttons. The email is the one on the privacy and terms pages.
 const SUPPORT_PHONE = '' // e.g. '919876543210' (country code, no +, no spaces)
-const SUPPORT_EMAIL = '' // e.g. 'help@yourfamilyfarmer.in'
+const SUPPORT_EMAIL = LEGAL.email
 
 const cards: Array<{ icon: string; title: string; titleTe: string; body: string; bodyTe: string }> = [
   {

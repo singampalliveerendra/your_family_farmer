@@ -1,3 +1,5 @@
+import { LOCKED_STATUSES } from '@/lib/sellerWriteRules'
+
 // Which produce statuses a buyer may SEE, and which count as sold out.
 //
 // A listing whose stock hits 0 is auto-flipped to 'sold_out' by
@@ -17,6 +19,13 @@ export const CONSUMER_VISIBLE_STATUSES = ['available', 'sold_out'] as const
 // stock state, not a takedown — the stock RPC is the authority on quantity, and
 // a harvest carries its own stock independent of the template's.
 export const ORDERABLE_STATUSES: readonly string[] = CONSUMER_VISIBLE_STATUSES
+
+/** Taken down by a moderator (or still waiting for one). Its own page and its
+ *  link preview must read like a produce that no longer exists: an old WhatsApp
+ *  link kept showing a hidden product (found 2027-01-02). */
+export function isTakenDown(item: { status?: string | null }): boolean {
+  return (LOCKED_STATUSES as readonly string[]).includes(item.status ?? '')
+}
 
 /**
  * Is this produce template out of stock?

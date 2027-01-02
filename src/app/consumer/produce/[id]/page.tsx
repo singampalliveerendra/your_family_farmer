@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase'
 import { isRetailVisible } from '@/lib/wholesaleVisibility'
 import { readWithSellingUntil, sellerOpen, type SellerVis } from '@/lib/sellerVisibility'
 import { normalizePickupSchedule } from '@/lib/pickup-slots'
-import { isSoldOutWithHarvests } from '@/lib/produceStatus'
+import { isSoldOutWithHarvests, isTakenDown } from '@/lib/produceStatus'
 import { formatHarvestDate, nextHarvestDate } from '@/lib/harvestSchedule'
 import PreorderConfirm from '@/components/consumer/PreorderConfirm'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
@@ -144,9 +144,10 @@ export default function ProduceDetailPage() {
           .order('harvested_at', { ascending: false }),
       ).catch(() => ({ data: null })),
     ])
-    // Wholesale-only produce is not for household buyers: a direct or shared
-    // link to it reads exactly like a produce that no longer exists.
-    if (!lf || !isRetailVisible(lf)) { setNotFound(true); setLoading(false); return }
+    // Wholesale-only produce is not for household buyers, and a moderator may
+    // have taken this one down: a direct or shared link to either reads exactly
+    // like a produce that no longer exists.
+    if (!lf || !isRetailVisible(lf) || isTakenDown(lf as unknown as Listing)) { setNotFound(true); setLoading(false); return }
     const { farmer: f, ...l } = lf as Listing & { farmer: (Farmer & SellerVis) | null }
     // An aggregator without a live Selling plan: hidden from buyers, same as
     // a produce that no longer exists (src/lib/sellerVisibility.ts).
