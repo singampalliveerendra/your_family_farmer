@@ -5,6 +5,8 @@ import { isModeratorRequest, getModeratorZone, getModeratorId } from '@/lib/mode
 import { normalizePickupSchedule, normalizePickupPhones } from '@/lib/pickup-slots'
 import { normalizeUrl } from '@/lib/links'
 import { translateFarmerAfterSave } from '@/lib/translateAfterSave'
+import { dropMissingColumns } from '@/lib/missingColumn'
+import { accountError, cleanAnswers, SIGNUP_COLUMNS, signupColumns } from '@/lib/sellerSignup'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -90,8 +92,36 @@ export async function POST(req: NextRequest) {
   const zone = getModeratorZone(req)
   const supabase = svc()
 
-  const body = await req.json().catch(() => null)
-  if (!body) return NextResponse.json({ error: 'Invalid body.' }, { status: 400 })
+  let body = await req.json().catch(() => null)
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body.' }, { status: 400 })
+
+  // The registration slides (the seller's own sign-up, filled in by the
+  // moderator) send { signup: answers } and are checked by the same rules.
+  // The long form sends the columns themselves.
+  let extra: Record<string, unknown> = {}
+  if ('signup' in body) {
+    const answers = cleanAnswers((body as { signup?: unknown }).signup)
+    const bad = accountError(answers, null)
+    if (bad) return NextResponse.json({ error: bad.en, step: 'account' }, { status: 400 })
+    const r = signupColumns('delivery', answers)
+    if (!r.ok) return NextResponse.json({ error: r.error.en, step: r.step }, { status: 400 })
+    const p = answers.phone
+    const kind = answers.sells === 'collect' ? 'aggregator' : 'farmer'
+    const { data: same } = await supabase
+      .from('farmers')
+      .select('id, account_type')
+      .or([`phone.eq.${p}`, `phone.eq.0${p}`, `phone.eq.+91${p}`, `phone.eq.91${p}`].join(','))
+      .limit(4)
+    // One number may hold a farmer AND an aggregator account, never two of a kind.
+    if ((same ?? []).some((f) => (f.account_type === 'aggregator' ? 'aggregator' : 'farmer') === kind)) {
+      return NextResponse.json({ error: `This number already has ${kind === 'farmer' ? 'a farmer' : 'an aggregator'} account.`, step: 'account' }, { status: 409 })
+    }
+    const { delivery_days, local_radius_km, local_paid_by, local_delivery_charge, org_type, ...profile } = r.columns
+    extra = { delivery_days, local_radius_km, local_paid_by, local_delivery_charge, ...(org_type ? { org_type } : {}) }
+    // Makes food or crafts, does not farm: no method, not "natural".
+    if (profile.method === null) extra.method = null
+    body = { ...profile, phone: p, account_type: kind }
+  }
 
   const name = String((body as { name?: unknown }).name ?? '').trim()
   const phone = String((body as { phone?: unknown }).phone ?? '').trim()
@@ -201,7 +231,8 @@ export async function POST(req: NextRequest) {
   // The moderator who is onboarding this farmer (from their signed session).
   const registered_by_moderator = getModeratorId(req)
 
-  const { data: inserted, error } = await supabase
+  const newColumns: string[] = SIGNUP_COLUMNS.filter((c) => c in extra)
+  const insert = (later: string[]) => supabase
     .from('farmers')
     .insert({
       slug,
@@ -247,9 +278,12 @@ export async function POST(req: NextRequest) {
       active: true,
       activation_code,
       registered_by_moderator,
+      // Columns with their own migration: without them the seller is still registered.
+      ...Object.fromEntries(Object.entries(extra).filter(([c]) => !newColumns.includes(c) || later.includes(c))),
     })
     .select('id, slug, name, phone, activation_code')
     .single()
+  const { result: { data: inserted, error } } = await dropMissingColumns(newColumns, insert)
 
   if (error) {
     console.error('[YFF moderator/farmers] insert failed:', error.message)

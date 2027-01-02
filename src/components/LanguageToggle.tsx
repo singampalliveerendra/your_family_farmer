@@ -26,7 +26,9 @@ export default function LanguageToggle({
 
   return (
     <div className={`flex items-center ${trackCls} rounded-full p-0.5 text-xs font-bold`}>
+      {/* type: inside a form, a plain button would also send the form. */}
       <button
+        type="button"
         onClick={() => setLang('en')}
         className={`${padCls} rounded-full transition-all ${lang === 'en' ? activeCls : inactiveCls}`}
         aria-label="Switch to English"
@@ -34,6 +36,7 @@ export default function LanguageToggle({
         EN
       </button>
       <button
+        type="button"
         onClick={() => setLang('te')}
         className={`${padCls} rounded-full transition-all ${lang === 'te' ? activeCls : inactiveCls}`}
         aria-label="తెలుగులోకి మార్చండి"

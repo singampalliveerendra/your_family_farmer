@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isMissingColumnError } from '@/lib/missingColumn'
+import { dropMissingColumns, isMissingColumnError } from '@/lib/missingColumn'
 
 // The guard that keeps a farmer able to publish on an environment behind on
 // migrations (5d2a176). `sale_step` only exists once sale-step-migration.sql
@@ -64,5 +64,30 @@ describe('isMissingColumnError', () => {
     expect(
       isMissingColumnError('null value in column "sale_step" violates not-null constraint', 'sale_step'),
     ).toBe(true)
+  })
+})
+
+describe('dropMissingColumns', () => {
+  const db = (gone: string[]) => (have: string[]) => {
+    const bad = gone.find((c) => have.includes(c))
+    return Promise.resolve({ have, error: bad ? { message: `column farmers.${bad} does not exist` } : null })
+  }
+  // USE: a database two migrations behind must still answer.
+  it('drops each missing column and says which exist', async () => {
+    const r = await dropMissingColumns(['a_one', 'b_two', 'c_three'], db(['a_one', 'c_three']))
+    expect(r.have).toEqual(['b_two'])
+    expect(r.result.error).toBeNull()
+  })
+  it('one query when nothing is missing', async () => {
+    let calls = 0
+    await dropMissingColumns(['a_one'], (h) => { calls++; return db([])(h) })
+    expect(calls).toBe(1)
+  })
+  // USE: a real failure must stay a failure, not be retried for ever or hidden.
+  it('any other error comes back as it is, at once', async () => {
+    let calls = 0
+    const r = await dropMissingColumns(['a_one'], async () => { calls++; return { error: { message: 'permission denied for table farmers' } } })
+    expect(calls).toBe(1)
+    expect(r.result.error?.message).toMatch(/permission denied/)
   })
 })

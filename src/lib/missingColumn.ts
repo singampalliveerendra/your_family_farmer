@@ -15,3 +15,22 @@ export function isMissingColumnError(msg: string | null | undefined, column: str
   if (!msg) return false
   return msg.includes(column) && /schema cache|column/i.test(msg)
 }
+
+/**
+ * Run a query that names columns whose migration may not have run yet. Each one
+ * the database does not know is dropped and the query tried again; any other
+ * error is returned as it is. `have` = the columns that exist.
+ */
+export async function dropMissingColumns<R extends { error: { message: string } | null }>(
+  columns: readonly string[],
+  run: (have: string[]) => PromiseLike<R>,
+): Promise<{ result: R; have: string[] }> {
+  let have = [...columns]
+  for (;;) {
+    const result = await run(have)
+    const message = result.error?.message
+    const missing = message ? have.find((c) => isMissingColumnError(message, c)) : undefined
+    if (!missing) return { result, have }
+    have = have.filter((c) => c !== missing)
+  }
+}

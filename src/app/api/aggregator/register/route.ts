@@ -5,18 +5,18 @@ import { hashPassword } from '@/lib/password'
 import { normalizePhone } from '@/lib/phone'
 import { setFarmerSessionCookie } from '@/lib/farmer-session'
 import { rateLimit } from '@/lib/rate-limit'
+import { isMissingColumnError } from '@/lib/missingColumn'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// Step 1 of aggregator registration: create the account.
+// The first slide of aggregator registration: create the account.
 //
-// Deliberately short — organisation, contact person, phone, password, terms. The
-// rest of the spec's fields (village, district, operating since, location, four
-// uploads, pickup locations) are collected in the dashboard profile editor
-// afterwards, because four file uploads on one page over 4G is how you lose a
-// signup halfway through, and there is no farmer id to attach uploads to until
-// the row exists.
+// Organisation, phone, password, agreement. The other slides (type, contact
+// person, centre, delivery; then photos and proof) are saved by
+// /api/farmer/signup once the row exists, so a dropped 4G connection costs
+// nothing. contact_person is still accepted: a page opened before this change
+// sends it here.
 //
 // This mirrors /api/auth/register, with two differences:
 //   - account_type = 'aggregator'
@@ -49,9 +49,6 @@ export async function POST(req: NextRequest) {
 
   if (!name) {
     return NextResponse.json({ error: 'Please enter the organisation name.' }, { status: 400 })
-  }
-  if (!contactPerson) {
-    return NextResponse.json({ error: 'Please enter the name of the person behind the organisation.' }, { status: 400 })
   }
   if (!phone) {
     return NextResponse.json({ error: 'Enter a valid 10-digit phone number.' }, { status: 400 })
@@ -105,26 +102,29 @@ export async function POST(req: NextRequest) {
   const slug = newFarmerSlug(name)
   const password_hash = hashPassword(password)
 
-  const { data: created, error: insertErr } = await supabase
-    .from('farmers')
-    .insert({
-      phone,
-      slug,
-      name,
-      contact_person: contactPerson,
-      account_type: 'aggregator',
-      terms_accepted_at: new Date().toISOString(),
-      village: '',
-      district: '',
-      method: 'organic',
-      region_slug: 'tadepalligudem',
-      // `active` means "this is a real account", not "may sell" — see
-      // approval_status above. Login would set it to true regardless.
-      active: true,
-      password_hash,
-    })
-    .select('id, slug')
-    .single()
+  const account = {
+    phone,
+    slug,
+    name,
+    contact_person: contactPerson || null,
+    account_type: 'aggregator',
+    terms_accepted_at: new Date().toISOString(),
+    village: '',
+    district: '',
+    method: 'organic',
+    region_slug: 'tadepalligudem',
+    // `active` means "this is a real account", not "may sell" — see
+    // approval_status above. Login would set it to true regardless.
+    active: true,
+    password_hash,
+  }
+  // signup_step: the next registration slide, as for a farmer.
+  const insert = (row: Record<string, unknown>) => supabase.from('farmers').insert(row).select('id, slug').single()
+  let { data: created, error: insertErr } = await insert({ ...account, signup_step: 'place' })
+  // scripts/seller-signup-migration.sql not run yet: registering must still work.
+  if (insertErr && isMissingColumnError(insertErr.message, 'signup_step')) {
+    ;({ data: created, error: insertErr } = await insert(account))
+  }
 
   if (insertErr || !created) {
     return NextResponse.json(

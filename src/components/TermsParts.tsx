@@ -14,12 +14,16 @@ const LINK = 'font-semibold underline underline-offset-2'
 const TermsLink = ({ children }: { children: ReactNode }) => <Link href="/terms" target="_blank" className={LINK}>{children}</Link>
 const PrivacyLink = ({ children }: { children: ReactNode }) => <Link href="/privacy" target="_blank" className={LINK}>{children}</Link>
 
-/** "I agree to the Terms of use and Privacy policy", with both as links. */
-export function AgreeText() {
+/** "I agree to the Terms of use and Privacy policy", with both as links.
+ *  `plus` = one more thing agreed to: the verb ends the Telugu sentence, so it
+ *  cannot simply be added after. */
+export function AgreeText({ plus }: { plus?: ReactNode }) {
   const { lang } = useLang()
   return lang === 'te'
-    ? <>నేను <TermsLink>వినియోగ నిబంధనలు</TermsLink>, <PrivacyLink>గోప్యతా విధానం</PrivacyLink> అంగీకరిస్తున్నాను</>
-    : <>I agree to the <TermsLink>Terms of use</TermsLink> and <PrivacyLink>Privacy policy</PrivacyLink></>
+    ? <>నేను <TermsLink>వినియోగ నిబంధనలు</TermsLink>, <PrivacyLink>గోప్యతా విధానం</PrivacyLink>{plus && <>, {plus}</>} అంగీకరిస్తున్నాను</>
+    : plus
+      ? <>I agree to the <TermsLink>Terms of use</TermsLink>, <PrivacyLink>Privacy policy</PrivacyLink> and {plus}</>
+      : <>I agree to the <TermsLink>Terms of use</TermsLink> and <PrivacyLink>Privacy policy</PrivacyLink></>
 }
 
 /** Under "Create account": pressing the button is the yes, no extra step. */

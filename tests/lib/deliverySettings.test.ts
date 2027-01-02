@@ -202,3 +202,22 @@ describe('minimum order for home delivery', () => {
     expect(readFileSync(join(process.cwd(), 'scripts/CHECK-prod-migrations.sql'), 'utf8')).toMatch(/'local-min-order', 'farmers\.local_min_order'/)
   })
 })
+
+describe('delivery days (2027-01-02)', () => {
+  const base = { local_paid_by: 'farmer' }
+  it('saved with the rest, and read back into the form', () => {
+    const r = validateSettings({ ...base, delivery_days: [5, 2, 2] })
+    expect(r).toMatchObject({ ok: true, columns: { delivery_days: [2, 5] }, settings: { deliveryDays: [2, 5] } })
+    expect(formFromSettings(settingsFromRow({ ...base, delivery_days: [2, 5] })).days).toEqual([2, 5])
+    expect(bodyFromForm(formFromSettings({ ...EMPTY_SETTINGS, deliveryDays: [1] })).delivery_days).toEqual([1])
+  })
+  // USE: an old app version, or a screen without the days, must not wipe them.
+  it('not sent = not changed; sent empty = cleared', () => {
+    const silent = validateSettings(base)
+    expect(silent.ok && 'delivery_days' in silent.columns).toBe(false)
+    expect(validateSettings({ ...base, delivery_days: [] })).toMatchObject({ ok: true, columns: { delivery_days: null } })
+  })
+  it('shown in the summary line', () => {
+    expect(settingsSummary({ ...EMPTY_SETTINGS, localPaidBy: 'farmer', deliveryDays: [2, 5] }, (en) => en).local).toMatch(/Tue, Fri/)
+  })
+})

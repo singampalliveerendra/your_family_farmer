@@ -1,9 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import ModeratorShell, { useModeratorAuth } from '../ModeratorShell'
-import ModeratorFarmerForm, { emptyFarmerInitial, type Created } from '@/components/moderator/ModeratorFarmerForm'
+import type { Created } from '@/components/moderator/ModeratorFarmerForm'
+import ModeratorFarmerSignup from '@/components/moderator/ModeratorFarmerSignup'
 
 export default function RegisterFarmerPage() {
   const router = useRouter()
@@ -35,13 +37,14 @@ export default function RegisterFarmerPage() {
 
   return (
     <ModeratorShell title="Register new farmer" subtitle="Onboard a farmer on their behalf" zone={zone}>
-      <ModeratorFarmerForm
-        key={formKey}
-        mode="create"
-        initial={emptyFarmerInitial()}
-        onCreated={(c) => setCreated(c)}
-        onCancel={() => router.push('/moderator/farmers')}
-      />
+      <div className="max-w-lg">
+        <ModeratorFarmerSignup
+          key={formKey}
+          zone={zone}
+          onCreated={(c) => setCreated(c)}
+          onLeave={() => router.push('/moderator/farmers')}
+        />
+      </div>
     </ModeratorShell>
   )
 }
@@ -113,6 +116,13 @@ function FarmerCreatedCard({
             Send code via WhatsApp
           </a>
         )}
+        {/* Pickup, bank, soil … are added here, when there is time. */}
+        <Link
+          href={`/moderator/farmers/${created.id}/edit`}
+          className="bg-white border border-green-700 text-green-800 text-sm font-bold px-4 py-3 rounded-xl text-center active:bg-green-50"
+        >
+          Fill more details
+        </Link>
         <button
           onClick={onAddAnother}
           className="bg-white border border-gray-200 text-gray-700 text-sm font-bold px-4 py-3 rounded-xl active:bg-gray-50"

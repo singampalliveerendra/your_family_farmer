@@ -81,6 +81,8 @@ export type ProfileDelivery = {
   cargoMinOrder?: number | null
   /** Optional ₹ minimum for local home delivery (2026-12-17); null = no minimum. Pickup never has one. */
   localMinOrder?: number | null
+  /** Weekdays the seller delivers, 0 = Sunday (2027-01-02); absent = not told yet. */
+  deliveryDays?: number[]
 }
 
 /** Is cargo ready to be chosen on a produce? */

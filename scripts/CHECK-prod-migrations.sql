@@ -313,6 +313,16 @@ SELECT * FROM (
      AND EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_schema='public' AND table_name='consumers_auth' AND column_name='terms_accepted_at')
       THEN 'PRESENT' ELSE 'MISSING' END
+  UNION ALL
+  -- seller-signup-migration.sql (needs #37). MISSING = the delivery days, farm
+  -- size, organisation type and business proof given at registration are not
+  -- kept, and a half-finished registration is only noticed while the village
+  -- is empty.
+  SELECT 47, 'seller-signup', 'farmers.delivery_days + signup_step + 4 more',
+    CASE WHEN (SELECT count(*) FROM information_schema.columns
+      WHERE table_schema='public' AND table_name='farmers' AND column_name IN
+        ('delivery_days','signup_step','farm_size_range','org_type','business_proof_type','business_proof_no')) = 6
+      THEN 'PRESENT' ELSE 'MISSING' END
 
 ) checks ORDER BY ord;
 

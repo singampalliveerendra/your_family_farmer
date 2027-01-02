@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useState } from 'react'
 import { KNOWN_CARGO_SERVICES, type CourierType, type PaidBy } from '@/lib/courierOptions'
+import { toggleDay } from '@/lib/deliveryDays'
+import { DayChips } from '@/components/signup/Choices'
 import {
   EMPTY_SETTINGS, bodyFromForm, formFromSettings, missingFor, settingsFromRow, settingsSummary,
   type DeliverySettings, type SettingsForm,
@@ -31,6 +33,8 @@ export function useDeliverySettings(endpoint: string, fetcher: Fetcher = plainFe
   const [minReady, setMinReady] = useState(true)
   // false = local-min-order-migration.sql not run: hide the home-delivery minimum.
   const [localMinReady, setLocalMinReady] = useState(true)
+  // false = seller-signup-migration.sql not run: hide the delivery days.
+  const [daysReady, setDaysReady] = useState(false)
   useEffect(() => {
     let cancelled = false
     fetcher(endpoint)
@@ -38,18 +42,18 @@ export function useDeliverySettings(endpoint: string, fetcher: Fetcher = plainFe
       .then((j) => {
         if (cancelled) return
         setSettings(j ? settingsFromRow(snake(j.settings)) : { ...EMPTY_SETTINGS })
-        if (j) { setReady(j.ready !== false); setMinReady(j.minReady !== false); setLocalMinReady(j.localMinReady !== false) }
+        if (j) { setReady(j.ready !== false); setMinReady(j.minReady !== false); setLocalMinReady(j.localMinReady !== false); setDaysReady(j.daysReady === true) }
       })
       .catch(() => { if (!cancelled) setSettings({ ...EMPTY_SETTINGS }) })
     return () => { cancelled = true }
   }, [endpoint, fetcher])
-  return { settings, ready, minReady, localMinReady, setSettings }
+  return { settings, ready, minReady, localMinReady, daysReady, setSettings }
 }
 
 /** The API answers camelCase settings; settingsFromRow reads columns. */
 function snake(s: Partial<DeliverySettings> | null | undefined): Record<string, unknown> {
   if (!s) return {}
-  return { cargo_services: s.cargoServices, cargo_paid_by: s.cargoPaidBy, local_paid_by: s.localPaidBy, local_delivery_charge: s.localCharge, local_radius_km: s.localRadiusKm, cargo_min_order: s.cargoMinOrder, local_min_order: s.localMinOrder }
+  return { cargo_services: s.cargoServices, cargo_paid_by: s.cargoPaidBy, local_paid_by: s.localPaidBy, local_delivery_charge: s.localCharge, local_radius_km: s.localRadiusKm, cargo_min_order: s.cargoMinOrder, local_min_order: s.localMinOrder, delivery_days: s.deliveryDays }
 }
 
 /* Two looks for one editor: `plain` for the moderator's page and the produce
@@ -121,12 +125,14 @@ function PaidByChoice({ value, onChange, options, label, L, look }: {
 }
 
 /** The editor itself: cargo services + who pays, local who pays / charge / distance. */
-export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch, L, onSaved, minReady = true, localMinReady = true, shop = false }: {
+export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch, L, onSaved, minReady = true, localMinReady = true, daysReady = false, shop = false }: {
   initial: DeliverySettings
   /** false = no cargo_min_order column yet: the field is hidden. */
   minReady?: boolean
   /** false = no local_min_order column yet: the home-delivery minimum is hidden. */
   localMinReady?: boolean
+  /** false = no delivery_days column yet: the days are hidden. */
+  daysReady?: boolean
   endpoint: string
   fetcher?: Fetcher
   L: Translate
@@ -203,6 +209,12 @@ export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch
       {/* Local */}
       <div className={look.localBox}>
         <p className={look.localTitle}>{shop ? '' : '🏘️ '}{L('Local delivery', 'లోకల్ డెలివరీ')}</p>
+        {daysReady && (
+          <div>
+            <span id={`${id}-days`} className={look.label}>{L('Which days do you deliver?', 'ఏ రోజుల్లో డెలివరీ చేస్తారు?')}</span>
+            <DayChips days={f.days ?? []} onToggle={(n) => set({ days: toggleDay(f.days ?? [], n) })} labelledBy={`${id}-days`} L={L} />
+          </div>
+        )}
         <PaidByChoice
           L={L} look={look} value={f.localPaidBy} onChange={(v) => set({ localPaidBy: v })}
           label={L('Who pays for local delivery?', 'లోకల్ డెలివరీ ఖర్చు ఎవరు భరిస్తారు?')}
@@ -254,12 +266,12 @@ export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch
 
 /** The profile section: heading + editor. */
 export function DeliverySettingsCard({ endpoint, fetcher, L, shop = false }: { endpoint: string; fetcher?: Fetcher; L: Translate; shop?: boolean }) {
-  const { settings, ready, minReady, localMinReady, setSettings } = useDeliverySettings(endpoint, fetcher)
+  const { settings, ready, minReady, localMinReady, daysReady, setSettings } = useDeliverySettings(endpoint, fetcher)
   if (!ready) return null
   const title = L('Delivery settings', 'డెలివరీ సెట్టింగ్స్')
   const note = L('Set once — every produce you send by Local, Cargo or Both uses these.', 'ఒక్కసారి సెట్ చేయండి — లోకల్, కార్గో లేదా రెండూ ద్వారా పంపే ప్రతి ఉత్పత్తికి ఇవే వర్తిస్తాయి.')
   const editor = settings
-    ? <DeliverySettingsEditor initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} onSaved={setSettings} minReady={minReady} localMinReady={localMinReady} shop={shop} />
+    ? <DeliverySettingsEditor initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} onSaved={setSettings} minReady={minReady} localMinReady={localMinReady} daysReady={daysReady} shop={shop} />
     : <p className={shop ? SELLER_NOTE : 'text-sm text-gray-500'}>{L('Loading…', 'లోడ్ అవుతోంది…')}</p>
   if (shop) return <SellerSection title={title} note={note}>{editor}</SellerSection>
   return (
@@ -283,7 +295,7 @@ export function DeliverySettingsSummary({ endpoint, fetcher, courierType, L, onS
   L: Translate
   onSettings?: (s: DeliverySettings | null) => void
 }) {
-  const { settings, ready, minReady, localMinReady, setSettings } = useDeliverySettings(endpoint, fetcher)
+  const { settings, ready, minReady, localMinReady, daysReady, setSettings } = useDeliverySettings(endpoint, fetcher)
   const [open, setOpen] = useState(false)
   // Only once loaded: null to the form means "not switched on" (no migration).
   useEffect(() => {
@@ -320,7 +332,7 @@ export function DeliverySettingsSummary({ endpoint, fetcher, courierType, L, onS
               <button type="button" onClick={() => setOpen(false)} className="min-h-[44px] min-w-[44px] text-xl text-gray-500" aria-label={L('Close', 'మూసివేయండి')}>✕</button>
             </div>
             <p className="mb-3 text-[12px] text-gray-600 leading-snug">{L('These apply to all your produce, not just this one.', 'ఇవి ఈ ఒక్కదానికే కాదు, మీ అన్ని ఉత్పత్తులకు వర్తిస్తాయి.')}</p>
-            <DeliverySettingsEditor initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} minReady={minReady} localMinReady={localMinReady} onSaved={(s) => { setSettings(s); setOpen(false) }} />
+            <DeliverySettingsEditor initial={settings} endpoint={endpoint} fetcher={fetcher} L={L} minReady={minReady} localMinReady={localMinReady} daysReady={daysReady} onSaved={(s) => { setSettings(s); setOpen(false) }} />
           </div>
         </div>
       )}

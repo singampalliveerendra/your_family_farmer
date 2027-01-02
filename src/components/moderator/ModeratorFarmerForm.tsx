@@ -370,6 +370,7 @@ export default function ModeratorFarmerForm({
             <option value="organic">Organic (certified)</option>
             <option value="low_chemical">Semi Organic</option>
             <option value="chemical">Chemical</option>
+            {form.account_type !== 'aggregator' && <option value="none">Does not farm (makes food or crafts)</option>}
           </select>
         </Field>
         <Field label="Farm size (acres)">

@@ -6,6 +6,7 @@ import { normalizePhone } from '@/lib/phone'
 import { setFarmerSessionCookie } from '@/lib/farmer-session'
 import { rateLimit } from '@/lib/rate-limit'
 import { signupOtpError } from '@/lib/signupOtp'
+import { isMissingColumnError } from '@/lib/missingColumn'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -88,21 +89,25 @@ export async function POST(req: NextRequest) {
   const slug = newFarmerSlug(name)
   const password_hash = hashPassword(password)
 
-  const { data: created, error: insertErr } = await supabase
-    .from('farmers')
-    .insert({
-      phone,
-      slug,
-      name,
-      village: '',
-      district: '',
-      method: 'natural',
-      region_slug: 'tadepalligudem',
-      active: true,
-      password_hash,
-    })
-    .select('id, slug')
-    .single()
+  const account = {
+    phone,
+    slug,
+    name,
+    village: '',
+    district: '',
+    method: 'natural',
+    region_slug: 'tadepalligudem',
+    active: true,
+    password_hash,
+  }
+  // signup_step: the next registration slide (src/lib/sellerSignup.ts), so a
+  // farmer who stops here continues from it after logging in.
+  const insert = (row: Record<string, unknown>) => supabase.from('farmers').insert(row).select('id, slug').single()
+  let { data: created, error: insertErr } = await insert({ ...account, signup_step: 'place' })
+  // scripts/seller-signup-migration.sql not run yet: registering must still work.
+  if (insertErr && isMissingColumnError(insertErr.message, 'signup_step')) {
+    ;({ data: created, error: insertErr } = await insert(account))
+  }
 
   if (insertErr || !created) {
     return NextResponse.json(

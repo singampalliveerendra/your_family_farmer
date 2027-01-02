@@ -5,12 +5,14 @@ import { localizeText } from '@/lib/textTranslations'
 import { OrderCardBox, ORDER_PRIMARY } from '@/components/consumer/OrderParts'
 import { FactRows } from '@/components/farmer/ProfileParts'
 import { visitLink } from '@/lib/farmerContact'
+import { farmSizeLabel } from '@/lib/sellerSignup'
 
 type Farmer = {
   account_type?: string | null
   story_quote?: string
   how_we_aggregate?: string | null
   farm_size_acres?: number
+  farm_size_range?: string | null
   village?: string
   district?: string
   farming_since_year?: number
@@ -33,8 +35,11 @@ export default function StoryTab({ farmer }: { farmer: Record<string, unknown> }
     : ''
   const visit = visitLink(f.phone, f.name, tx.visitWhatsApp)
 
+  // The exact acres, or the range tapped at registration.
+  const size = farmSizeLabel(f.farm_size_range)
+
   const rows = [
-    { label: tx.farmSize, value: f.farm_size_acres ? `${f.farm_size_acres} ${L('acres', 'ఎకరాలు')}` : null },
+    { label: tx.farmSize, value: f.farm_size_acres ? `${f.farm_size_acres} ${L('acres', 'ఎకరాలు')}` : size && L(size.en, size.te) },
     { label: tx.location, value: [f.village, f.district].filter(Boolean).join(', ') },
     { label: tx.farmingSince, value: f.farming_since_year ?? null },
     { label: tx.method, value: f.method === 'natural' ? tx.naturalFarming : f.method },

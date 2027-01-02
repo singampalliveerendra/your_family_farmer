@@ -21,7 +21,7 @@ const store = (): Store | null => {
   try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null }
 }
 
-export function draftKey(form: 'produce' | 'moderator-produce', owner: string, listingId?: string | null): string {
+export function draftKey(form: 'produce' | 'moderator-produce' | 'signup' | 'moderator-signup', owner: string, listingId?: string | null): string {
   return `${PREFIX}${form}:${owner}:${listingId || 'new'}`
 }
 

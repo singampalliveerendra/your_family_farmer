@@ -35,6 +35,7 @@ export const BoxIcon = () => <Svg size={22}><path d="m12 3 8 4.500v9L12 21l-8-4.
 export const TagIcon = () => <Svg size={22}><path d="M3.500 12V4h8l9 9-8 8-9-9Z" /><circle cx="8" cy="8.500" r="1.300" /></Svg>
 export const FormIcon = () => <Svg size={22}><path d="M6 3h12v18H6z" /><path d="M9 8h6M9 12h6M9 16h3" /></Svg>
 export const CloseIcon = ({ size = 20 }: { size?: number }) => <Svg size={size}><path d="M6 6l12 12M18 6 6 18" /></Svg>
+export const LeafIcon = () => <Svg size={22}><path d="M20 4c-9 0-15 4-15 10.500 0 3 2 5.500 5.500 5.500C17 20 20 13 20 4Z" /><path d="M4 21c2-5 5.500-8.500 10-10.500" /></Svg>
 export const TargetIcon = () => <Svg><circle cx="12" cy="12" r="6.500" /><circle cx="12" cy="12" r="1.500" /><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3" /></Svg>
 export const BankIcon = () => <Svg size={22}><path d="M3.500 9.500 12 4l8.500 5.500h-17Z" /><path d="M6 10v7M10 10v7M14 10v7M18 10v7M3.500 20h17" /></Svg>
 export const CameraIcon = () => <Svg size={18}><path d="M4 7.500h3.500L9 5h6l1.500 2.500H20V19H4V7.500Z" /><circle cx="12" cy="13" r="3.500" /></Svg>
@@ -64,11 +65,11 @@ export function SellerSection({ title, note, right, children }: { title: string;
 }
 
 /** A name above a box. `children` gets the id, so tapping the name focuses the box. */
-export function SellerField({ label, help, children }: { label: ReactNode; help?: ReactNode; children: (id: string) => ReactNode }) {
+export function SellerField({ label, help, labelClass = SELLER_LABEL, children }: { label: ReactNode; help?: ReactNode; labelClass?: string; children: (id: string) => ReactNode }) {
   const id = useId()
   return (
     <div>
-      <label htmlFor={id} className={SELLER_LABEL}>{label}</label>
+      <label htmlFor={id} className={labelClass}>{label}</label>
       {help && <p className={`${SELLER_NOTE} -mt-0.5 mb-2`}>{help}</p>}
       {children(id)}
     </div>

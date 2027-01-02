@@ -172,5 +172,12 @@ export function uploadPath(folder: string, kind: unknown, ext: unknown, now: num
   return { ok: true, path: `${folder}/${kind}-${now}-${rand}.${e === 'jpeg' ? 'jpg' : e}`, contentType }
 }
 
+/** Is this link a photo in one of these folders of our own bucket? A saved link
+ *  is shown to buyers, so a form may not point it anywhere else. */
+export function ownPhotoCheck(folders: string[], base: string | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL): (url: string) => boolean {
+  const roots = folders.map((f) => `${(base ?? '').replace(/\/+$/, '')}/storage/v1/object/public/farm-images/${f}/`)
+  return (url) => roots.some((r) => url.startsWith(r) && /^[\w.-]+$/.test(url.slice(r.length)))
+}
+
 /** Largest photo the bucket accepts (the dashboards compress well below this). */
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024

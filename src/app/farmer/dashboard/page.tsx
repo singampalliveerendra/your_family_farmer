@@ -69,6 +69,7 @@ import { DeliverySettingsCard, DeliverySettingsSummary } from '@/components/Deli
 import type { DeliverySettings } from '@/lib/deliverySettings'
 import { COURIER_NOT_READY, courierFormFromRow, isCourierColumnMissing, resolveCourier, type CourierForm } from '@/lib/courierOptions'
 import { clearDraft, draftHasContent, draftKey, draftPhotos, readDraft, writeDraft } from '@/lib/formDraft'
+import { farmSizeLabel, NO_FARM, signupPath, unfinishedStep } from '@/lib/sellerSignup'
 import {
   wholesaleFormFromRow, resolveWholesaleForm, needsRetailPrice, offersRetail, bothPricesError, SALE_MODE_LABELS,
   isWholesaleColumnMissing, missingColumnAction, withoutWholesale, wholesaleColumnsToSend, WHOLESALE_NOT_READY,
@@ -112,6 +113,10 @@ type Farmer = {
   // Aggregator-only. account_type defaults to 'farmer' for every existing row,
   // so these are absent on an ordinary farmer and every read must tolerate it.
   account_type?: string | null
+  /** The registration slide still to fill; null = finished. */
+  signup_step?: string | null
+  /** The farm size tapped at registration, e.g. '1_to_5'. */
+  farm_size_range?: string | null
   approval_status?: string | null
   contact_person?: string | null
   how_we_aggregate?: string | null
@@ -295,9 +300,11 @@ export default function FarmerDashboard() {
   useBackToClose(showSettings, () => setShowSettings(false))
   // A new produce left half-filled when the page reloaded (Android closes the
   // tab while the camera app is open): open the form again, filled in.
+  // Also opened by ?add=produce, the button at the end of registration.
+  const addOnOpen = useRef(false)
   useEffect(() => {
     if (!farmer?.id || !isProfileComplete(farmer)) return
-    if (!readDraft(draftKey('produce', farmer.id, null))) return
+    if (!addOnOpen.current && !readDraft(draftKey('produce', farmer.id, null))) return
     setFormSaleMode(null)
     setShowForm(true)
     setTimeout(() => document.getElementById('yff-produce-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
@@ -316,12 +323,15 @@ export default function FarmerDashboard() {
   // boundary. The param is stripped afterwards, so a refresh (or a Back) doesn't
   // reopen the modal the farmer just closed.
   // ?view=produce / ?view=settings do the same for the bottom bar's Produce and
-  // Settings tabs when they are tapped from another page (e.g. Orders).
+  // Settings tabs when they are tapped from another page (e.g. Orders), and
+  // ?add=produce for the add-product form.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     const view = q.get('view')
-    if (q.get('edit') !== 'profile' && view !== 'settings' && view !== 'produce') return
-    if (view === 'produce') setShowListings(true)
+    const add = q.get('add') === 'produce'
+    if (q.get('edit') !== 'profile' && view !== 'settings' && view !== 'produce' && !add) return
+    if (add) addOnOpen.current = true
+    else if (view === 'produce') setShowListings(true)
     else if (view === 'settings') setShowSettings(true)
     else setShowProfileEdit(true)
     window.history.replaceState(null, '', window.location.pathname)
@@ -471,12 +481,13 @@ export default function FarmerDashboard() {
     else if (!isAgg && pathname === '/aggregator/dashboard') router.replace('/farmer/dashboard')
   }, [farmer, pathname, router])
 
-  // Auto-open the profile edit modal the first time an incomplete farmer lands here.
+  // Registration not finished: back to the slide they stopped at, with
+  // everything filled in.
+  const unfinished = unfinishedStep(farmer) !== null
   useEffect(() => {
-    if (!loading && farmer && !isProfileComplete(farmer)) {
-      setShowProfileEdit(true)
-    }
-  }, [loading, farmer])
+    if (unfinished) router.replace(`${signupPath(farmer?.account_type)}?continue=1`)
+    else if (!loading && farmer && !isProfileComplete(farmer)) setShowProfileEdit(true)
+  }, [loading, farmer, unfinished, router])
 
   // Realtime subscription: new orders + payment status changes.
   // Replaces the old "consumer opens WhatsApp to notify farmer" flow.
@@ -582,7 +593,7 @@ export default function FarmerDashboard() {
     router.replace(pathname.startsWith('/aggregator') ? '/aggregator/login' : '/farmer/login')
   }
 
-  if (loading) return <LoadingScreen />
+  if (loading || unfinished) return <LoadingScreen />
   if (notFound) return <FarmerNotFound onLogout={handleLogout} />
 
   // The list now also holds approved-but-unresolved orders; the stat card should
@@ -1114,7 +1125,8 @@ function ProfileEditModal({
   const [name, setName] = useState(farmer.name ?? '')
   const [village, setVillage] = useState(farmer.village ?? '')
   const [district, setDistrict] = useState(farmer.district ?? '')
-  const [method, setMethod] = useState(farmer.method ?? 'natural')
+  // No method = a farmer who makes food or crafts and does not farm.
+  const [method, setMethod] = useState(farmer.method ?? NO_FARM)
   const [sinceYear, setSinceYear] = useState(
     farmer.farming_since_year ? String(farmer.farming_since_year) : '',
   )
@@ -1143,6 +1155,7 @@ function ProfileEditModal({
   // Farm & soil details (also editable by moderators) — surfaced here so farmers
   // can fill their own WhatsApp, farm size, soil health and story from the dashboard.
   const [whatsapp, setWhatsapp] = useState(farmer.phone ?? '')
+  const sizeTapped = farmSizeLabel(farmer.farm_size_range)
   const [farmSize, setFarmSize] = useState(farmer.farm_size_acres ? String(farmer.farm_size_acres) : '')
   const [soilCarbon, setSoilCarbon] = useState(farmer.soil_organic_carbon ? String(farmer.soil_organic_carbon) : '')
   const [soilPh, setSoilPh] = useState(farmer.soil_ph ? String(farmer.soil_ph) : '')
@@ -1294,13 +1307,8 @@ function ProfileEditModal({
   const handleSave = async () => {
     if (!name.trim()) { setError(tx.nameRequired); return }
     if (!village.trim()) { setError(tx.villageRequired); return }
-    // Pickup location + timing is mandatory: a buyer choosing self-pickup must
-    // always know WHERE and WHEN to collect, so every farmer needs at least one
-    // pickup point and a timing window for each.
-    if (pickupLocations.length === 0) {
-      setError(L('Add at least one pickup location so buyers know where to collect their order.', 'కొనుగోలుదారులు ఆర్డర్ ఎక్కడ తీసుకోవాలో తెలియడానికి కనీసం ఒక పికప్ స్థలాన్ని జోడించండి.'))
-      return
-    }
+    // Delivery comes first and pickup is optional (owner, 2026-12-31). But a
+    // pickup point that is offered must say WHEN to collect.
     const cleanSlots = normalizePickupSchedule(schedule, pickupLocations)
     const missingTiming = pickupLocations.filter((loc) => !(cleanSlots[loc]?.length))
     if (missingTiming.length > 0) {
@@ -1339,7 +1347,7 @@ function ProfileEditModal({
       name:             name.trim(),
       village:          village.trim(),
       district:         district.trim(),
-      method,
+      method: method === NO_FARM ? null : method,
       slug:             newSlug,
       pickup_locations: pickupLocations,
       farm_address:     farmAddress.trim() || null,
@@ -1483,6 +1491,7 @@ function ProfileEditModal({
                     <option value="organic">{tx.methodOrganic}</option>
                     <option value="low_chemical">{tx.methodLowChemical}</option>
                     <option value="chemical">{tx.methodChemical}</option>
+                    {!isAggregator && <option value={NO_FARM}>{L('I don’t farm. I make food or crafts.', 'నేను సాగు చేయను. ఆహారం లేదా చేతివస్తువులు చేస్తాను.')}</option>}
                   </select>
                 )}
               </SellerField>
@@ -1497,7 +1506,7 @@ function ProfileEditModal({
                   tabs). Previously only moderators could fill these. */}
               <Field label={L('WhatsApp number', 'వాట్సాప్ నంబర్')} placeholder="e.g. 9876543210" value={whatsapp} onChange={setWhatsapp} type="tel" />
               <div className="grid grid-cols-2 items-end gap-3">
-                <Field label={L('Farm size (acres)', 'పొలం పరిమాణం (ఎకరాలు)')} placeholder="e.g. 2.5" value={farmSize} onChange={setFarmSize} type="number" />
+                <Field label={L('Farm size (acres)', 'పొలం పరిమాణం (ఎకరాలు)')} placeholder={sizeTapped ? L(sizeTapped.en, sizeTapped.te) : 'e.g. 2.5'} value={farmSize} onChange={setFarmSize} type="number" />
                 <Field label={L('Soil organic carbon (%)', 'నేల సేంద్రియ కార్బన్ (%)')} placeholder="e.g. 0.85" value={soilCarbon} onChange={setSoilCarbon} type="number" />
               </div>
               <Field label={L('Soil pH', 'నేల pH')} placeholder="e.g. 6.8" value={soilPh} onChange={setSoilPh} type="number" />

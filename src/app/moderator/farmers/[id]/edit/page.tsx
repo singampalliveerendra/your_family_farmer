@@ -7,6 +7,7 @@ import ModeratorShell, { useModeratorAuth } from '../../../ModeratorShell'
 import ModeratorFarmerForm, { type FarmerInitial } from '@/components/moderator/ModeratorFarmerForm'
 import { DeliverySettingsCard } from '@/components/DeliverySettings'
 import SourceFarmersManager from '@/components/SourceFarmersManager'
+import { farmSizeLabel, NO_FARM, ORG_TYPE_CHOICES, PROOF_LABELS, type ProofType } from '@/lib/sellerSignup'
 import { normalizePickupSchedule, normalizePickupPhones } from '@/lib/pickup-slots'
 
 // Raw farmer row from GET /api/moderator/farmers/[id].
@@ -48,6 +49,12 @@ type FarmerRow = {
   approval_status?: string | null
   contact_person?: string | null
   how_we_aggregate?: string | null
+  // Given on the registration slides.
+  farm_size_range?: string | null
+  org_type?: string | null
+  business_proof_type?: string | null
+  business_proof_no?: string | null
+  business_cert_url?: string | null
 }
 
 const str = (v: string | number | null | undefined) => (v == null ? '' : String(v))
@@ -58,7 +65,7 @@ function toInitial(f: FarmerRow): FarmerInitial {
     phone: str(f.phone),
     village: str(f.village),
     district: str(f.district),
-    method: f.method || 'natural',
+    method: f.method || NO_FARM,
     farm_size_acres: str(f.farm_size_acres),
     farming_since_year: str(f.farming_since_year),
     story_quote: str(f.story_quote),
@@ -146,6 +153,7 @@ export default function EditFarmerPage() {
           >
             📊 Order report for {farmer.name}
           </Link>
+          <FromRegistration f={farmer} />
           <ModeratorFarmerForm
             mode="edit"
             farmerId={farmer.id}
@@ -176,5 +184,27 @@ export default function EditFarmerPage() {
         <p className="text-sm text-gray-400 py-10 text-center">Farmer not found.</p>
       ) : null}
     </ModeratorShell>
+  )
+}
+
+/** What was tapped at registration and has no box on the form below, such as
+ *  the business proof the moderator checks. */
+function FromRegistration({ f }: { f: FarmerRow }) {
+  const proof = [PROOF_LABELS[f.business_proof_type as ProofType], f.business_proof_no].filter(Boolean).join(' · ')
+  const rows: Array<[string, string | undefined]> = [
+    ['Type', ORG_TYPE_CHOICES.find((o) => o.key === f.org_type)?.en],
+    ['Farm size', f.farm_size_acres ? undefined : farmSizeLabel(f.farm_size_range)?.en],
+    ['Business proof', proof || (f.business_cert_url ? 'Photo only' : undefined)],
+  ]
+  const filled = rows.filter(([, v]) => v)
+  if (!filled.length) return null
+  return (
+    <div className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 text-sm">
+      <p className="font-extrabold text-green-800">From registration</p>
+      <dl className="mt-2 space-y-1">
+        {filled.map(([k, v]) => <div key={k} className="flex gap-3"><dt className="w-28 flex-shrink-0 text-gray-500">{k}</dt><dd className="min-w-0 break-words font-semibold text-gray-900">{v}</dd></div>)}
+      </dl>
+      {f.business_cert_url && <a href={f.business_cert_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-[44px] items-center font-bold text-green-700 underline">Open the proof photo</a>}
+    </div>
   )
 }

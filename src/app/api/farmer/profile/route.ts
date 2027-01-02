@@ -5,6 +5,7 @@ import { requireSeller, svc } from '@/lib/sellerAuth'
 import { FARMER_SELF_COLUMNS } from '@/lib/farmerColumns'
 import { sellerProfilePatch } from '@/lib/sellerWriteRules'
 import { cleanOtherLinks } from '@/lib/farmerLinks'
+import { dropMissingColumns } from '@/lib/missingColumn'
 import { reqLang, tr } from '@/lib/serverLang'
 import { touchesFarmerText, translateFarmerAfterSave } from '@/lib/translateAfterSave'
 
@@ -22,31 +23,22 @@ export const dynamic = 'force-dynamic'
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /**
- * Adds `other_links` (the farmer's extra links) to the profile, read on its own
- * and best-effort: the column only exists once
- * scripts/farmer-other-links-migration.sql has run. Absent key = no column, and
- * the dashboard then hides "+ Add another link".
+ * Columns with their own migration, read along with the profile. Absent from
+ * the answer = no such column: without `other_links` the dashboard hides
+ * "+ Add another link"; `signup_step` is the registration slide still to fill;
+ * `farm_size_range` is the farm size tapped there.
  */
-async function withOtherLinks<T extends object>(supabase: ReturnType<typeof svc>, id: string, farmer: T): Promise<T> {
-  const { data, error } = await supabase.from('farmers').select('other_links').eq('id', id).maybeSingle()
-  if (error || !data) return farmer
-  return { ...farmer, other_links: cleanOtherLinks((data as { other_links?: unknown }).other_links) }
-}
+const LATER = ['other_links', 'signup_step', 'farm_size_range'] as const
 
 export async function GET(req: NextRequest) {
   const supabase = svc()
   const me = await requireSeller(req, supabase)
   if (!me) return NextResponse.json({ error: 'Please log in first.' }, { status: 401 })
-  // One read on a fully migrated database: the extra links ride along with
-  // the profile instead of a second query of the same row. A database
-  // without that column falls back to the reads below.
-  const full = await supabase.from('farmers').select(`${FARMER_SELF_COLUMNS}, other_links`).eq('id', me.id).maybeSingle()
-  if (!full.error) {
-    const row = full.data as (Record<string, unknown> & { other_links?: unknown }) | null
-    return NextResponse.json({ farmer: row ? { ...row, other_links: cleanOtherLinks(row.other_links) } : null })
-  }
-  const { data } = await supabase.from('farmers').select(FARMER_SELF_COLUMNS).eq('id', me.id).maybeSingle()
-  return NextResponse.json({ farmer: data ? await withOtherLinks(supabase, me.id, data) : null })
+  const { result } = await dropMissingColumns(LATER, (later) =>
+    supabase.from('farmers').select([FARMER_SELF_COLUMNS, ...later].join(', ')).eq('id', me.id).maybeSingle())
+  const row = result.data as unknown as (Record<string, unknown> & { other_links?: unknown }) | null
+  if (!row) return NextResponse.json({ farmer: null })
+  return NextResponse.json({ farmer: 'other_links' in row ? { ...row, other_links: cleanOtherLinks(row.other_links) } : row })
 }
 
 export async function PATCH(req: NextRequest) {

@@ -4,6 +4,9 @@ import { isModeratorRequest, getModeratorZone } from '@/lib/moderator-session'
 import { normalizePickupSchedule, normalizePickupPhones } from '@/lib/pickup-slots'
 import { normalizeUrl } from '@/lib/links'
 import { touchesFarmerText, translateFarmerAfterSave } from '@/lib/translateAfterSave'
+import { dropMissingColumns } from '@/lib/missingColumn'
+import { ownPhotoCheck } from '@/lib/sellerWriteRules'
+import { cleanAnswers, moreColumns, moreError, NO_FARM, SIGNUP_COLUMNS } from '@/lib/sellerSignup'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -42,11 +45,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const zone = getModeratorZone(req)
   const supabase = svc()
 
-  const { data: farmer, error } = await supabase
+  // What the registration slides ask, read-only on the edit form. Their columns
+  // have their own migration.
+  const { result } = await dropMissingColumns(['farm_size_range', 'org_type', 'business_proof_type', 'business_proof_no'], (later) => supabase
     .from('farmers')
-    .select(`${EDIT_COLUMNS}, region_slug`)
+    .select([EDIT_COLUMNS, 'region_slug', 'business_cert_url', ...later].join(', '))
     .eq('id', id)
-    .maybeSingle() as { data: ({ region_slug?: string } & Record<string, unknown>) | null; error: { message: string } | null }
+    .maybeSingle())
+  const { data: farmer, error } = result as unknown as { data: ({ region_slug?: string } & Record<string, unknown>) | null; error: { message: string } | null }
 
   if (error) {
     console.error('[YFF moderator/farmers GET] failed:', error.message)
@@ -76,7 +82,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // Confirm the farmer belongs to this moderator's zone before any write.
   const { data: farmer } = await supabase
     .from('farmers')
-    .select('id, region_slug')
+    .select('id, region_slug, account_type')
     .eq('id', id)
     .maybeSingle()
   if (!farmer || farmer.region_slug !== zone) {
@@ -88,6 +94,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const b = body as Record<string, unknown>
 
   const update: Record<string, unknown> = {}
+
+  // The optional slide of "Register new farmer" ({ more: answers }): the same
+  // rules as the seller's own, only what was filled.
+  if ('more' in b) {
+    const answers = cleanAnswers({ ...(b.more && typeof b.more === 'object' ? b.more : {}), sells: farmer.account_type === 'aggregator' ? 'collect' : 'own' })
+    const bad = moreError(answers)
+    if (bad) return NextResponse.json({ error: bad.en }, { status: 400 })
+    Object.assign(update, moreColumns(answers, ownPhotoCheck([id])))
+    if (!Object.keys(update).length) return NextResponse.json({ farmer: { id } })
+  }
 
   // Core text fields.
   if ('name' in b) {
@@ -127,6 +143,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if ('method' in b) {
     const m = String(b.method ?? '')
     if ((METHODS as readonly string[]).includes(m)) update.method = m
+    // Makes food or crafts, does not farm.
+    else if (m === NO_FARM && farmer.account_type !== 'aggregator') update.method = null
   }
 
   // Payout details — validated the same way as on create.
@@ -206,12 +224,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'Nothing to update.' }, { status: 400 })
   }
 
-  const { data: updated, error } = await supabase
-    .from('farmers')
-    .update(update)
-    .eq('id', id)
-    .select('id, slug, name, phone, village, district, method, active')
-    .single()
+  const newColumns: string[] = SIGNUP_COLUMNS.filter((c) => c in update)
+  const { result: { data: updated, error } } = await dropMissingColumns(newColumns, (later) => {
+    const kept = Object.fromEntries(Object.entries(update).filter(([c]) => !newColumns.includes(c) || later.includes(c)))
+    const row = supabase.from('farmers')
+    const back = 'id, slug, name, phone, village, district, method, active'
+    return (Object.keys(kept).length ? row.update(kept).eq('id', id).select(back) : row.select(back).eq('id', id)).single()
+  })
 
   if (error) {
     console.error('[YFF moderator/farmers PATCH] failed:', error.message)

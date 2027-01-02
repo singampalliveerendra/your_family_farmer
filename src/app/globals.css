@@ -263,3 +263,20 @@ html.splash-skip .splash-overlay { display: none !important; }
     animation-iteration-count: 1;
   }
 }
+
+/* ── Step-by-step forms (StepFrame): the next screen slides in ─ */
+/* Ends with no transform, so a full-screen map opened on a screen still
+   covers the whole phone. */
+@keyframes stepFwd {
+  from { opacity: 0; transform: translateX(45%); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes stepBack {
+  from { opacity: 0; transform: translateX(-45%); }
+  to   { opacity: 1; transform: none; }
+}
+.step-fwd  { animation: stepFwd 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.step-back { animation: stepBack 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .step-fwd, .step-back { animation: none; }
+}

@@ -5,6 +5,7 @@ import { sellerOpen, type SellerVis } from '@/lib/sellerVisibility'
 import { FARMER_PUBLIC_COLUMNS } from '@/lib/farmerColumns'
 import { notFound, redirect } from 'next/navigation'
 import { currentSlugFor } from '@/lib/oldFarmerLink'
+import { dropMissingColumns } from '@/lib/missingColumn'
 
 // Rebuilt at most once a minute (ISR) instead of on every visit. This is the
 // page every shared link and QR code opens, and it reads only public data — no
@@ -89,14 +90,15 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
   // "transport to you" on each produce (src/lib/farmArea.ts, 2026-11-05).
   const farmArea = (await farmAreas([(farmer as { id: string }).id]))[(farmer as { id: string }).id] ?? null
 
-  // Extra links ("+ Add another link") and the English / Telugu copies of the
-  // story (2026-12-05), read on their own and best-effort: these columns only
-  // exist once scripts/farmer-other-links-migration.sql and
-  // scripts/farmer-translations-migration.sql have run, and a missing column
-  // must never take the whole farmer page down.
-  const readExtra = (cols: string) => supabase.from('farmers').select(cols).eq('id', farmer.id).maybeSingle()
-  let { data: extraLinks, error: extraErr } = await readExtra('other_links, translations')
-  if (extraErr) ({ data: extraLinks } = await readExtra('other_links'))
+  // Extra links ("+ Add another link"), the English / Telugu copies of the story
+  // (2026-12-05) and the farm size tapped at registration (2027-01-02), read on
+  // their own and best-effort: these columns only exist once
+  // scripts/farmer-other-links-migration.sql, farmer-translations-migration.sql
+  // and seller-signup-migration.sql have run, and a missing column must never
+  // take the whole farmer page down.
+  const { result: { data: extraLinks } } = await dropMissingColumns(['other_links', 'translations', 'farm_size_range'], (cols) =>
+    supabase.from('farmers').select(['id', ...cols].join(', ')).eq('id', farmer.id).maybeSingle())
+  const farmSizeRange = (extraLinks as { farm_size_range?: string | null } | null)?.farm_size_range ?? null
   const farmerTranslations = (extraLinks as { translations?: unknown } | null)?.translations ?? null
 
   const { data: allProduce } = await supabase
@@ -230,7 +232,7 @@ export default async function FarmerPage({ params }: { params: Promise<{ slug: s
       />
       <Suspense fallback={null}>
         <TabSection
-          farmer={{ ...farmer, area: farmArea, translations: farmerTranslations }}
+          farmer={{ ...farmer, area: farmArea, translations: farmerTranslations, farm_size_range: farmSizeRange }}
           produce={produce ?? []}
           reviews={allReviews}
           produceReviews={produceReviewSummary}

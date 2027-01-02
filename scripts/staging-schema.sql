@@ -428,7 +428,7 @@ ALTER TABLE public.farmer_follows ADD CONSTRAINT farmer_follows_farmer_id_consum
 ALTER TABLE public.farmer_otps ADD CONSTRAINT farmer_otps_pkey PRIMARY KEY (id);
 ALTER TABLE public.farmers ADD CONSTRAINT farmers_pkey PRIMARY KEY (id);
 ALTER TABLE public.farmers ADD CONSTRAINT farmers_slug_key UNIQUE (slug);
-ALTER TABLE public.farmers ADD CONSTRAINT farmers_method_check CHECK (((method)::text = ANY ((ARRAY['natural'::character varying, 'low_chemical'::character varying, 'chemical'::character varying])::text[])));
+ALTER TABLE public.farmers ADD CONSTRAINT farmers_method_check CHECK (((method)::text = ANY ((ARRAY['natural'::character varying, 'organic'::character varying, 'low_chemical'::character varying, 'chemical'::character varying])::text[])));
 ALTER TABLE public.harvests ADD CONSTRAINT harvests_pkey PRIMARY KEY (id);
 ALTER TABLE public.media ADD CONSTRAINT media_pkey PRIMARY KEY (id);
 ALTER TABLE public.media ADD CONSTRAINT media_type_check CHECK (((type)::text = ANY ((ARRAY['photo'::character varying, 'video'::character varying])::text[])));
@@ -2030,5 +2030,59 @@ CREATE INDEX IF NOT EXISTS content_reports_target_idx ON public.content_reports 
 ALTER TABLE public.content_reports ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.content_reports FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.content_reports TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+
+
+-- ================================================================
+-- seller-signup-migration.sql (2027-01-02): seller registration in four slides
+-- ================================================================
+-- delivery_days: weekdays the seller delivers, 0 = Sunday … 6 = Saturday.
+-- signup_step: the registration slide still to fill; NULL = finished.
+ALTER TABLE public.farmers
+  ADD COLUMN IF NOT EXISTS delivery_days smallint[],
+  ADD COLUMN IF NOT EXISTS signup_step text,
+  ADD COLUMN IF NOT EXISTS farm_size_range text,
+  ADD COLUMN IF NOT EXISTS org_type text,
+  ADD COLUMN IF NOT EXISTS business_proof_type text,
+  ADD COLUMN IF NOT EXISTS business_proof_no text;
+
+ALTER TABLE public.farmers DROP CONSTRAINT IF EXISTS farmers_delivery_days_check;
+ALTER TABLE public.farmers ADD CONSTRAINT farmers_delivery_days_check CHECK (
+  delivery_days IS NULL
+  OR (cardinality(delivery_days) BETWEEN 1 AND 7 AND delivery_days <@ ARRAY[0,1,2,3,4,5,6]::smallint[])
+);
+
+ALTER TABLE public.farmers DROP CONSTRAINT IF EXISTS farmers_signup_step_check;
+ALTER TABLE public.farmers ADD CONSTRAINT farmers_signup_step_check
+  CHECK (signup_step IS NULL OR signup_step IN ('place', 'delivery'));
+
+ALTER TABLE public.farmers DROP CONSTRAINT IF EXISTS farmers_signup_choices_check;
+ALTER TABLE public.farmers ADD CONSTRAINT farmers_signup_choices_check CHECK (
+  (farm_size_range IS NULL OR farm_size_range IN ('under_1', '1_to_5', '5_to_10', 'above_10'))
+  AND (org_type IS NULL OR org_type IN ('individual', 'company', 'fpo', 'group'))
+  AND (business_proof_type IS NULL OR business_proof_type IN ('udyam', 'gst', 'fssai', 'fpo'))
+  AND (business_proof_no IS NULL OR char_length(business_proof_no) <= 40)
+);
+
+GRANT SELECT (farm_size_range) ON public.farmers TO anon, authenticated;
+
+-- A closed account keeps none of it. On the row itself, so every way of
+-- closing an account is covered (close_seller_account sets the ~deleted- link).
+CREATE OR REPLACE FUNCTION public.farmers_forget_signup() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  NEW.business_proof_type := NULL;
+  NEW.business_proof_no := NULL;
+  NEW.org_type := NULL;
+  NEW.farm_size_range := NULL;
+  NEW.delivery_days := NULL;
+  NEW.signup_step := NULL;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS farmers_forget_signup ON public.farmers;
+CREATE TRIGGER farmers_forget_signup BEFORE UPDATE ON public.farmers
+  FOR EACH ROW WHEN (NEW.slug LIKE '~deleted-%') EXECUTE FUNCTION public.farmers_forget_signup();
 
 NOTIFY pgrst, 'reload schema';
