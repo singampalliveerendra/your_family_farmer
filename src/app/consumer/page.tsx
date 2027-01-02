@@ -17,7 +17,7 @@ import HarvestSlider from '@/components/consumer/HarvestSlider'
 import { pickHarvestSlides, anyPickedToday, type HarvestSlide } from '@/lib/harvestSlides'
 import { supabase } from '@/lib/supabase'
 import { METHOD_SHORT, CATEGORY_LABEL } from '@/lib/produceLabels'
-import LocationPin, { fetchPlaceNear, gpsMessage, type PinStart } from '@/components/LocationPin'
+import { fetchPlaceNear, gpsMessage } from '@/components/LocationPin'
 import { locate } from '@/lib/gps'
 import { haversineKm, nearestPlace, farmerCoords, townByName } from '@/lib/location'
 import { reachFor, type Buyer, type Reachability } from '@/lib/retailReach'
@@ -930,7 +930,7 @@ export default function ConsumerPage() {
       {/* ── Location bottom sheet ─────────────── */}
       {showLocationSheet && (
         <LocationBottomSheet
-          current={buyer ? { lat: buyer.lat, lng: buyer.lng, name: consumerLocationName || undefined } : null}
+          current={buyer ? { lat: buyer.lat, lng: buyer.lng } : null}
           onSet={saveConsumerLocation}
           onClose={() => {
             localStorage.setItem('yff_location_prompted', '1')
@@ -1354,22 +1354,21 @@ function LocationBottomSheet({
   onSet,
   onClose,
 }: {
-  /** The place already saved, to look at or fine-tune on the map. */
-  current: PinStart | null
+  /** The place already saved: the search shows villages near it first. */
+  current: { lat: number; lng: number } | null
   onSet: (lat: number, lng: number, name: string) => void
   onClose: () => void
 }) {
   const { L } = useLang()
   const [locating, setLocating] = useState(false)
   const [gpsError, setGpsError] = useState('')
-  // Only a searched place (or the saved one) opens the map.
-  const [pin, setPin] = useState<PinStart | null>(null)
   // Closed while the GPS was still looking: nothing is saved.
   const open = useRef(true)
   useEffect(() => { open.current = true; return () => { open.current = false } }, [])
 
-  // GPS saves at once, with no map to confirm (owner, 2026-12-30): roughly right
-  // is enough to list farmers; the exact address and pincode come at checkout.
+  // GPS and a searched place both save at once, with no map (owner, 2026-12-30
+  // and 2027-01-02): roughly right is enough to list farmers; the exact address
+  // and pincode come at checkout. Only a farm's location has the map.
   const handleGPS = async () => {
     setLocating(true)
     setGpsError('')
@@ -1425,20 +1424,14 @@ function LocationBottomSheet({
               shop
               near={current}
               placeholder={L('Village, town, street or place', 'ఊరు, పట్టణం, వీధి లేదా స్థలం')}
-              onSelect={(lat, lng, name) => setPin({ lat, lng, name, zoom: 16 })}
+              onSelect={onSet}
             />
             <p className="text-[13px] text-gg-muted mt-1.5 leading-snug">{L('Any village, town or street in Andhra Pradesh and Telangana', 'ఆంధ్రప్రదేశ్, తెలంగాణలో ఏ ఊరైనా, పట్టణమైనా, వీధైనా')}</p>
           </div>
 
-          {current && (
-            <button type="button" onClick={() => setPin(current)} className="w-full min-h-[44px] text-[14px] font-semibold underline underline-offset-4 break-words">
-              {current.name ? L(`Check ${current.name} on the map`, `${current.name}ను మ్యాప్‌లో చూడండి`) : L('Check my place on the map', 'నా స్థలాన్ని మ్యాప్‌లో చూడండి')}
-            </button>
-          )}
           <button type="button" onClick={onClose} className="w-full min-h-[44px] text-[14px] text-gg-muted">{L('Skip for now', 'తర్వాత చేస్తాను')}</button>
         </div>
       </div>
-      {pin && <LocationPin start={pin} onConfirm={(lat, lng, name) => onSet(lat, lng, name)} onClose={() => setPin(null)} />}
     </>
   )
 }

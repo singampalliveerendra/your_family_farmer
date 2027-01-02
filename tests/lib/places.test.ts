@@ -149,18 +149,19 @@ describe('current location', () => {
 })
 
 describe('wiring', () => {
-  it('buyer, farmer and moderator all have the map', () => {
+  it('a farm has the map (farmer and moderator); a buyer never sees it', () => {
     for (const p of ['src/app/consumer/page.tsx', 'src/app/farmer/dashboard/page.tsx', 'src/components/moderator/ModeratorFarmerForm.tsx']) {
-      expect(src(p), p).toContain('<LocationPin')
+      if (p.includes('consumer')) expect(src(p), p).not.toMatch(/LocationPin |setPin\(|on the map/)
+      else expect(src(p), p).toContain('<LocationPin')
       expect(src(p), p).not.toContain('getCurrentPosition')
     }
   })
-  it("the buyer's current location is saved without opening the map; the farm's still opens it", () => {
+  it("the buyer's current location and searched place are saved without opening the map; the farm's still opens it", () => {
+    expect(src('src/app/consumer/page.tsx')).toContain('onSelect={onSet}')
     const gps = (s: string) => s.slice(s.indexOf('await locate('), s.indexOf('await locate(') + 900)
     const buyer = gps(src('src/app/consumer/page.tsx')).split('return (\n')[0]
     expect(buyer).toContain("locate(undefined, 'quick')")
     expect(buyer).toContain('onSet(r.fix.lat, r.fix.lng')
-    expect(buyer).not.toContain('setPin(')
     for (const p of ['src/app/farmer/dashboard/page.tsx', 'src/components/moderator/ModeratorFarmerForm.tsx']) {
       expect(gps(src(p)), p).toContain('setPin(r.fix)')
       expect(src(p), p).toContain('await locate()') // a farm's pin stays exact
