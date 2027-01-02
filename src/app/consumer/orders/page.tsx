@@ -4,20 +4,21 @@ import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { useLang } from '@/lib/LanguageContext'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
-import { supabase } from '@/lib/supabase'
+import { useOrderPolling, BUYER_ORDERS_POLL_MS } from '@/lib/useOrderPolling'
 import ComplaintModal from '@/components/consumer/ComplaintModal'
 import OrderFeedbackModal from '@/components/consumer/OrderFeedbackModal'
 import OrderCard, { ConsumerOrder as Order, isResolved, isCompleted } from '@/components/consumer/OrderCard'
 import OrderSearchBox from '@/components/OrderSearchBox'
 import { consumerOrderIndex } from '@/lib/orderSearch'
 import { useOrderSearch } from '@/lib/useOrderSearch'
+import { useSearchHighlight } from '@/lib/useSearchHighlight'
 import CancelOrderModal, { CancelSuccessSheet } from '@/components/consumer/CancelOrderModal'
 import { BasketIcon, CartAlert } from '@/components/consumer/CartParts'
 import { LockIcon, ORDER_PLAIN, ORDER_PRIMARY, OrderLoading, OrderNotice, OrdersHeader, OrdersTabs } from '@/components/consumer/OrderParts'
 
 export default function ConsumerOrdersPage() {
   const { tx, L } = useLang()
-  const { state, consumer, openAuth } = useConsumerAuth()
+  const { state, openAuth } = useConsumerAuth()
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -35,7 +36,7 @@ export default function ConsumerOrdersPage() {
   // breakdown (the platform fee is withheld on a buyer cancel).
   const [cancelledInfo, setCancelledInfo] = useState<{ wasPaid: boolean; refundAmount?: number; platformFeeWithheld?: number; refundFailed?: boolean; refundNeedsCheck?: boolean; depositForfeited?: number } | null>(null)
 
-  // `silent` skips the loading spinner — used by the realtime refetch so a live
+  // `silent` skips the loading spinner — used by the background poll so a live
   // status change updates the list in the background without a visible flash.
   const refresh = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -56,34 +57,14 @@ export default function ConsumerOrdersPage() {
     }
   }, [state.status, refresh])
 
-  // Live order status: subscribe to changes on this buyer's own orders so a
-  // farmer/rider status update (approved, shipped, delivered, cancelled…) shows
-  // up instantly with no refresh. The channel only triggers a refetch; the data
-  // still comes from the secure /api/consumer/orders route.
-  useEffect(() => {
-    if (!consumer?.id) return
-    const channel = supabase
-      .channel(`consumer_orders_${consumer.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders', filter: `consumer_id=eq.${consumer.id}` },
-        () => { void refresh(true) },
-      )
-      .subscribe()
-    return () => { supabase.removeChannel(channel) }
-  }, [consumer?.id, refresh])
-
-  // Safety net for dropped websockets on spotty 4G: refetch when the tab regains focus.
-  useEffect(() => {
-    if (state.status !== 'authenticated') return
-    const refetch = () => { if (document.visibilityState === 'visible') void refresh(true) }
-    document.addEventListener('visibilitychange', refetch)
-    window.addEventListener('focus', refetch)
-    return () => {
-      document.removeEventListener('visibilitychange', refetch)
-      window.removeEventListener('focus', refetch)
-    }
-  }, [state.status, refresh])
+  // Live order status. A farmer/rider update (approved, shipped, delivered,
+  // cancelled…) shows up within half a minute, and at once when the buyer comes
+  // back to the tab. This used to be a Supabase realtime channel plus focus
+  // AND visibilitychange listeners: the channel never fired (`orders` is not
+  // readable with the public key, so realtime delivers nothing for it), and the
+  // two listeners fire together on return, so each return sent the same request
+  // twice. useOrderPolling pauses while the tab is hidden.
+  useOrderPolling(() => refresh(true), state.status === 'authenticated', BUYER_ORDERS_POLL_MS)
 
   // Buyer acknowledges a farmer-declined order — moves it to history.
   const acknowledge = useCallback(async (order: Order) => {
@@ -156,6 +137,7 @@ export default function ConsumerOrdersPage() {
   // Text search narrows the list on screen only; counts above stay whole.
   const { query, setQuery, matches, vocabulary, searching } = useOrderSearch(activeOrders, consumerOrderIndex)
   const shownOrders = activeOrders.filter(matches)
+  const highlightRef = useSearchHighlight(query)
 
   return (
     <main className="min-h-screen bg-gg-surface pb-28">
@@ -186,7 +168,7 @@ export default function ConsumerOrdersPage() {
             <Link href="/consumer" className={ORDER_PRIMARY}>{L('Browse harvests', 'కోతలు చూడండి')}</Link>
           </OrderNotice>
         ) : (
-          <div className="space-y-3">
+          <div ref={highlightRef} className="space-y-3">
             {activeOrders.length === 0 ? (
               <OrderNotice icon={<BasketIcon />} title={L('No active orders', 'ప్రస్తుత ఆర్డర్‌లు లేవు')}>
                 <Link href="/consumer" className={ORDER_PRIMARY}>{L('Browse harvests', 'కోతలు చూడండి')}</Link>

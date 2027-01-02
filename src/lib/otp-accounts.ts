@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isPasswordless } from '@/lib/sellerBuyerLink'
 
 // Maps the account surfaces to their auth tables. All of them store the
 // password in a `password_hash` column (scrypt, see src/lib/password.ts).
@@ -72,4 +73,22 @@ export async function updatePasswordHash(
     .eq('id', account.id)
   if (error) return { ok: false, error: error.message }
   return { ok: true }
+}
+
+/**
+ * Sign-up check: does this number already own a usable account on the surface?
+ * Differs from findAccount for buyers: a consumers_auth row with no password is
+ * one the seller "buyer view" switch created, and signing up on it is how its
+ * owner sets a password (see /api/consumer/register) — so it must not count.
+ */
+export async function hasSignedUpAccount(
+  supabase: SupabaseClient,
+  userType: UserType,
+  phone: string,
+): Promise<boolean> {
+  if (userType === 'consumer') {
+    const { data } = await supabase.from('consumers_auth').select('password_hash').eq('phone', phone).maybeSingle()
+    return !!data && !isPasswordless((data as { password_hash: string | null }).password_hash)
+  }
+  return (await findAccount(supabase, userType, phone)) !== null
 }

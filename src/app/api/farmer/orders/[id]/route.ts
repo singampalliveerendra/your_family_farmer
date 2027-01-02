@@ -2,8 +2,7 @@ import { attachTransportBill } from '@/lib/transportBillServer'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getFarmerSessionFromRequest } from '@/lib/farmer-session'
-import { attachFarmerResolved } from '@/lib/farmerResolve'
-import { attachCargo, attachOrderType, attachTransport } from '@/lib/orderType'
+import { attachOrderExtras } from '@/lib/orderExtras'
 import { FARMER_ORDER_DETAIL_COLUMNS, FARMER_ORDER_RESCHEDULE_COLUMNS, FARMER_ORDER_SELF_COLUMNS } from '@/lib/orderColumns'
 
 export const runtime = 'nodejs'
@@ -53,6 +52,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   }
   if (!data) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
 
-  const [order] = await attachCargo(supabase, await attachTransportBill(supabase, await attachTransport(supabase, await attachOrderType(supabase, await attachFarmerResolved(supabase, [data as unknown as { id: string }])))))
+  // The later-migration columns in one tolerant read (src/lib/orderExtras.ts),
+  // then the transport bill, which lives in its own table.
+  const [order] = await attachTransportBill(supabase, await attachOrderExtras(supabase, [data as unknown as { id: string }], ['resolved', 'type', 'transport', 'cargo']))
   return NextResponse.json({ order })
 }

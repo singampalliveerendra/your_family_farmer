@@ -78,7 +78,7 @@ import {
   clearFarmerLocalSession,
   farmerFetch,
   isFarmerSessionExpired,
-  requireFarmerSession,
+  rememberFarmer,
 } from '@/lib/farmer-auth-client'
 
 type Farmer = {
@@ -403,48 +403,56 @@ export default function FarmerDashboard() {
   }, [])
 
   const loadDashboard = useCallback(async () => {
-    // Cookie-verified: a farmer whose session died must land on the login page,
-    // not on a dashboard whose every action answers "Please log in."
-    const farmerId = await requireFarmerSession()
-    if (!farmerId) return
-
-    // The seller's OWN profile, from the server: since the security fix
+    // No separate session check first: every call below is cookie-verified,
+    // and farmerFetch sends a farmer whose session died to the login page. The
+    // check used to be a whole server round trip before anything else started.
+    //
+    // Everything that needs only the cookie starts at once: the profile, the
+    // orders and the open crop requests. The listings and the area demand
+    // chart need the profile (farmer id, region), so they follow it, together.
+    // Waterfall before: session → profile → listings+orders → demand chart →
+    // crop requests. Now: profile+orders+requests → listings+demand chart.
+    //
+    // The seller's OWN profile comes from the server: since the security fix
     // (2026-11-04) phone, farm address and location are no longer readable
     // with the public key.
-    const profileRes = await farmerFetch('/api/farmer/profile').catch(() => null)
-    const farmerData = profileRes?.ok ? ((await profileRes.json().catch(() => null))?.farmer as Farmer | null) : null
+    const profileP = farmerFetch('/api/farmer/profile')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j?.farmer ?? null) as Farmer | null)
+      .catch(() => null)
+    const ordersP = loadOrders()
+    // The individual open requests behind the demand bars. Through the server:
+    // buyers' phones are no longer public (security fix).
+    const intentsP = farmerFetch('/api/farmer/demand-requests')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j?.requests ?? []) as DemandRequest[])
+      .catch(() => [] as DemandRequest[])
 
+    const farmerData = await profileP
     if (!farmerData) { setNotFound(true); setLoading(false); return }
+    // Keep the cached seller id in step with the cookie (the produce screens
+    // read it), as the old session check did.
+    rememberFarmer(farmerData.id, farmerData.slug)
     setFarmer(farmerData)
 
+    // Demand vs supply across the whole area (all farmers' orders + intents vs
+    // all farmers' available produce), computed server-side with the service
+    // role. Below the fold, so it fills in on its own and never holds the page.
+    void fetch(`/api/demand-supply?region=${encodeURIComponent(farmerData.region_slug)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => setSupplyDemand(((json?.crops ?? []) as CropBalance[]).slice(0, 6)))
+      .catch(() => setSupplyDemand([]))
+    void intentsP.then(setDemandRequests)
+
+    // Full (lightweight) listing rows so the dashboard can show them inline
+    // with a quick suspend/resume; the active-listings count is derived below.
     // Orders come from the authenticated route (see loadOrders); listings
     // still read the public catalogue with the anon key.
     const [listingsRes] = await Promise.all([
-      // Full (lightweight) listing rows so the dashboard can show them inline
-      // with a quick suspend/resume; the active-listings count is derived below.
       supabase.from('produce_listings').select('id, name, emoji, status, price_tier_1_price, unit, stock_qty, rating_avg, review_count').eq('farmer_id', farmerData.id).order('created_at', { ascending: false }),
-      loadOrders(),
+      ordersP,
     ])
-
     setListings((listingsRes.data ?? []) as DashboardListing[])
-
-    // Demand vs supply across the whole area (all farmers' orders + intents vs
-    // all farmers' available produce), computed server-side with the service role.
-    const dsRes = await fetch(
-      `/api/demand-supply?region=${encodeURIComponent(farmerData.region_slug)}`,
-    ).catch(() => null)
-    if (dsRes?.ok) {
-      const json = await dsRes.json().catch(() => ({}))
-      setSupplyDemand(((json.crops ?? []) as CropBalance[]).slice(0, 6))
-    } else {
-      setSupplyDemand([])
-    }
-
-    // The individual open requests behind those demand bars.
-    // Through the server: buyers' phones are no longer public (security fix).
-    const intentsRes = await farmerFetch('/api/farmer/demand-requests').catch(() => null)
-    const intents = intentsRes?.ok ? (await intentsRes.json().catch(() => null))?.requests : null
-    setDemandRequests((intents ?? []) as DemandRequest[])
 
     setLoading(false)
   }, [loadOrders])

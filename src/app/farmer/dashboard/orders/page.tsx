@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { useOrderPolling } from '@/lib/useOrderPolling'
 import { useLang } from '@/lib/LanguageContext'
@@ -12,9 +12,11 @@ import OrderReportSheet from '@/components/farmer/OrderReportSheet'
 import OrderSearchBox from '@/components/OrderSearchBox'
 import { farmerOrderIndex } from '@/lib/orderSearch'
 import { useOrderSearch } from '@/lib/useOrderSearch'
+import { useSearchHighlight } from '@/lib/useSearchHighlight'
 import { farmerFetch, isFarmerSessionExpired, requireFarmerSession } from '@/lib/farmer-auth-client'
-import { formatQty } from '@/lib/saleStep'
-import BackButton from '@/components/BackButton'
+import { CalendarIcon, ORDER_PLAIN, OrderLine, OrderLoading, OrderNotice, OrdersHeader, OrderTag, ReceiptIcon } from '@/components/consumer/OrderParts'
+import { OrderBox, OrderLinkButton, OrderSummary } from '@/components/farmer/SellerOrderParts'
+import { BoxIcon, BTN_OUTLINE, rupees, SELLER_CARD, SELLER_NOTE } from '@/components/farmer/SellerParts'
 import AggregatorOrdersTabs from '@/components/aggregator/OrdersTabs'
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'shipped' | 'completed' | 'declined' | 'cancelled'
@@ -386,6 +388,7 @@ function OrdersPageInner() {
   // Text search (either language, either script) narrows what the chips,
   // revenue and list below show. Empty query → nothing is filtered.
   const { query, setQuery, matches, vocabulary, searching } = useOrderSearch(orders, farmerOrderIndex)
+  const highlightRef = useSearchHighlight(query)
 
   const start = timeStart()
   const filtered = orders.filter((o) => {
@@ -422,63 +425,46 @@ function OrdersPageInner() {
   ]
 
   return (
-    <main className="min-h-screen bg-gray-50 pb-16">
-      {/* Header */}
-      <div className="bg-green-900 px-4 pt-6 pb-10">
-        <div className="flex items-start justify-between gap-3">
-          <BackButton fallback="/farmer/dashboard" className="mb-4" />
-          {/* View report → opens the on-screen report, where the farmer can
-              then download the PDF. */}
-          <button
-            onClick={() => setShowReport(true)}
-            disabled={reportCount === 0}
-            className="flex items-center gap-1.5 bg-green-800 text-white text-xs font-bold px-3 py-2 rounded-xl active:bg-green-700 disabled:opacity-50"
-          >
-            📄 {L('View report', 'రిపోర్ట్ చూడండి')}
-          </button>
-        </div>
-        <h1 className="text-white text-xl font-extrabold leading-tight">
-          {L('Orders', 'ఆర్డర్లు')}
-        </h1>
-        <p className="text-green-400 text-sm mt-1">
-          {L('All your orders in one place', 'మీ అన్ని ఆర్డర్లు ఒకే చోట')}
-        </p>
-        {/* Aggregators: received ↔ bought (2026-11-06). Nothing for farmers. */}
-        <AggregatorOrdersTabs active="received" />
-      </div>
+    <main className="min-h-screen bg-gg-surface pb-28 text-gg-primary">
+      <OrdersHeader title={L('Orders', 'ఆర్డర్లు')} fallback="/farmer/dashboard" />
 
-      <div className="px-4 -mt-5 space-y-4">
+      <div className="mx-auto max-w-lg space-y-3.5 px-4 pt-4">
+        {/* Aggregators: received ↔ bought (2026-11-06). Nothing for farmers. */}
+        <AggregatorOrdersTabs active="received" shop />
+
         {/* Text search — buyer, phone, crop, order no., status; Telugu or
             Telugu typed in English letters. */}
         {!loading && orders.length > 0 && (
-          <OrderSearchBox value={query} onChange={setQuery} matchCount={filtered.length} vocabulary={vocabulary} />
+          <OrderSearchBox shop value={query} onChange={setQuery} matchCount={filtered.length} vocabulary={vocabulary} />
         )}
 
         {/* Status filter — scrollable chips with live counts */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-3">
-          <div className="flex gap-2 overflow-x-auto scrollbar-hide">
-            {STATUS_CHIPS.map(({ key, label }) => (
-              <button
-                key={key}
-                onClick={() => setStatusFilter(key)}
-                className={`flex-shrink-0 px-3 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
-                  statusFilter === key ? 'bg-green-700 text-white' : 'bg-gray-100 text-gray-600 active:bg-gray-200'
-                }`}
-              >
-                {label} <span className={statusFilter === key ? 'text-green-200' : 'text-gray-400'}>({countFor(key)})</span>
-              </button>
-            ))}
-          </div>
+        <div role="group" aria-label={L('Order status', 'ఆర్డర్ స్థితి')} className="-mx-4 flex gap-2 overflow-x-auto px-4 scrollbar-hide">
+          {STATUS_CHIPS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={statusFilter === key}
+              onClick={() => setStatusFilter(key)}
+              className={`min-h-[44px] flex-shrink-0 whitespace-nowrap rounded-full border px-4 text-[14px] font-semibold tabular-nums ${
+                statusFilter === key ? 'border-gg-primary bg-gg-primary text-white' : 'border-gg-line bg-white text-gg-primary active:bg-gg-surface-low'
+              }`}
+            >
+              {label} ({countFor(key)})
+            </button>
+          ))}
         </div>
 
         {/* Time filter */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-3 flex gap-2">
+        <div role="group" aria-label={L('Dates', 'తేదీలు')} className="grid grid-cols-4 rounded-xl bg-gg-surface-mid p-1">
           {TIME_CHIPS.map(({ key, label }) => (
             <button
               key={key}
+              type="button"
+              aria-pressed={timeFilter === key}
               onClick={() => setTimeFilter(key)}
-              className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-colors ${
-                timeFilter === key ? 'bg-green-700 text-white' : 'bg-gray-100 text-gray-600 active:bg-gray-200'
+              className={`min-h-[44px] rounded-lg px-1 text-[13px] leading-tight ${
+                timeFilter === key ? 'bg-white font-bold text-gg-primary shadow-sm' : 'font-medium text-gg-muted active:bg-gg-surface-low'
               }`}
             >
               {label}
@@ -486,41 +472,38 @@ function OrdersPageInner() {
           ))}
         </div>
 
-        {/* Revenue summary */}
-        {revenue > 0 && (
-          <div className="bg-green-50 border border-green-200 rounded-2xl p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-green-700 uppercase tracking-wide">
-                {tx.totalRevenue}
-              </p>
-              <p className="text-3xl font-black text-green-800 mt-0.5">₹{revenue}</p>
-            </div>
-            <div className="text-4xl">💰</div>
+        {/* Revenue of the orders below + the report, where the farmer can then
+            download the PDF. */}
+        {!loading && (
+          <div className={revenue > 0 ? `${SELLER_CARD} flex items-center justify-between gap-3` : 'flex justify-end'}>
+            {revenue > 0 && (
+              <div className="min-w-0">
+                <p className={SELLER_NOTE}>{tx.totalRevenue}</p>
+                <p className="gg-serif mt-0.5 text-[26px] font-semibold leading-tight tabular-nums">{rupees(revenue)}</p>
+              </div>
+            )}
+            <button type="button" onClick={() => setShowReport(true)} disabled={reportCount === 0} className={`${BTN_OUTLINE} flex-shrink-0`}>
+              <ReceiptIcon /> {L('View report', 'రిపోర్ట్ చూడండి')}
+            </button>
           </div>
         )}
 
         {/* Order list */}
         {loading ? (
-          <div className="text-center py-16">
-            <div className="w-10 h-10 border-4 border-green-700 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-gray-500 text-sm mt-3">{tx.loadingLabel}</p>
-          </div>
+          <OrderLoading />
         ) : filtered.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="text-5xl mb-3">📭</div>
-            <p className="font-semibold text-gray-500 text-sm">
-              {searching
-                ? L('No orders match your search', 'మీ వెతుకుటకు సరిపోయే ఆర్డర్లు లేవు')
-                : L('No orders here', 'ఇక్కడ ఆర్డర్లు లేవు')}
-            </p>
+          <OrderNotice
+            icon={<BoxIcon />}
+            title={searching
+              ? L('No orders match your search', 'మీ వెతుకుటకు సరిపోయే ఆర్డర్లు లేవు')
+              : L('No orders here', 'ఇక్కడ ఆర్డర్లు లేవు')}
+          >
             {searching && (
-              <button onClick={() => setQuery('')} className="mt-3 text-green-700 text-sm underline font-semibold">
-                {L('Clear search', 'వెతుకుట తీసివేయండి')}
-              </button>
+              <button type="button" onClick={() => setQuery('')} className={ORDER_PLAIN}>{L('Clear search', 'వెతుకుట తీసివేయండి')}</button>
             )}
-          </div>
+          </OrderNotice>
         ) : (
-          <div className="space-y-3">
+          <div ref={highlightRef} className="space-y-3">
             {filtered.map((order) =>
               isActionable(order) ? (
                 <OrderCard
@@ -588,19 +571,10 @@ export default function OrdersPage() {
 /* ─── Read-only history card (terminal orders) ─────────────────── */
 function HistoryCard({ order }: { order: Order }) {
   const { tx, L } = useLang()
-  const router = useRouter()
-  const openDetails = () => router.push(`/farmer/dashboard/orders/${order.id}`)
   const isApproved = order.status === 'approved'
   const isCancelled = order.status === 'cancelled'
   const isDelivery = order.delivery_type === 'home_delivery'
   const isCourier = order.delivery_type === 'courier'
-
-  const timeStr = new Date(order.created_at).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 
   const stamp = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
@@ -610,129 +584,64 @@ function HistoryCard({ order }: { order: Order }) {
   const completion = !isApproved ? null
     // Closed with "Mark as resolved" rather than the buyer's code — say so.
     : order.farmer_resolved_at
-      ? { text: `${L('✓ Marked resolved by you', '✓ మీరు పూర్తయినట్లు గుర్తించారు')} · ${stamp(order.farmer_resolved_at)}`, cls: 'text-green-700' }
+      ? `${L('✓ Marked resolved by you', '✓ మీరు పూర్తయినట్లు గుర్తించారు')} · ${stamp(order.farmer_resolved_at)}`
     : isShippedFlow
       ? order.received_at
-        ? { text: `${L('✓ Received', '✓ అందుకున్నారు')} · ${stamp(order.received_at)}`, cls: 'text-green-700' }
+        ? `${L('✓ Received', '✓ అందుకున్నారు')} · ${stamp(order.received_at)}`
         : order.shipped_at
-          ? { text: `${L('🚚 Shipped', '🚚 షిప్ చేయబడింది')} · ${stamp(order.shipped_at)}`, cls: 'text-amber-700' }
+          ? `${L('Shipped', 'షిప్ చేశారు')} · ${stamp(order.shipped_at)}`
           : null
       : order.collected_at
-        ? { text: `${L('✓ Picked up', '✓ తీసుకువెళ్ళారు')} · ${stamp(order.collected_at)}`, cls: 'text-green-700' }
+        ? `${L('✓ Picked up', '✓ తీసుకువెళ్ళారు')} · ${stamp(order.collected_at)}`
         : null
 
   return (
-    <div className={`rounded-2xl border overflow-hidden ${isApproved ? 'border-green-200 bg-white' : 'border-gray-200 bg-gray-50'}`}>
-      <div className="p-3 space-y-1.5">
-        {/* Tapping the order summary opens the full order details page. */}
-        <div onClick={openDetails} role="button" className="cursor-pointer space-y-1.5 active:opacity-70">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <p className="font-extrabold text-gray-900 text-sm leading-tight">
-                  {order.buyer_name || '—'}
-                </p>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  isApproved ? 'bg-green-100 text-green-800'
-                    : isCancelled ? 'bg-gray-200 text-gray-700'
-                    : 'bg-red-100 text-red-700'
-                }`}>
-                  {isApproved ? tx.statusApproved
-                    : isCancelled ? L('Cancelled by buyer', 'కొనుగోలుదారు రద్దు చేశారు')
-                    : tx.statusDeclined}
-                </span>
-              </div>
-              {order.buyer_phone && (
-                <a
-                  href={`tel:+91${order.buyer_phone}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-xs font-semibold text-green-700"
-                >
-                  📞 +91 {order.buyer_phone}
-                </a>
-              )}
-            </div>
-            <div className="flex flex-col items-end flex-shrink-0 mt-0.5">
-              <span className="text-[11px] text-gray-400 whitespace-nowrap">
-                {timeStr}
-              </span>
-              {order.order_code && (
-                <span className="text-[10px] font-mono font-semibold text-gray-400 whitespace-nowrap">
-                  {order.order_code}
-                </span>
-              )}
-            </div>
-          </div>
+    <article className={`${SELLER_CARD} space-y-3`}>
+      <OrderSummary
+        order={order}
+        when={stamp(order.created_at)}
+        struck={!isApproved}
+        status={isApproved
+          ? <OrderTag tone="ok">{L('Resolved', 'పరిష్కరించబడింది')}</OrderTag>
+          : isCancelled
+            ? <OrderTag tone="plain">{L('Cancelled by buyer', 'కొనుగోలుదారు రద్దు చేశారు')}</OrderTag>
+            : <OrderTag tone="bad">{L('Declined', 'తిరస్కరించారు')}</OrderTag>}
+      >
+        {/* Completion status + date (picked up / shipped / received). */}
+        {completion && <p className="text-[14px] font-semibold leading-snug text-gg-success">{completion}</p>}
+      </OrderSummary>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-sm">
-            <span className="font-semibold text-gray-800">{order.produce_name || '—'}</span>
-            <span className="text-gray-300">·</span>
-            <span className="text-gray-600">{formatQty(order.quantity)} {order.unit || 'kg'}</span>
-            {order.total_price != null && order.total_price > 0 && (
-              <>
-                <span className="text-gray-300">·</span>
-                <span className="font-bold text-green-700">₹{order.total_price}</span>
-              </>
-            )}
-          </div>
+      {/* Approved (resolved) orders: the pickup/delivery date is shown
+          read-only. The order is done, so there's nothing left to reschedule. */}
+      {isApproved && order.fulfillment_date && (
+        <OrderLine icon={<CalendarIcon />}>
+          {isDelivery ? tx.deliveryDateLabel : tx.pickupDateLabel}:{' '}
+          <span className="font-semibold">
+            {new Date(order.fulfillment_date).toLocaleString('en-IN', {
+              day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+            })}
+          </span>
+        </OrderLine>
+      )}
 
-          {order.pickup_location && (
-            <p className="text-xs text-gray-500">📍 {order.pickup_location}</p>
+      {/* Declined orders: show the reason and the refund status to the farmer */}
+      {!isApproved && order.decline_reason && (
+        <p className="text-[14px] leading-snug text-gg-muted">
+          <span className="font-semibold text-gg-primary">{L('Reason:', 'కారణం:')}</span> {order.decline_reason}
+        </p>
+      )}
+      {!isApproved && (order.refund_status || (order.refund_amount ?? 0) > 0) && (
+        <OrderBox tone="ok" title={L('Refund initiated to customer', 'కస్టమర్‌కు రీఫండ్ ప్రారంభమైంది')}>
+          {rupees(order.refund_amount ?? order.total_price ?? 0)} · {L('reflects in 3–5 business days', '3–5 పని దినాలలో జమ అవుతుంది')}
+          {order.refunded_at && (
+            <> · {new Date(order.refunded_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</>
           )}
+        </OrderBox>
+      )}
 
-          {/* Pickup contact — whoever the buyer said would actually collect.
-              Shown only when it differs from buyer_phone, which is already on
-              the card above. */}
-          {order.pickup_phone && order.pickup_phone !== order.buyer_phone && (
-            <p className="text-xs text-gray-500">
-              📞 <a href={`tel:${order.pickup_phone}`} className="text-blue-700 underline">+91 {order.pickup_phone}</a>
-            </p>
-          )}
-
-          {/* Completion status + date (picked up / shipped / received). */}
-          {completion && (
-            <p className={`text-xs font-bold ${completion.cls}`}>{completion.text}</p>
-          )}
-
-          <p className="text-[11px] font-semibold text-green-700 pt-0.5">
-            {L('View full details', 'పూర్తి వివరాలు చూడండి')} →
-          </p>
-        </div>
-
-        {/* Approved (resolved) orders: the pickup/delivery date is shown
-            read-only. The order is done, so there's nothing left to reschedule —
-            the editable picker is intentionally gone here. */}
-        {isApproved && order.fulfillment_date && (
-          <p className="text-[11px] text-gray-500">
-            📅 {isDelivery ? tx.deliveryDateLabel : tx.pickupDateLabel}:{' '}
-            <span className="font-semibold text-gray-700">
-              {new Date(order.fulfillment_date).toLocaleString('en-IN', {
-                day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-              })}
-            </span>
-          </p>
-        )}
-
-        {/* Declined orders: show the reason and the refund status to the farmer */}
-        {!isApproved && order.decline_reason && (
-          <p className="text-xs text-gray-600 leading-snug">
-            <span className="font-semibold">{L('Reason', 'కారణం:')}</span> {order.decline_reason}
-          </p>
-        )}
-        {!isApproved && (order.refund_status || (order.refund_amount ?? 0) > 0) && (
-          <div className="mt-1 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1.5">
-            <p className="text-xs font-bold text-green-800 flex items-center gap-1">
-              {L('💸 Refund initiated to customer', 'రీఫండ్ ప్రారంభమైంది')}
-            </p>
-            <p className="text-[11px] text-gray-600 leading-snug mt-0.5">
-              ₹{order.refund_amount ?? order.total_price ?? 0} · reflects in 3–5 business days
-              {order.refunded_at && (
-                <> · {new Date(order.refunded_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</>
-              )}
-            </p>
-          </div>
-        )}
+      <div className="flex">
+        <OrderLinkButton href={`/farmer/dashboard/orders/${order.id}`}>{L('Full details', 'పూర్తి వివరాలు')}</OrderLinkButton>
       </div>
-    </div>
+    </article>
   )
 }

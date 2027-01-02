@@ -9,7 +9,7 @@ import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import { useLang } from '@/lib/LanguageContext'
 import { localizeName, localizeUnit } from '@/lib/localizeName'
 import { compressImage } from '@/lib/imageCompress'
-import { DEFAULT_DELIVERY_BASE_FEE, DEFAULT_DELIVERY_EXTRA_FEE } from '@/lib/delivery-fee'
+import { DEFAULT_CART_SETTINGS, cachedCartSettings, idSetKey } from '@/lib/cartSettings'
 import { formatPickupSlots, type PickupSchedule, type PickupPhones } from '@/lib/pickup-slots'
 
 // ── RAZORPAY (disabled 2026-09-18) ── Checkout script, types and loader.
@@ -650,38 +650,28 @@ export function CartSheet({
   const [confirmingPay, setConfirmingPay] = useState(false)
   const [onlinePaid, setOnlinePaid] = useState(false)
 
-  // Global platform fee (moderator commission), added on top of each farmer
-  // group's subtotal. 0 unless a moderator has set one.
-  const [platformFeePercent, setPlatformFeePercent] = useState(0)
+  // Moderator-set numbers, all from the one platform_settings row, read ONCE
+  // (it used to be three reads of the same row) and shared across cart visits
+  // for a few minutes — src/lib/cartSettings.ts. Display only: the server
+  // re-reads them at placement and is the authority.
+  //  - platform fee (moderator commission) on top of each farmer group, 0 unless set
+  //  - delivery: base once per checkout + extra per farmer beyond the first
+  //  - part-paid COD deposit %, disclosed before the buyer commits (0 = full cash)
+  const [platformFeePercent, setPlatformFeePercent] = useState(DEFAULT_CART_SETTINGS.platformFeePercent)
+  const [deliveryBase, setDeliveryBase] = useState(DEFAULT_CART_SETTINGS.deliveryBase)
+  const [deliveryExtra, setDeliveryExtra] = useState(DEFAULT_CART_SETTINGS.deliveryExtra)
   useEffect(() => {
-    supabase
-      .from('platform_settings')
-      .select('fee_percent')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        const p = Number(data?.fee_percent)
-        if (Number.isFinite(p) && p > 0) setPlatformFeePercent(p)
-      })
-  }, [])
-
-  // Moderator-set delivery charges. base is charged once per checkout; extra is
-  // added for each farmer beyond the first. Read for display only — the server
-  // is authoritative at placement. Falls back to the launch defaults.
-  const [deliveryBase, setDeliveryBase] = useState(DEFAULT_DELIVERY_BASE_FEE)
-  const [deliveryExtra, setDeliveryExtra] = useState(DEFAULT_DELIVERY_EXTRA_FEE)
-  useEffect(() => {
-    supabase
-      .from('platform_settings')
-      .select('delivery_base_fee, delivery_extra_fee')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        const b = Number(data?.delivery_base_fee)
-        const e = Number(data?.delivery_extra_fee)
-        if (Number.isFinite(b) && b >= 0) setDeliveryBase(b)
-        if (Number.isFinite(e) && e >= 0) setDeliveryExtra(e)
-      })
+    let cancelled = false
+    void cachedCartSettings((columns) =>
+      supabase.from('platform_settings').select(columns).eq('id', 1).maybeSingle() as unknown as PromiseLike<{ data: Record<string, unknown> | null; error: { message: string } | null }>,
+    ).then((st) => {
+      if (cancelled) return
+      setPlatformFeePercent(st.platformFeePercent)
+      setDeliveryBase(st.deliveryBase)
+      setDeliveryExtra(st.deliveryExtra)
+      setCodDepositPercent(st.codDepositPercent)
+    })
+    return () => { cancelled = true }
   }, [])
 
   // A fresh checkout (empty cart → new items) must get a new checkout id, so an
@@ -797,7 +787,7 @@ export function CartSheet({
   // No buyer location, or no farm point → cargo, to be safe (cargoNeeded).
   const savedBuyer = useSavedBuyer()
   const [farmAreaById, setFarmAreaById] = useState<Record<string, { lat: number; lng: number }>>({})
-  const cargoFarmerKey = [...new Set(items.filter((i) => i.courierType === 'cargo').map((i) => i.farmerId).filter(Boolean))].sort().join(',')
+  const cargoFarmerKey = idSetKey(items.filter((i) => i.courierType === 'cargo').map((i) => i.farmerId))
   useEffect(() => {
     if (!cargoFarmerKey) return
     let cancelled = false
@@ -812,53 +802,44 @@ export function CartSheet({
   // (UPI ID / QR are no longer read: buyers pay online through Cashfree, and
   // since the security fix (2026-11-04) those columns are not public. Asking
   // for them here would fail the WHOLE read and lose the cash setting too.)
+  // Keyed on the farmer set, not `items`: a quantity tap must not re-query
+  // (src/lib/cartSettings.ts → idSetKey).
+  const cartFarmerKey = idSetKey(items.map((i) => i.farmerId))
   useEffect(() => {
-    const farmerIds = [...new Set(items.map((i) => i.farmerId).filter(Boolean))]
-    if (farmerIds.length === 0) return
+    if (!cartFarmerKey) return
+    let cancelled = false
     supabase
       .from('farmers')
       .select('id, cod_enabled')
-      .in('id', farmerIds)
+      .in('id', cartFarmerKey.split(','))
       .then(({ data }) => {
-        if (!data) return
+        if (cancelled || !data) return
         const codMap: Record<string, boolean> = {}
         for (const f of data) codMap[f.id] = f.cod_enabled === true
         setLiveCodEnabled(codMap)
       })
-  }, [items])
-
-  // Part-paid COD: how much of the bill the buyer prepays online. Read here only
-  // to DISCLOSE the amount before they commit — the server recomputes it at
-  // placement and is the authority. 0 (or an unmigrated column) means the old
-  // full-cash COD, and nothing extra is shown.
-  useEffect(() => {
-    supabase
-      .from('platform_settings')
-      .select('cod_deposit_percent')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        const pct = Number(data?.cod_deposit_percent)
-        setCodDepositPercent(Number.isFinite(pct) && pct > 0 ? pct : 0)
-      })
-  }, [])
+    return () => { cancelled = true }
+  }, [cartFarmerKey])
 
   // Fetch each produce's allowed fulfillment mode (delivery_mode) so the
   // delivery choice below can be limited to what the farmer permits per produce.
+  // Keyed on the produce set for the same reason as above.
+  const cartListingKey = idSetKey(items.map((i) => i.listingId))
   useEffect(() => {
-    const listingIds = [...new Set(items.map((i) => i.listingId).filter(Boolean))]
-    if (listingIds.length === 0) { setDeliveryModes({}); return }
+    if (!cartListingKey) { setDeliveryModes({}); return }
+    let cancelled = false
     supabase
       .from('produce_listings')
       .select('id, delivery_mode')
-      .in('id', listingIds)
+      .in('id', cartListingKey.split(','))
       .then(({ data }) => {
-        if (!data) return
+        if (cancelled || !data) return
         const map: Record<string, string> = {}
         for (const l of data) map[l.id] = (l.delivery_mode as string | null) ?? 'both'
         setDeliveryModes(map)
       })
-  }, [items])
+    return () => { cancelled = true }
+  }, [cartListingKey])
 
   useEffect(() => {
     setName(info.name)

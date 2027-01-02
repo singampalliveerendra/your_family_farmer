@@ -7,6 +7,7 @@ import { retailRows } from '@/lib/wholesaleVisibility'
 import { readWithSellingUntil, sellerOpen } from '@/lib/sellerVisibility'
 import { pickTranslations } from '@/lib/textTranslations'
 import { sweepFeedAfterResponse } from '@/lib/translateAfterSave'
+import { feedSideReads } from '@/lib/feedSideReads'
 
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
@@ -53,19 +54,24 @@ export async function GET(request: NextRequest) {
   const produce = retailRows(allProduce)
   if (!produce?.length) return NextResponse.json([], { headers: { 'Cache-Control': FEED_CACHE } })
 
-  const farmerIds = [...new Set(produce.map((p) => p.farmer_id))]
+  // Sellers, rough farm areas and purchase counts, all at once
+  // (src/lib/feedSideReads.ts) — they used to be three round trips in a row.
+  const { sellers: { data: farmers, checked }, areas, counts } = await feedSideReads(produce, {
+    sellers: (farmerIds) => readWithSellingUntil((withVis) => (supabase
+      .from('farmers')
+      // No phone, pickup-point phones or exact location: since the security fix
+      // (2026-11-04) those are not public. Distance uses the village instead.
+      .select(withVis ? 'id, name, village, slug, method, region_slug, pickup_locations, pickup_slots, account_type, selling_until' : 'id, name, village, slug, method, region_slug, pickup_locations, pickup_slots, account_type')
+      .in('id', farmerIds)
+      .eq('active', true)) as unknown as PromiseLike<{ data: Array<{ id: string; account_type?: string | null; selling_until?: string | null } & Record<string, unknown>> | null; error: { message: string } | null }>),
+    // A rough farm point (~5 km grid, never the exact farm) for the buyer's
+    // distance and "delivers here?" — src/lib/farmArea.ts (2026-11-05). Read
+    // with the service role, so it cannot share the public sellers query.
+    areas: farmAreas,
+    // Popularity count for the consumer "sort by Purchases" option.
+    counts: purchaseCountsFor,
+  })
 
-  const { data: farmers, checked } = await readWithSellingUntil((withVis) => (supabase
-    .from('farmers')
-    // No phone, pickup-point phones or exact location: since the security fix
-    // (2026-11-04) those are not public. Distance uses the village instead.
-    .select(withVis ? 'id, name, village, slug, method, region_slug, pickup_locations, pickup_slots, account_type, selling_until' : 'id, name, village, slug, method, region_slug, pickup_locations, pickup_slots, account_type')
-    .in('id', farmerIds)
-    .eq('active', true)) as unknown as PromiseLike<{ data: Array<{ id: string; account_type?: string | null; selling_until?: string | null } & Record<string, unknown>> | null; error: { message: string } | null }>)
-
-  // A rough farm point (~5 km grid, never the exact farm) for the buyer's
-  // distance and "delivers here?" — src/lib/farmArea.ts (2026-11-05).
-  const areas = await farmAreas((farmers ?? []).map((f) => f.id as string))
   // An aggregator without a live Selling plan is not shown to buyers
   // (src/lib/sellerVisibility.ts); selling_until itself is not sent on.
   const now = new Date()
@@ -77,8 +83,6 @@ export async function GET(request: NextRequest) {
     .map((p) => ({ ...p, farmer: farmerMap[p.farmer_id] ?? null }))
     .filter((p) => p.farmer !== null)
 
-  // Popularity count for the consumer "sort by Purchases" option.
-  const counts = await purchaseCountsFor(result.map((p) => p.id as string))
   // The cards show only the name and variety, so only those copies are sent:
   // the long description copies stay on the produce page.
   const withCounts = result.map((p) => ({

@@ -6,6 +6,7 @@ import { normalizePhone } from '@/lib/phone'
 import { rateLimit } from '@/lib/rate-limit'
 import { USER_TYPES, type UserType } from '@/lib/otp-accounts'
 import { MAX_OTP_ATTEMPTS, otpMatches } from '@/lib/otp'
+import { createSignupToken, isSignupOtpUserType } from '@/lib/signupOtp'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,9 +25,11 @@ export async function POST(req: NextRequest) {
   const phone = normalizePhone((body as { phone?: unknown }).phone as string)
   const userType = (body as { userType?: unknown }).userType as UserType
   const otp = String((body as { otp?: unknown }).otp ?? '').replace(/\D/g, '')
+  const purpose = (body as { purpose?: unknown }).purpose === 'signup' ? 'signup' : 'forgot_password'
 
   if (!phone) return err('Enter a valid 10-digit phone number.', 400)
   if (!USER_TYPES.includes(userType)) return err('Invalid request.', 400)
+  if (purpose === 'signup' && !isSignupOtpUserType(userType)) return err('Invalid request.', 400)
   if (otp.length < 4 || otp.length > 8) {
     return err(tr(lang, 'Incorrect OTP, try again', 'తప్పు OTP, మళ్ళీ ప్రయత్నించండి'), 400)
   }
@@ -50,7 +53,7 @@ export async function POST(req: NextRequest) {
     .select('id, code_hash, expires_at, used, attempts')
     .eq('phone', phone)
     .eq('user_type', userType)
-    .eq('purpose', 'forgot_password')
+    .eq('purpose', purpose)
     .eq('used', false)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -78,6 +81,17 @@ export async function POST(req: NextRequest) {
       .update({ attempts: attempts + 1 })
       .eq('id', session.id)
     return err(tr(lang, 'Incorrect OTP, try again', 'తప్పు OTP, మళ్ళీ ప్రయత్నించండి'), 400)
+  }
+
+  // Sign-up: burn the code and hand back the stateless "phone verified" pass
+  // that /api/consumer/register and /api/auth/register require.
+  if (purpose === 'signup' && isSignupOtpUserType(userType)) {
+    const { error: burnErr } = await supabase.from('otp_sessions').update({ used: true }).eq('id', session.id)
+    if (burnErr) {
+      console.error('[YFF otp/verify] signup burn failed:', burnErr.message)
+      return err('Something went wrong. Please try again.', 500)
+    }
+    return NextResponse.json({ ok: true, signupToken: createSignupToken(phone, userType) })
   }
 
   // OTP good → burn it and issue a short-lived reset token.

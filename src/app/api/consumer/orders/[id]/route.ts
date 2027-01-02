@@ -1,8 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getConsumerSessionFromRequest } from '@/lib/session'
-import { attachFarmerResolved } from '@/lib/farmerResolve'
-import { attachOrderType } from '@/lib/orderType'
+import { attachOrderExtras } from '@/lib/orderExtras'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -91,12 +90,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     .maybeSingle()
   if (rs) reschedule = rs as typeof reschedule
 
-  // Whether the farmer closed it without the buyer's code. Same tolerant read:
-  // scripts/farmer-resolve-migration.sql may not have run.
-  const [resolved] = await attachFarmerResolved(supabase, [{ id: order.id as string }])
-  const [typed] = await attachOrderType(supabase, [{ id: order.id as string }])
+  // Whether the farmer closed it without the buyer's code, and retail or
+  // wholesale: one tolerant read for both (src/lib/orderExtras.ts), since
+  // either migration may not have run.
+  const [extra] = await attachOrderExtras(supabase, [{ id: order.id as string }], ['resolved', 'type'])
 
   return NextResponse.json({
-    order: { ...order, ...reschedule, farmer_resolved_at: resolved.farmer_resolved_at ?? null, order_type: typed.order_type ?? 'retail', farmer, rider, my_review: myReview },
+    order: { ...order, ...reschedule, farmer_resolved_at: extra.farmer_resolved_at ?? null, order_type: extra.order_type ?? 'retail', farmer, rider, my_review: myReview },
   })
 }

@@ -20,6 +20,12 @@ import { useEffect, useRef } from 'react'
 // while the tab is hidden means a backgrounded dashboard costs nothing.
 const DEFAULT_INTERVAL_MS = 25_000
 
+/** The buyer's orders list: slower than a farmer's, since nothing the buyer
+ *  must act on in seconds arrives there. */
+export const BUYER_ORDERS_POLL_MS = 30_000
+/** One active order the buyer is watching (the tracker timeline). */
+export const BUYER_ORDER_DETAIL_POLL_MS = 15_000
+
 /**
  * Calls `onTick` every `intervalMs` while the tab is visible, and once
  * immediately whenever the tab becomes visible again (so a farmer returning to

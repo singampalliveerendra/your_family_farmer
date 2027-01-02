@@ -13,7 +13,9 @@ type AuthState =
   | { status: 'anonymous'; consumer: null }
 
 type LoginPayload = { phone: string; password: string }
-type RegisterPayload = { name: string; phone: string; password: string }
+// signupToken: the WhatsApp phone-verification pass, required by the register
+// route only while NEXT_PUBLIC_SIGNUP_OTP is on.
+type RegisterPayload = { name: string; phone: string; password: string; signupToken?: string }
 type AuthResult =
   | { ok: true }
   | { ok: false; error: string; suspended?: boolean; suspendedReason?: string | null; notRegistered?: boolean }

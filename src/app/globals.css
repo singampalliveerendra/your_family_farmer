@@ -81,6 +81,12 @@ body {
   letter-spacing: -0.01em;
 }
 
+/* Orders-page search words (src/lib/useSearchHighlight.ts) */
+::highlight(order-search) {
+  background-color: #fde047;
+  color: #111827;
+}
+
 /* The server's words are in the other language: keep the layout and photos,
    leave the words unpainted until the app has switched them (script in
    src/lib/defaultLang.ts, removed by src/lib/LanguageContext.tsx). */

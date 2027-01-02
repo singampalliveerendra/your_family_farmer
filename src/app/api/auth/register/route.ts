@@ -5,6 +5,7 @@ import { hashPassword } from '@/lib/password'
 import { normalizePhone } from '@/lib/phone'
 import { setFarmerSessionCookie } from '@/lib/farmer-session'
 import { rateLimit } from '@/lib/rate-limit'
+import { signupOtpError } from '@/lib/signupOtp'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -38,6 +39,17 @@ export async function POST(req: NextRequest) {
   }
   if (password.length > 128) {
     return NextResponse.json({ error: 'Password is too long.' }, { status: 400 })
+  }
+
+  // WhatsApp phone verification, when switched on (NEXT_PUBLIC_SIGNUP_OTP).
+  const otpError = signupOtpError({
+    token: (body as { signupToken?: unknown }).signupToken,
+    phone,
+    userType: 'farmer',
+    userAgent: req.headers.get('user-agent'),
+  })
+  if (otpError) {
+    return NextResponse.json({ error: otpError, needsPhoneVerification: true }, { status: 400 })
   }
 
   const supabase = createClient(

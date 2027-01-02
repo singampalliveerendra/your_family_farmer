@@ -1,13 +1,17 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getFarmerSessionFromRequest, refreshFarmerSessionCookie } from '@/lib/farmer-session'
-import { attachFarmerResolved } from '@/lib/farmerResolve'
-import { attachCargo, attachOrderType } from '@/lib/orderType'
+import { attachOrderExtras, type OrderExtra } from '@/lib/orderExtras'
+import { approvedSince, splitApproved, type ApprovedRow } from '@/lib/farmerOrderSummary'
 import { jsonWithEtag } from '@/lib/etag'
 import { FARMER_ORDER_COLUMNS, FARMER_ORDER_PREORDER_COLUMNS, FARMER_ORDER_SELF_COLUMNS } from '@/lib/orderColumns'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+// farmer_resolved_at, order_type and the cargo fields, in ONE extra read
+// (src/lib/orderExtras.ts). They were three reads one after another.
+const EXTRAS: OrderExtra[] = ['resolved', 'type', 'cargo']
 
 // The farmer's orders, read with the service role and scoped to the farmer id
 // carried by the signed session cookie.
@@ -58,8 +62,8 @@ export async function GET(req: NextRequest) {
       console.error('[YFF farmer/orders] list failed:', error.message)
       return NextResponse.json({ error: 'Could not load orders.' }, { status: 500 })
     }
-    // farmer_resolved_at rides on a separate tolerant read (src/lib/farmerResolve).
-    const orders = await attachCargo(supabase, await attachOrderType(supabase, await attachFarmerResolved(supabase, (data ?? []) as unknown as Array<{ id: string }>)))
+    // The later-migration columns ride on one separate tolerant read.
+    const orders = await attachOrderExtras(supabase, (data ?? []) as unknown as Array<{ id: string }>, EXTRAS)
     // ETag: the Orders page polls this every 25 s; an unchanged list is a
     // body-less 304 instead of up to 500 orders again (src/lib/etag.ts).
     const res = jsonWithEtag(req, { orders })
@@ -87,20 +91,16 @@ export async function GET(req: NextRequest) {
     .or('status.eq.pending,status.eq.approved,and(status.eq.cancelled,acknowledged_at.is.null)')
     .order('created_at', { ascending: false })
 
-  const [activeFirst, weekRes, monthRes, todayRes] = await Promise.all([
+  // The week's and the month's approved orders: one read back to the earlier
+  // start, cut in two below (src/lib/farmerOrderSummary.ts).
+  const [activeFirst, approvedRes, todayRes] = await Promise.all([
     activeList(FARMER_ORDER_COLUMNS + FARMER_ORDER_PREORDER_COLUMNS + FARMER_ORDER_SELF_COLUMNS),
-    supabase
-      .from('orders')
-      .select('id, total_price')
-      .eq('farmer_id', session.farmerId)
-      .eq('status', 'approved')
-      .gte('created_at', weekAgo),
     supabase
       .from('orders')
       .select('id, total_price, created_at')
       .eq('farmer_id', session.farmerId)
       .eq('status', 'approved')
-      .gte('created_at', monthStart),
+      .gte('created_at', approvedSince(weekAgo, monthStart)),
     supabase
       .from('orders')
       .select('id', { count: 'exact', head: true })
@@ -120,10 +120,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Could not load orders.' }, { status: 500 })
   }
 
+  const { weekOrders, monthOrders } = splitApproved((approvedRes.data ?? []) as ApprovedRow[], weekAgo, monthStart)
   const res = jsonWithEtag(req, {
-    orders: await attachCargo(supabase, await attachOrderType(supabase, await attachFarmerResolved(supabase, (activeRes.data ?? []) as unknown as Array<{ id: string }>))),
-    weekOrders: weekRes.data ?? [],
-    monthOrders: monthRes.data ?? [],
+    orders: await attachOrderExtras(supabase, (activeRes.data ?? []) as unknown as Array<{ id: string }>, EXTRAS),
+    weekOrders,
+    monthOrders,
     todayCount: todayRes.count ?? 0,
   })
   refreshFarmerSessionCookie(res, session)

@@ -10,7 +10,7 @@ import { cashDue, isDepositPaid, isGatewayMethod, isOrderPaid, isPaymentClaimed,
 import { canPayNow } from '@/lib/payPending'
 import PayNowButton from '@/components/consumer/PayNowButton'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
-import { supabase } from '@/lib/supabase'
+import { useOrderPolling, BUYER_ORDER_DETAIL_POLL_MS } from '@/lib/useOrderPolling'
 import { formatQty } from '@/lib/saleStep'
 import ComplaintModal from '@/components/consumer/ComplaintModal'
 import ProduceReviewBox, { type MyReview } from '@/components/consumer/ProduceReviewBox'
@@ -206,48 +206,26 @@ export default function OrderDetailsPage() {
   const orderActive = !!order && !orderDone && (order.status === 'pending' || order.status === 'approved')
 
   // Live tracking. While the order screen is open and the order is still active,
-  // re-fetch every 5s so a farmer/rider action (Shipped, Picked Up, Out for
-  // delivery…) advances the on-screen timeline almost immediately — and
-  // re-fetch the moment the buyer brings the tab back into focus. The fetch goes
-  // through the same secure, ownership-checked API route as the first load; no
-  // notifications, just the tracker updating itself on screen.
-  useEffect(() => {
-    if (!orderActive || !id || state.status !== 'authenticated') return
-
-    const silentRefresh = () => {
-      fetch(`/api/consumer/orders/${id}`, { credentials: 'same-origin' })
-        .then(async (r) => {
-          if (!r.ok) return
-          const json = await r.json().catch(() => ({}))
-          if (json.order) setOrder(json.order as Order)
-        })
-        .catch(() => {})
-    }
-
-    // Realtime carries the instant updates now, so this poll is just a fallback
-    // for when the websocket drops on spotty 4G — a slower 15s is plenty.
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') silentRefresh() }, 15000)
-    const onVisible = () => { if (document.visibilityState === 'visible') silentRefresh() }
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', silentRefresh)
-
-    // Live tracking: push status changes to this exact order instantly, no wait.
-    const channel = supabase
-      .channel(`consumer_order_${id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders', filter: `id=eq.${id}` },
-        () => { silentRefresh() },
-      )
-      .subscribe()
-
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', silentRefresh)
-      supabase.removeChannel(channel)
-    }
-  }, [orderActive, id, state.status])
+  // re-fetch every 15 s so a farmer/rider action (Shipped, Picked Up, Out for
+  // delivery…) advances the on-screen timeline, and again the moment the buyer
+  // brings the tab back. The fetch goes through the same secure,
+  // ownership-checked API route as the first load.
+  //
+  // This used to also hold a Supabase realtime channel, plus focus AND
+  // visibilitychange listeners. The channel never fired (`orders` is not
+  // readable with the public key, so realtime delivers nothing for it), and the
+  // two listeners fire together, so every return to the tab fetched twice.
+  // useOrderPolling pauses while the tab is hidden.
+  useOrderPolling(() => {
+    if (!id) return
+    return fetch(`/api/consumer/orders/${id}`, { credentials: 'same-origin' })
+      .then(async (r) => {
+        if (!r.ok) return
+        const json = await r.json().catch(() => ({}))
+        if (json.order) setOrder(json.order as Order)
+      })
+      .catch(() => {})
+  }, orderActive && !!id && state.status === 'authenticated', BUYER_ORDER_DETAIL_POLL_MS)
 
   // Resolve a fresh signed URL for the payment screenshot
   useEffect(() => {

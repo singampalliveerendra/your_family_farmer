@@ -10,6 +10,7 @@ import OrderCard, { ConsumerOrder as Order, isResolved, isCompleted } from '@/co
 import OrderSearchBox from '@/components/OrderSearchBox'
 import { consumerOrderIndex } from '@/lib/orderSearch'
 import { useOrderSearch } from '@/lib/useOrderSearch'
+import { useSearchHighlight } from '@/lib/useSearchHighlight'
 import { BasketIcon, CartAlert } from '@/components/consumer/CartParts'
 import { LockIcon, ORDER_PLAIN, ORDER_PRIMARY, OrderLoading, OrderNotice, OrdersHeader, OrdersTabs } from '@/components/consumer/OrderParts'
 
@@ -51,6 +52,7 @@ export default function ConsumerOrderHistoryPage() {
   // Text search narrows the list on screen only; counts above stay whole.
   const { query, setQuery, matches, vocabulary, searching } = useOrderSearch(completedOrders, consumerOrderIndex)
   const shownOrders = completedOrders.filter(matches)
+  const highlightRef = useSearchHighlight(query)
 
   return (
     <main className="min-h-screen bg-gg-surface pb-28">
@@ -85,7 +87,7 @@ export default function ConsumerOrderHistoryPage() {
             <button type="button" onClick={() => setQuery('')} className={ORDER_PLAIN}>{L('Clear search', 'వెతుకుట తీసివేయండి')}</button>
           </OrderNotice>
         ) : (
-          <div className="space-y-3">
+          <div ref={highlightRef} className="space-y-3">
             {shownOrders.map((order) => (
               <OrderCard key={order.id} order={order} onComplaint={setComplaintFor} onFeedback={setFeedbackFor} />
             ))}

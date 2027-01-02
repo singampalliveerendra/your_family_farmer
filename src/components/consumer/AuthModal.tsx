@@ -7,6 +7,8 @@ import { SignupTerms } from '@/components/TermsParts'
 import { useConsumerAuth } from '@/lib/ConsumerAuthContext'
 import ForgotPasswordModal from '@/components/ForgotPasswordModal'
 import { useLang } from '@/lib/LanguageContext'
+import WhatsAppPhoneVerify from '@/components/WhatsAppPhoneVerify'
+import { isSignupOtpRequired } from '@/lib/signupOtpFlag'
 
 type Mode = 'login' | 'register'
 
@@ -26,6 +28,10 @@ export default function AuthModal() {
   // highlighted banner (the moderator's reason) instead of a plain error line.
   const [suspended, setSuspended] = useState<{ reason: string | null } | null>(null)
   const [showForgot, setShowForgot] = useState(false)
+  // WhatsApp phone verification on Sign up (only while NEXT_PUBLIC_SIGNUP_OTP is on).
+  const otpRequired = isSignupOtpRequired()
+  // The pass names the number it was issued for; editing the phone voids it.
+  const [otpPass, setOtpPass] = useState<{ phone: string; token: string } | null>(null)
 
   // Lock body scroll while modal is open
   useEffect(() => {
@@ -38,7 +44,9 @@ export default function AuthModal() {
   const isPhoneValid = phoneDigits.length === 10
   const isPasswordValid = password.length >= 6
   const isNameValid = mode === 'login' ? true : name.trim().length > 0
-  const canSubmit = !loading && isPhoneValid && isPasswordValid && isNameValid
+  const signupToken = otpPass && otpPass.phone === phoneDigits ? otpPass.token : null
+  const isPhoneVerified = mode === 'login' || !otpRequired || !!signupToken
+  const canSubmit = !loading && isPhoneValid && isPasswordValid && isNameValid && isPhoneVerified
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -48,7 +56,7 @@ export default function AuthModal() {
     setSuspended(null)
     const result = mode === 'login'
       ? await login({ phone: phoneDigits, password })
-      : await register({ name: name.trim(), phone: phoneDigits, password })
+      : await register({ name: name.trim(), phone: phoneDigits, password, signupToken: signupToken ?? undefined })
     setLoading(false)
     if (!result.ok) {
       if (result.suspended) setSuspended({ reason: result.suspendedReason ?? null })
@@ -153,6 +161,17 @@ export default function AuthModal() {
                 className={`flex-1 min-w-0 ${FIELD.replace('w-full ', '')}`}
               />
             </div>
+            {mode === 'register' && otpRequired && (
+              <div className="mt-2">
+                <WhatsAppPhoneVerify
+                  phone={phoneDigits}
+                  userType="consumer"
+                  key={phoneDigits}
+                  verified={!!signupToken}
+                  onVerified={(token) => setOtpPass({ phone: phoneDigits, token })}
+                />
+              </div>
+            )}
           </div>
 
           <div>

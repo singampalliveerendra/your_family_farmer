@@ -7,6 +7,8 @@ import { SignupTerms } from '@/components/TermsParts'
 import { rememberTerms } from '@/lib/terms'
 import LanguageToggle from '@/components/LanguageToggle'
 import { useLang } from '@/lib/LanguageContext'
+import WhatsAppPhoneVerify from '@/components/WhatsAppPhoneVerify'
+import { isSignupOtpRequired } from '@/lib/signupOtpFlag'
 import BackButton from '@/components/BackButton'
 
 export default function FarmerSignupPage() {
@@ -18,6 +20,10 @@ export default function FarmerSignupPage() {
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  // WhatsApp phone verification (only while NEXT_PUBLIC_SIGNUP_OTP is on).
+  const otpRequired = isSignupOtpRequired()
+  // The pass names the number it was issued for; editing the phone voids it.
+  const [otpPass, setOtpPass] = useState<{ phone: string; token: string } | null>(null)
 
   // Prefill the phone when arriving from the login page's "no account" prompt.
   useEffect(() => {
@@ -26,7 +32,9 @@ export default function FarmerSignupPage() {
   }, [])
 
   const digits = phone.replace(/\D/g, '').slice(-10)
-  const canSubmit = name.trim().length > 0 && digits.length === 10 && password.length >= 6
+  const signupToken = otpPass && otpPass.phone === digits ? otpPass.token : null
+  const phoneVerified = !otpRequired || !!signupToken
+  const canSubmit = name.trim().length > 0 && digits.length === 10 && password.length >= 6 && phoneVerified
 
   const handleSubmit = async () => {
     if (!canSubmit || loading) return
@@ -36,7 +44,7 @@ export default function FarmerSignupPage() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ name: name.trim(), phone: digits, password }),
+      body: JSON.stringify({ name: name.trim(), phone: digits, password, signupToken }),
     }).catch(() => null)
     setLoading(false)
     if (!res) { setError(L('Network error. Please try again.', 'నెట్‌వర్క్ లోపం. మళ్ళీ ప్రయత్నించండి.')); return }
@@ -109,6 +117,17 @@ export default function FarmerSignupPage() {
                 className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-base focus:border-green-500 focus:outline-none"
               />
             </div>
+            {otpRequired && (
+              <div className="mt-2">
+                <WhatsAppPhoneVerify
+                  phone={digits}
+                  userType="farmer"
+                  key={digits}
+                  verified={!!signupToken}
+                  onVerified={(token) => setOtpPass({ phone: digits, token })}
+                />
+              </div>
+            )}
           </div>
 
           <div>

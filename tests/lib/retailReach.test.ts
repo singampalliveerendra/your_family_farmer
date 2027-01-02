@@ -91,7 +91,8 @@ describe('privacy and wiring', () => {
   const src = (p: string) => readFileSync(join(process.cwd(), p), 'utf8')
   it('the feed sends the rough point, not lat / lng', () => {
     for (const p of ['src/app/api/produce/route.ts', 'src/app/api/produce/search/route.ts']) {
-      expect(src(p)).toMatch(/farmAreas\(/)
+      // Called directly, or handed to feedSideReads (src/lib/feedSideReads.ts).
+      expect(src(p)).toMatch(/farmAreas\(|areas: farmAreas\b/)
       expect(src(p)).not.toMatch(/\.select\('[^']*\blat\b/)
     }
   })

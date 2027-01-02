@@ -37,6 +37,14 @@ export async function GET(req: NextRequest) {
   const supabase = svc()
   const me = await requireSeller(req, supabase)
   if (!me) return NextResponse.json({ error: 'Please log in first.' }, { status: 401 })
+  // One read on a fully migrated database: the extra links ride along with
+  // the profile instead of a second query of the same row. A database
+  // without that column falls back to the reads below.
+  const full = await supabase.from('farmers').select(`${FARMER_SELF_COLUMNS}, other_links`).eq('id', me.id).maybeSingle()
+  if (!full.error) {
+    const row = full.data as (Record<string, unknown> & { other_links?: unknown }) | null
+    return NextResponse.json({ farmer: row ? { ...row, other_links: cleanOtherLinks(row.other_links) } : null })
+  }
   const { data } = await supabase.from('farmers').select(FARMER_SELF_COLUMNS).eq('id', me.id).maybeSingle()
   return NextResponse.json({ farmer: data ? await withOtherLinks(supabase, me.id, data) : null })
 }

@@ -6,6 +6,7 @@ import {
   farmerOrderIndex,
   orderBucket,
   orderSearchVocabulary,
+  searchHighlightRanges,
 } from '@/lib/orderSearch'
 
 // Orders-page search for buyers, farmers and aggregators: either language,
@@ -130,5 +131,49 @@ describe('orderSearchVocabulary', () => {
     ])
     expect(vocab).toHaveLength(1)
     expect(vocab[0]).toContain('శ్రీను')
+  })
+})
+
+describe('searchHighlightRanges — what lights up on screen', () => {
+  const lit = (text: string, q: string) => searchHighlightRanges(text, q).map(([a, b]) => text.slice(a, b))
+
+  it('lights the word as typed, any case', () => {
+    expect(lit('Ravi Kumar', 'ravi')).toEqual(['Ravi'])
+    expect(lit('Order YFF-4821', '4821')).toEqual(['4821'])
+  })
+
+  it('lights every word of the query and every place it appears', () => {
+    expect(lit('Tomato from Ravi, tomato again', 'tomato ravi')).toEqual(['Tomato', 'Ravi', 'tomato'])
+  })
+
+  it('lights phone digits across spaces', () => {
+    expect(lit('+91 98765 43210', '9876543')).toEqual(['98765 43'])
+  })
+
+  it('lights the Telugu word for Telugu typed in English letters', () => {
+    expect(lit('శ్రీను రెడ్డి', 'srinu')).toEqual(['శ్రీను'])
+    expect(lit('2 kg టమాటా', 'tamata')).toEqual(['టమాటా'])
+  })
+
+  it('lights the Telugu crop name for its English name', () => {
+    expect(lit('టమాటా · 2 kg', 'tomato')).toEqual(['టమాటా'])
+  })
+
+  it('lights nothing for an empty query, a one-letter word, or text that does not match', () => {
+    expect(lit('Ravi Kumar', '')).toEqual([])
+    expect(lit('Ravi Kumar', 'a')).toEqual([])
+    expect(lit('Bus stand', 'tomato')).toEqual([])
+  })
+
+  it('merges overlapping hits into one range', () => {
+    expect(searchHighlightRanges('tomatoes', 'tom mato')).toEqual([[0, 6]])
+  })
+
+  it('a card that matched has its matching field lit', () => {
+    // Same order the farmer search finds; each shown field lights the right part.
+    const q = 'srinu tomato'
+    expect(matchesOrderSearch(farmerOrderIndex(farmerOrder()), q)).toBe(true)
+    expect(lit('శ్రీను రెడ్డి', q)).toEqual(['శ్రీను'])
+    expect(lit('టమాటా', q)).toEqual(['టమాటా'])
   })
 })

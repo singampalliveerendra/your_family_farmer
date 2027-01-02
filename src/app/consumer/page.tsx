@@ -334,23 +334,12 @@ export default function ConsumerPage() {
       if (document.visibilityState === 'visible' && Date.now() - lastFetchAt.current > 30_000) fetchData(true)
     }
     document.addEventListener('visibilitychange', onVisible)
-    // Debounce: a burst of listing writes (e.g. a moderator editing several
-    // rows back to back) should trigger one refetch, not one per row change.
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null
-    const scheduleRefetch = () => {
-      if (debounceTimer) clearTimeout(debounceTimer)
-      // Random spread so every open tab doesn't hit the API in the same
-      // instant; staggered requests land on the CDN-cached copy instead.
-      debounceTimer = setTimeout(() => fetchData(true), 2000 + Math.random() * 3000)
-    }
-    const channel = supabase
-      .channel('produce_listings_consumer')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'produce_listings' }, scheduleRefetch)
-      .subscribe()
+    // No realtime channel on produce_listings: that table is not in the
+    // Supabase realtime publication, so the channel held a websocket open on
+    // every phone and never fired once. Coming back to the tab (above) is what
+    // refreshes the feed.
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
-      if (debounceTimer) clearTimeout(debounceTimer)
-      supabase.removeChannel(channel)
     }
   }, [fetchData, restored])
 

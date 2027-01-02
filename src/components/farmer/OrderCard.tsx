@@ -1,8 +1,7 @@
 'use client'
 
 import WholesaleOrderBadge from '@/components/WholesaleOrderBadge'
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, type ReactNode } from 'react'
 import { useLang } from '@/lib/LanguageContext'
 import { useFarmerRiders } from '@/lib/farmer-riders'
 import {
@@ -13,9 +12,12 @@ import {
 } from '@/lib/delivery'
 import { isOrderPaid, isPaymentClaimed as isPaymentClaimed_, farmerPaymentBadge, type PaymentBadge } from '@/lib/payment'
 import { harvestClock } from '@/lib/harvest'
-import { formatQty } from '@/lib/saleStep'
 import { formatHarvestDate } from '@/lib/harvestSchedule'
 import { canFarmerResolve } from '@/lib/farmerResolve'
+import { TruckIcon } from '@/components/consumer/CartParts'
+import { CallIcon, OrderTag, plainStatus, ReceiptIcon, type OrderTone } from '@/components/consumer/OrderParts'
+import { BTN_OUTLINE, BTN_PRIMARY, BTN_SAGE, BTN_TEXT, SELLER_CARD, SELLER_ERROR, SELLER_INPUT, SELLER_LABEL, SELLER_NOTE, rupees } from './SellerParts'
+import { OrderBox, OrderLinkButton, OrderSummary } from './SellerOrderParts'
 import ResolveOrderButton, { type ResolvedFields } from './ResolveOrderButton'
 
 // Re-exported so existing importers keep working; the flow itself lives in
@@ -164,8 +166,6 @@ export default function OrderCard({
   onResolved?: (fields: ResolvedFields) => void
 }) {
   const { tx, L } = useLang()
-  const router = useRouter()
-  const openDetails = () => router.push(`/farmer/dashboard/orders/${order.id}`)
   const isDelivery = order.delivery_type === 'home_delivery'
   const isCourier = order.delivery_type === 'courier'
   const isPickup = !isDelivery && !isCourier
@@ -174,7 +174,7 @@ export default function OrderCard({
   // they can see how long the order has been in transit.
   const shippedAtLabel = order.shipped_at
     ? new Date(order.shipped_at).toLocaleString('en-IN', {
-        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+        weekday: 'short', day: 'numeric', month: 'short',
         hour: '2-digit', minute: '2-digit',
       })
     : null
@@ -246,11 +246,12 @@ export default function OrderCard({
   const timeAgo = (ts: string) => {
     const diff = Date.now() - new Date(ts).getTime()
     const mins = Math.floor(diff / 60000)
-    if (mins < 1) return 'just now'
-    if (mins < 60) return `${mins}m ago`
+    if (mins < 1) return L('just now', 'ఇప్పుడే')
+    if (mins < 60) return L(`${mins}m ago`, `${mins} ని క్రితం`)
     const hrs = Math.floor(mins / 60)
-    if (hrs < 24) return `${hrs}h ago`
-    return `${Math.floor(hrs / 24)}d ago`
+    if (hrs < 24) return L(`${hrs}h ago`, `${hrs} గం క్రితం`)
+    const days = Math.floor(hrs / 24)
+    return L(`${days}d ago`, days === 1 ? '1 రోజు క్రితం' : `${days} రోజుల క్రితం`)
   }
 
   const isCod = !order.payment_method || order.payment_method === 'cod'
@@ -261,524 +262,351 @@ export default function OrderCard({
   // buyer-says-paid / failed / pending — see farmerPaymentBadge.
   const paymentBadge = farmerPaymentBadge(order)
 
+  const harvestError = L('Pickup/delivery must be after the harvest time.', 'పికప్/డెలివరీ కోత సమయం తర్వాత ఉండాలి.')
+  const tags = (
+    <>
+      {order.is_preorder && <PreorderBadge expectedDate={order.preorder_expected_date} />}
+      {order.is_self_order && <OrderTag tone="info">{L('Your own order', 'మీ సొంత ఆర్డర్')}</OrderTag>}
+      <WholesaleOrderBadge order={order} audience="farmer" />
+    </>
+  )
+
   // Buyer cancelled this order. It doesn't need the approve/decline/fulfillment
   // machinery — just a clear "cancelled by buyer" notice and an Acknowledge tap
   // that moves it out of the active list and into Order History.
   if (order.status === 'cancelled') {
     return (
-      <div className="border border-red-200 bg-red-50/40 rounded-2xl overflow-hidden">
-        <div className="p-3 space-y-2">
-          <div onClick={openDetails} role="button" className="cursor-pointer space-y-2 active:opacity-70">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <p className="font-extrabold text-gray-900 text-sm leading-tight">
-                    {order.buyer_name || '—'}
-                  </p>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 whitespace-nowrap">
-                    {L('Cancelled by buyer', 'కొనుగోలుదారు రద్దు చేశారు')}
-                  </span>
-                </div>
-                {order.buyer_phone && (
-                  <a
-                    href={`tel:+91${order.buyer_phone}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="text-xs font-semibold text-green-700"
-                  >
-                    📞 +91 {order.buyer_phone}
-                  </a>
-                )}
-              </div>
-              <div className="flex flex-col items-end flex-shrink-0 mt-0.5">
-                <span className="text-[11px] text-gray-400 whitespace-nowrap">
-                  {timeAgo(order.created_at)}
-                </span>
-                {order.order_code && (
-                  <span className="text-[10px] font-mono font-semibold text-gray-400 whitespace-nowrap">
-                    {order.order_code}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 text-sm">
-              <span className="font-semibold text-gray-800">{order.produce_name || '—'}</span>
-              {order.is_preorder && <PreorderBadge expectedDate={order.preorder_expected_date} />}
-              {order.is_self_order && <SelfOrderBadge />}
-              <WholesaleOrderBadge order={order} audience="farmer" />
-              <span className="text-gray-300">·</span>
-              <span className="text-gray-600">{formatQty(order.quantity)} {order.unit || 'kg'}</span>
-              {order.total_price != null && order.total_price > 0 && (
-                <>
-                  <span className="text-gray-300">·</span>
-                  <span className="font-bold text-gray-500 line-through">₹{order.total_price}</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          {order.decline_reason && (
-            <div className="bg-white border border-red-200 rounded-xl px-3 py-2">
-              <p className="text-[10px] font-bold text-red-700 uppercase tracking-wide">
-                {L('Reason', 'కారణం')}
-              </p>
-              <p className="text-xs text-red-800 mt-0.5 leading-snug">{order.decline_reason}</p>
-            </div>
-          )}
-
-          <button
-            onClick={onAcknowledge}
-            disabled={processing}
-            className="w-full bg-gray-700 text-white font-bold py-2.5 rounded-xl text-sm active:bg-gray-800 disabled:opacity-50"
-          >
-            {processing ? '…' : `✓ ${L('Acknowledge — move to history', 'గుర్తించాను — చరిత్రకు తరలించు')}`}
-          </button>
+      <article className={`${SELLER_CARD} space-y-3`}>
+        <OrderSummary
+          order={order}
+          when={timeAgo(order.created_at)}
+          status={<OrderTag tone="bad">{L('Cancelled by buyer', 'కొనుగోలుదారు రద్దు చేశారు')}</OrderTag>}
+          tags={tags}
+          struck
+        />
+        {order.decline_reason && (
+          <OrderBox tone="bad" title={L('Reason', 'కారణం')}>{order.decline_reason}</OrderBox>
+        )}
+        <div className="flex gap-2">
+          <OrderLinkButton href={`/farmer/dashboard/orders/${order.id}`}>{L('Full details', 'పూర్తి వివరాలు')}</OrderLinkButton>
         </div>
-      </div>
+        <button type="button" onClick={onAcknowledge} disabled={processing} className={`${BTN_PRIMARY} w-full`}>
+          {processing ? '…' : L('OK, move to history', 'సరే, చరిత్రకు తరలించు')}
+        </button>
+      </article>
     )
   }
 
+  const shippedNote = (
+    <p className="flex items-start gap-2 font-semibold">
+      <span aria-hidden className="mt-px flex-shrink-0"><TruckIcon /></span>
+      <span>
+        {L('Shipped — on the way', 'షిప్ అయింది — దారిలో')}
+        {shippedAtLabel && <span className="block text-[13px] font-normal">{L('Shipped on', 'షిప్ చేసిన తేదీ')} {shippedAtLabel}</span>}
+      </span>
+    </p>
+  )
+
   return (
-    <div className={`border rounded-2xl overflow-hidden ${isApproved ? 'border-green-200 bg-green-50/30' : 'border-gray-200'}`}>
-      <div className="p-3 space-y-1.5">
-        {/* Tapping the order summary opens the full order details page. The
-            phone link below stops propagation so calling never navigates. */}
-        <div onClick={openDetails} role="button" className="cursor-pointer space-y-1.5 active:opacity-70">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <p className="font-extrabold text-gray-900 text-sm leading-tight">
-                  {order.buyer_name || '—'}
-                </p>
-                {isApproved && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-800 whitespace-nowrap">
-                    {tx.statusApproved}
-                  </span>
-                )}
-              </div>
-              {order.buyer_phone && (
-                <a
-                  href={`tel:+91${order.buyer_phone}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-xs font-semibold text-green-700"
-                >
-                  📞 +91 {order.buyer_phone}
-                </a>
-              )}
-              {/* Payment, on every order — orders can be placed unpaid, and the
-                  farmer should not have to open each one to find out. */}
-              <PaymentStatusBadge badge={paymentBadge} />
-            </div>
-            <div className="flex items-center gap-1.5 flex-shrink-0 mt-0.5">
-              <div className="flex flex-col items-end">
-                <span className="text-[11px] text-gray-400 whitespace-nowrap">
-                  {timeAgo(order.created_at)}
-                </span>
-                {order.order_code && (
-                  <span className="text-[10px] font-mono font-semibold text-gray-400 whitespace-nowrap">
-                    {order.order_code}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+    <article className={`${SELLER_CARD} space-y-3`}>
+      <OrderSummary
+        order={order}
+        when={timeAgo(order.created_at)}
+        status={!isApproved
+          ? <OrderTag tone="wait">{L('Pending', 'పెండింగ్')}</OrderTag>
+          : isShipped
+            ? <OrderTag tone="ok">{L('Shipped', 'షిప్ చేశారు')}</OrderTag>
+            : <OrderTag tone="ok">{L('Approved', 'ఆమోదించారు')}</OrderTag>}
+        // Payment is on every order — orders can be placed unpaid, and the
+        // farmer should not have to open each one to find out.
+        tags={<><PaymentStatusBadge badge={paymentBadge} />{tags}</>}
+      >
+        {/* Platform fee collected on this order (goes to the platform, not the
+            farmer; ₹0 when none applied) + the total the buyer pays. */}
+        <p className={SELLER_NOTE}>
+          {L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} {rupees(order.platform_fee ?? 0)}
+          {' · '}
+          {L('Buyer pays', 'కొనుగోలుదారు చెల్లించేది')} {rupees((order.total_price ?? 0) + (order.platform_fee ?? 0))}
+        </p>
+      </OrderSummary>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-sm">
-            <span className="font-semibold text-gray-800">{order.produce_name || '—'}</span>
-            {order.is_preorder && <PreorderBadge expectedDate={order.preorder_expected_date} />}
-            {order.is_self_order && <SelfOrderBadge />}
-              <WholesaleOrderBadge order={order} audience="farmer" />
-            <span className="text-gray-300">·</span>
-            <span className="text-gray-600">{formatQty(order.quantity)} {order.unit || 'kg'}</span>
-            {order.total_price != null && order.total_price > 0 && (
-              <>
-                <span className="text-gray-300">·</span>
-                <span className="font-bold text-green-700">₹{order.total_price}</span>
-              </>
-            )}
-          </div>
+      <div className="flex gap-2">
+        <OrderLinkButton href={`/farmer/dashboard/orders/${order.id}`}>{L('Full details', 'పూర్తి వివరాలు')}</OrderLinkButton>
+        <OrderLinkButton href={`/farmer/dashboard/orders/${order.id}/receipt`} icon={<ReceiptIcon />}>{L('Receipt', 'రసీదు')}</OrderLinkButton>
+      </div>
 
-          {/* Platform fee collected on this order (goes to the platform, not
-              the farmer; ₹0 when none applied) + the total the buyer pays. */}
-          <p className="text-[11px] text-gray-500">
-            {L('Platform fee', 'ప్లాట్‌ఫామ్ ఫీజు')} ₹{order.platform_fee ?? 0}
-            {' · '}
-            {L('Buyer pays', 'కొనుగోలుదారు చెల్లించేది')} ₹{(order.total_price ?? 0) + (order.platform_fee ?? 0)}
-          </p>
+      {order.delivery_type === 'home_delivery' && <DeliveryTagForFarmer order={order} />}
 
-          {order.pickup_location && (
-            <p className="text-xs text-gray-500">📍 {order.pickup_location}</p>
-          )}
+      {/* Cargo parcel: how to send it — the buyer picked this service. */}
+      {order.delivery_type === 'courier' && order.cargo_service && (
+        <OrderBox title={`${L('Send by cargo', 'కార్గోలో పంపండి')}: ${order.cargo_service}`}>
+          {order.cargo_paid_by === 'farmer'
+            ? L('You pay the cargo (prepaid) — free for the buyer.', 'కార్గో ఖర్చు మీరే ముందుగా చెల్లిస్తారు — కొనుగోలుదారుకు ఉచితం.')
+            : L('Book it ToPay — the buyer pays the cargo company on delivery.', 'ToPay గా బుక్ చేయండి — డెలివరీ సమయంలో కొనుగోలుదారు కార్గో కంపెనీకి చెల్లిస్తారు.')}
+        </OrderBox>
+      )}
 
-          {/* Pickup contact — whoever the buyer said would actually collect.
-              Shown only when it differs from buyer_phone, already on the card. */}
-          {order.pickup_phone && order.pickup_phone !== order.buyer_phone && (
-            <p className="text-xs text-gray-500">
-              📞 <a href={`tel:${order.pickup_phone}`} className="text-blue-700 underline">+91 {order.pickup_phone}</a>
-            </p>
-          )}
+      {/* Which harvest this order is against, so the farmer knows exactly which
+          pick to prepare. */}
+      {harvestAt && (
+        <OrderBox title={L('Against harvest', 'ఈ కోతకు')}>
+          {harvestClock(harvestAt, L)} · {new Date(harvestAt).toLocaleString('en-IN', {
+            day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+          })}
+        </OrderBox>
+      )}
 
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <p className="text-[11px] font-semibold text-green-700">
-              {L('View full details', 'పూర్తి వివరాలు చూడండి')} →
-            </p>
-            {/* Its own tap: the card around it opens the details. */}
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); router.push(`/farmer/dashboard/orders/${order.id}/receipt`) }}
-              className="min-h-[32px] px-2.5 rounded-lg border border-green-200 bg-green-50 text-[11px] font-bold text-green-800 active:bg-green-100"
-            >
-              🧾 {L('Receipt', 'రసీదు')}
-            </button>
-          </div>
-        </div>
-
-        {order.delivery_type === 'home_delivery' && (
-          <DeliveryTagForFarmer order={order} />
-        )}
-
-        {/* Cargo parcel: how to send it — the buyer picked this service. */}
-        {order.delivery_type === 'courier' && order.cargo_service && (
-          <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 mt-1">
-            <p className="text-[10px] font-bold text-sky-800 uppercase tracking-wide">🚛 {L('Send by cargo', 'కార్గోలో పంపండి')}</p>
-            <p className="text-xs font-bold text-gray-900">{order.cargo_service}</p>
-            <p className="text-[11px] text-sky-900">
-              {order.cargo_paid_by === 'farmer'
-                ? L('You pay the cargo (prepaid) — free for the buyer.', 'కార్గో ఖర్చు మీరే ముందుగా చెల్లిస్తారు — కొనుగోలుదారుకు ఉచితం.')
-                : L('Book it ToPay — the buyer pays the cargo company on delivery.', 'ToPay గా బుక్ చేయండి — డెలివరీ సమయంలో కొనుగోలుదారు కార్గో కంపెనీకి చెల్లిస్తారు.')}
-            </p>
-          </div>
-        )}
-
-        {/* Which harvest this order is against — highlighted so the farmer
-            knows exactly which pick to prepare. */}
-        {harvestAt && (
-          <div className="mt-1 bg-green-50 border border-green-200 rounded-xl px-3 py-2">
-            <p className="text-[10px] font-bold text-green-700 uppercase tracking-wide">🌾 {L('Against harvest', 'ఈ కోతకు')}</p>
-            <p className="text-xs font-semibold text-green-900 mt-0.5">
-              {harvestClock(harvestAt, L)}
-              <span className="font-normal text-green-700"> · {new Date(harvestAt).toLocaleString('en-IN', {
-                day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-              })}</span>
-            </p>
-          </div>
-        )}
-
-        {/* Pickup / delivery date. */}
-        <div className="pt-1">
-          <label className="text-[11px] font-bold text-gray-600 block mb-1">
-            📅 {isPickup ? tx.pickupDateLabel : tx.deliveryDateLabel}
-          </label>
-
-          {!isApproved ? (
-            // Pending: the date is the gate to approval — the farmer picks it,
-            // then confirms below. No reason needed for the first choice. It must
-            // be at/after the harvest time (can't schedule before it's picked).
+      {/* Pickup / delivery date. */}
+      <div className="border-t border-gg-line/60 pt-3">
+        {!isApproved ? (
+          // Pending: the date is the gate to approval — the farmer picks it,
+          // then confirms below. No reason needed for the first choice. It must
+          // be at/after the harvest time (can't schedule before it's picked).
+          <>
+            <label htmlFor={`when-${order.id}`} className={SELLER_LABEL}>{isPickup ? tx.pickupDateLabel : tx.deliveryDateLabel}</label>
             <input
+              id={`when-${order.id}`}
               type="datetime-local"
               value={toLocalInput(fulfillmentDate)}
               min={nowLocalMin}
               onChange={(e) => {
                 const iso = localToIso(e.target.value)
                 if (iso && !isAfterHarvest(iso)) {
-                  setDateError(L('Pickup/delivery must be after the harvest time.', 'పికప్/డెలివరీ కోత సమయం తర్వాత ఉండాలి.'))
+                  setDateError(harvestError)
                   return
                 }
                 setDateError('')
                 onSetFulfillmentDate(iso)
               }}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
+              className={`${SELLER_INPUT} min-w-0`}
             />
-          ) : !editingDate ? (
-            // Approved: the date is locked (read-only). Changing it is a
-            // deliberate action that requires a reason the buyer will see.
-            <>
-              <p className="text-sm font-bold text-gray-900">
+          </>
+        ) : !editingDate ? (
+          // Approved: the date is locked (read-only). Changing it is a
+          // deliberate action that requires a reason the buyer will see.
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className={SELLER_NOTE}>{isPickup ? tx.pickupDateLabel : tx.deliveryDateLabel}</p>
+              <p className="mt-0.5 text-[15px] font-semibold leading-snug text-gg-primary">
                 {fulfillmentDate
                   ? new Date(fulfillmentDate).toLocaleString('en-IN', {
-                      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+                      weekday: 'short', day: 'numeric', month: 'short',
                       hour: '2-digit', minute: '2-digit',
                     })
                   : '—'}
               </p>
               {fulfillmentDate && !isShipped && (
-                <p className="text-[11px] font-semibold text-green-700 mt-1">
-                  ⏳ {isPickup ? tx.awaitingPickup : tx.awaitingDelivery}
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={() => { setNewDate(fulfillmentDate); setRescheduleReason(''); setEditingDate(true) }}
-                disabled={processing}
-                className="mt-2 text-[11px] font-bold text-green-700 underline disabled:opacity-50"
-              >
-                {L('Change date', 'తేదీ మార్చండి')}
-              </button>
-            </>
-          ) : (
-            // Reschedule editor: new date + a required reason for the buyer.
-            <div className="space-y-2 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-              <input
-                type="datetime-local"
-                value={toLocalInput(newDate)}
-                min={nowLocalMin}
-                onChange={(e) => {
-                  const iso = localToIso(e.target.value)
-                  setNewDate(iso)
-                  setDateError(iso && !isAfterHarvest(iso)
-                    ? L('Pickup/delivery must be after the harvest time.', 'పికప్/డెలివరీ కోత సమయం తర్వాత ఉండాలి.')
-                    : '')
-                }}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:border-green-500 focus:outline-none"
-              />
-              <textarea
-                value={rescheduleReason}
-                onChange={(e) => setRescheduleReason(e.target.value.slice(0, 200))}
-                rows={2}
-                placeholder={L('Reason for the new date (the buyer will see this)', 'కొత్త తేదీకి కారణం (కొనుగోలుదారు చూస్తారు)')}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm resize-none focus:border-green-500 focus:outline-none"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingDate(false)}
-                  className="border border-gray-300 text-gray-600 font-bold py-2 rounded-xl text-xs active:bg-gray-50"
-                >
-                  {tx.cancelBtn}
-                </button>
-                <button
-                  type="button"
-                  disabled={processing || !newDate || !rescheduleReason.trim() || newDate === fulfillmentDate || !isAfterHarvest(newDate)}
-                  onClick={() => {
-                    if (!isAfterHarvest(newDate)) {
-                      setDateError(L('Pickup/delivery must be after the harvest time.', 'పికప్/డెలివరీ కోత సమయం తర్వాత ఉండాలి.'))
-                      return
-                    }
-                    onSetFulfillmentDate(newDate, rescheduleReason.trim()); setEditingDate(false)
-                  }}
-                  className="bg-green-600 text-white font-bold py-2 rounded-xl text-xs active:bg-green-700 disabled:opacity-50"
-                >
-                  {L('Save new date', 'కొత్త తేదీ సేవ్')}
-                </button>
-              </div>
-              {newDate && newDate !== fulfillmentDate && !rescheduleReason.trim() && (
-                <p className="text-[11px] text-amber-700">{L('Add a reason so the buyer knows why.', 'కొనుగోలుదారుకు కారణం తెలియజేయండి.')}</p>
+                <p className={`${SELLER_NOTE} mt-0.5`}>{isPickup ? tx.awaitingPickup : tx.awaitingDelivery}</p>
               )}
             </div>
-          )}
-
-          {dateError && (
-            <p className="text-[11px] font-semibold text-red-600 mt-1">{dateError}</p>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => { setNewDate(fulfillmentDate); setRescheduleReason(''); setEditingDate(true) }}
+              disabled={processing}
+              className={`${BTN_TEXT} flex-shrink-0 underline underline-offset-4`}
+            >
+              {L('Change date', 'తేదీ మార్చండి')}
+            </button>
+          </div>
+        ) : (
+          // Reschedule editor: new date + a required reason for the buyer.
+          <div className="space-y-2.5">
+            <label htmlFor={`new-${order.id}`} className={SELLER_LABEL}>{isPickup ? tx.pickupDateLabel : tx.deliveryDateLabel}</label>
+            <input
+              id={`new-${order.id}`}
+              type="datetime-local"
+              value={toLocalInput(newDate)}
+              min={nowLocalMin}
+              onChange={(e) => {
+                const iso = localToIso(e.target.value)
+                setNewDate(iso)
+                setDateError(iso && !isAfterHarvest(iso) ? harvestError : '')
+              }}
+              className={`${SELLER_INPUT} min-w-0`}
+            />
+            <textarea
+              value={rescheduleReason}
+              onChange={(e) => setRescheduleReason(e.target.value.slice(0, 200))}
+              rows={2}
+              aria-label={L('Reason for the new date', 'కొత్త తేదీకి కారణం')}
+              placeholder={L('Reason for the new date (the buyer will see this)', 'కొత్త తేదీకి కారణం (కొనుగోలుదారు చూస్తారు)')}
+              className={`${SELLER_INPUT} resize-none`}
+            />
+            {newDate && newDate !== fulfillmentDate && !rescheduleReason.trim() && (
+              <p className={SELLER_NOTE}>{L('Add a reason so the buyer knows why.', 'కొనుగోలుదారుకు కారణం తెలియజేయండి.')}</p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => { setEditingDate(false); setDateError('') }} className={BTN_OUTLINE}>{tx.cancelBtn}</button>
+              <button
+                type="button"
+                disabled={processing || !newDate || !rescheduleReason.trim() || newDate === fulfillmentDate || !isAfterHarvest(newDate)}
+                onClick={() => {
+                  if (!isAfterHarvest(newDate)) {
+                    setDateError(harvestError)
+                    return
+                  }
+                  onSetFulfillmentDate(newDate, rescheduleReason.trim()); setEditingDate(false)
+                }}
+                className={BTN_PRIMARY}
+              >
+                {L('Save new date', 'కొత్త తేదీ సేవ్')}
+              </button>
+            </div>
+          </div>
+        )}
+        {dateError && <p role="alert" className={`${SELLER_ERROR} mt-2`}>{dateError}</p>}
       </div>
 
       {isUpi && isPaymentClaimed && (
-        <div className="mx-3 mb-2 bg-orange-50 border border-orange-200 rounded-xl px-3 py-3 space-y-2.5">
-          <div>
-            <p className="text-xs font-bold text-orange-800">
-              📲 Buyer says they paid via UPI
-            </p>
-            <p className="text-[11px] text-orange-700 mt-0.5">
-              Open your UPI app and confirm you received ₹{order.total_price ?? '?'} from {order.buyer_name || 'buyer'}.
-            </p>
-            {order.utr_number && (
-              <p className="text-[11px] text-orange-700 mt-0.5">
-                UTR: <span className="font-mono font-semibold">{order.utr_number}</span>
-              </p>
+        <div className="space-y-2.5">
+          <OrderBox tone="warn" title={L('Buyer says they paid by UPI', 'UPI ద్వారా చెల్లించామని కొనుగోలుదారు చెప్పారు')}>
+            {L(
+              `Open your UPI app and check that ₹${order.total_price ?? '?'} came from ${order.buyer_name || 'the buyer'}.`,
+              `మీ UPI యాప్ తెరిచి ${order.buyer_name || 'కొనుగోలుదారు'} నుండి ₹${order.total_price ?? '?'} వచ్చిందో చూడండి.`,
             )}
-          </div>
-          <p className="text-xs font-bold text-gray-700">
-            {L('Update Payment Status', 'చెల్లింపు స్థితి నవీకరించండి')}
-          </p>
-          <p className="text-[11px] text-gray-500 -mt-1">{tx.receivedApprovesOrderHint}</p>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              onClick={() => onUpdatePaymentStatus('completed')}
-              disabled={processingPaid}
-              className="bg-green-700 text-white font-bold py-2.5 rounded-xl text-[11px] leading-tight disabled:opacity-50 active:bg-green-800 px-1"
-            >
-              {L('✓ Received & Approve', 'అందింది & ఆమోదం')}
+            {order.utr_number && <span className="mt-1 block">UTR: <span className="font-mono font-semibold break-all">{order.utr_number}</span></span>}
+          </OrderBox>
+          <button type="button" onClick={() => onUpdatePaymentStatus('completed')} disabled={processingPaid} className={`${BTN_PRIMARY} w-full`}>
+            {L('Received & approve', 'అందింది & ఆమోదం')}
+          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => onUpdatePaymentStatus('failed')} disabled={processingPaid} className={BTN_RED}>
+              {L('Not received', 'రాలేదు')}
             </button>
-            <button
-              onClick={() => onUpdatePaymentStatus('failed')}
-              disabled={processingPaid}
-              className="border-2 border-red-300 text-red-600 font-bold py-2.5 rounded-xl text-xs disabled:opacity-50 active:bg-red-50"
-            >
-              {L('✕ Not Received', 'రాలేదు')}
-            </button>
-            <button
-              onClick={() => onUpdatePaymentStatus('pending')}
-              disabled={processingPaid}
-              className="border-2 border-amber-300 text-amber-700 font-bold py-2.5 rounded-xl text-xs disabled:opacity-50 active:bg-amber-50"
-            >
-              {L('⏳ Pending', 'పెండింగ్')}
+            <button type="button" onClick={() => onUpdatePaymentStatus('pending')} disabled={processingPaid} className={BTN_OUTLINE}>
+              {L('Pending', 'పెండింగ్')}
             </button>
           </div>
+          <p className={SELLER_NOTE}>{tx.receivedApprovesOrderHint}</p>
         </div>
       )}
 
-      <div className="px-3 pb-3 space-y-2">
-        {!isApproved ? (
-          <>
-            {/* Pending: confirming the chosen pickup/delivery date approves the
-                order. The confirm button stays disabled until a date is set. */}
-            <div className={`grid gap-2 ${isUpi && isPaymentClaimed ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              {!(isUpi && isPaymentClaimed) && (
-                <button
-                  onClick={() => {
-                    if (!isAfterHarvest(fulfillmentDate)) {
-                      setDateError(L('Pickup/delivery must be after the harvest time.', 'పికప్/డెలివరీ కోత సమయం తర్వాత ఉండాలి.'))
-                      return
-                    }
-                    onApprove(fulfillmentDate)
-                  }}
-                  disabled={processing || !fulfillmentDate || !isAfterHarvest(fulfillmentDate)}
-                  className="bg-green-600 text-white font-bold py-3 rounded-xl text-sm active:bg-green-700 disabled:opacity-50"
-                >
-                  {processing ? tx.approving : (isPickup ? tx.confirmPickupDate : tx.confirmDeliveryDate)}
-                </button>
-              )}
-              <button
-                onClick={onDecline}
-                disabled={processing}
-                className="border-2 border-red-300 text-red-600 font-bold py-3 rounded-xl text-sm active:bg-red-50 disabled:opacity-50"
-              >
-                {processing ? tx.declining : `✕ ${tx.decline}`}
-              </button>
-            </div>
-            {!fulfillmentDate && !(isUpi && isPaymentClaimed) && (
-              <p className="text-[11px] text-gray-500 text-center">{tx.chooseDateToApprove}</p>
-            )}
-          </>
-        ) : isDelivery && riderAssigned ? (
-          // Approved home-delivery in the rider flow: the date is set and agreed,
-          // so the farmer can no longer decline. The rider closes it at the door.
-          <div className="bg-green-50 border border-green-200 rounded-xl px-3 py-2.5 text-center">
-            <p className="text-xs text-green-800 leading-snug">
-              {L('Approved — a rider will collect and deliver this order.', 'ఆమోదించబడింది — రైడర్ ఈ ఆర్డర్‌ను తీసుకొని డెలివరీ చేస్తారు.')}
-            </p>
-          </div>
-        ) : isShipped ? (
-          isDelivery ? (
-            // Shipped HOME DELIVERY: the farmer does NOT confirm delivery. A
-            // delivery person hands it over, and the CUSTOMER closes the order
-            // with "Mark Delivered" from their own order page. (No delivery
-            // module yet, so we just show a passive status here — see the
-            // "remove farmer code-confirm for home delivery" card.)
-            <div className="bg-green-50 border border-green-200 rounded-xl px-3 py-2.5 text-center space-y-1">
-              <p className="text-[11px] font-bold text-amber-800">🚚 {L('Shipped — on the way', 'షిప్ అయింది — దారిలో')}</p>
-              {shippedAtLabel && (
-                <p className="text-[11px] font-semibold text-gray-700">
-                  {L('Shipped on', 'షిప్ చేసిన తేదీ')} {shippedAtLabel}
-                </p>
-              )}
-              <p className="text-xs text-green-800 leading-snug">
-                {L('The customer will confirm delivery from their order page.', 'కస్టమర్ వారి ఆర్డర్ పేజీ నుండి డెలివరీని ధృవీకరిస్తారు.')}
-              </p>
-            </div>
-          ) : (
-            // Shipped COURIER: the farmer types the buyer's 4-digit code at
-            // handover to close the order (received_at) — verified handover, same
-            // as self-pickup. Home delivery is handled above (no farmer code).
-            <div className="bg-green-50 border border-green-200 rounded-xl px-3 py-2.5 space-y-2">
-              <p className="text-[11px] font-bold text-amber-800 text-center">🚚 {L('Shipped — on the way', 'షిప్ అయింది — దారిలో')}</p>
-              {shippedAtLabel && (
-                <p className="text-[11px] font-semibold text-gray-700 text-center">
-                  {L('Shipped on', 'షిప్ చేసిన తేదీ')} {shippedAtLabel}
-                </p>
-              )}
-              <p className="text-xs font-bold text-green-800 text-center">
-                {L('Enter the customer’s code at delivery', 'డెలివరీ సమయంలో కస్టమర్ కోడ్ నమోదు చేయండి')}
-              </p>
-              <div className="flex gap-2">
-                <input
-                  inputMode="numeric"
-                  pattern="\d*"
-                  maxLength={4}
-                  value={pickupOtp}
-                  onChange={(e) => { setPickupOtp(e.target.value.replace(/\D/g, '').slice(0, 4)); setPickupErr(null) }}
-                  placeholder="0000"
-                  className="flex-1 min-w-0 text-center text-lg font-bold tracking-[0.4em] border border-green-300 rounded-lg py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
-                />
-                <button
-                  onClick={() => submitCode(onConfirmDelivery)}
-                  disabled={processing || pickupOtp.length !== 4}
-                  className="px-4 bg-green-700 text-white font-bold rounded-lg text-sm active:bg-green-800 disabled:opacity-50"
-                >
-                  {processing ? '…' : L('Confirm', 'ధృవీకరించు')}
-                </button>
-              </div>
-              {pickupErr && <p className="text-[11px] text-red-600 text-center font-semibold">{pickupErr}</p>}
-              <p className="text-[10px] text-green-700 text-center leading-snug">
-                {L('Ask the customer to read the 4-digit code from their order page.', 'కస్టమర్‌ను వారి ఆర్డర్ పేజీలోని 4-అంకెల కోడ్ చదవమని అడగండి.')}
-              </p>
-            </div>
-          )
-        ) : isPickup ? (
-          // Approved SELF-PICKUP: the farmer closes the order by entering the
-          // buyer's 4-digit handover code (shown only on the buyer's own order
-          // page). A match stamps collected_at and resolves the order. There is
-          // no "mark picked up" tap — the code proves the customer was actually
-          // present to collect, so the farmer can't close it alone.
-          <>
-            <div className="bg-green-50 border border-green-200 rounded-xl px-3 py-2.5 space-y-2">
-              <p className="text-xs font-bold text-green-800 text-center">
-                {L('Enter the customer’s pickup code', 'కస్టమర్ పికప్ కోడ్ నమోదు చేయండి')}
-              </p>
-              <div className="flex gap-2">
-                <input
-                  inputMode="numeric"
-                  pattern="\d*"
-                  maxLength={4}
-                  value={pickupOtp}
-                  onChange={(e) => { setPickupOtp(e.target.value.replace(/\D/g, '').slice(0, 4)); setPickupErr(null) }}
-                  placeholder="0000"
-                  className="flex-1 min-w-0 text-center text-lg font-bold tracking-[0.4em] border border-green-300 rounded-lg py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
-                />
-                <button
-                  onClick={() => submitCode(onConfirmPickup)}
-                  disabled={processing || pickupOtp.length !== 4}
-                  className="px-4 bg-green-700 text-white font-bold rounded-lg text-sm active:bg-green-800 disabled:opacity-50"
-                >
-                  {processing ? '…' : L('Confirm', 'ధృవీకరించు')}
-                </button>
-              </div>
-              {pickupErr && <p className="text-[11px] text-red-600 text-center font-semibold">{pickupErr}</p>}
-              <p className="text-[10px] text-green-700 text-center leading-snug">
-                {L('Ask the customer to read the 4-digit code from their order page.', 'కస్టమర్‌ను వారి ఆర్డర్ పేజీలోని 4-అంకెల కోడ్ చదవమని అడగండి.')}
-              </p>
-            </div>
-          </>
+      {!isApproved ? (
+        // Pending: confirming the chosen pickup/delivery date approves the
+        // order. The confirm button stays disabled until a date is set.
+        <div className="space-y-2">
+          {!fulfillmentDate && !(isUpi && isPaymentClaimed) && <p className={SELLER_NOTE}>{tx.chooseDateToApprove}</p>}
+          {!(isUpi && isPaymentClaimed) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!isAfterHarvest(fulfillmentDate)) {
+                  setDateError(harvestError)
+                  return
+                }
+                onApprove(fulfillmentDate)
+              }}
+              disabled={processing || !fulfillmentDate || !isAfterHarvest(fulfillmentDate)}
+              className={`${BTN_PRIMARY} w-full`}
+            >
+              {processing ? tx.approving : plainStatus(isPickup ? tx.confirmPickupDate : tx.confirmDeliveryDate)}
+            </button>
+          )}
+          <button type="button" onClick={onDecline} disabled={processing} className={`${BTN_RED} w-full`}>
+            {processing ? tx.declining : tx.decline}
+          </button>
+        </div>
+      ) : isDelivery && riderAssigned ? (
+        // Approved home-delivery in the rider flow: the date is set and agreed,
+        // so the farmer can no longer decline. The rider closes it at the door.
+        <OrderBox>{L('Approved — a rider will collect and deliver this order.', 'ఆమోదించబడింది — రైడర్ ఈ ఆర్డర్‌ను తీసుకొని డెలివరీ చేస్తారు.')}</OrderBox>
+      ) : isShipped ? (
+        isDelivery ? (
+          // Shipped HOME DELIVERY: the farmer does NOT confirm delivery. A
+          // delivery person hands it over, and the CUSTOMER closes the order
+          // with "Mark Delivered" from their own order page.
+          <OrderBox>
+            {shippedNote}
+            <p className="mt-2">{L('The customer will confirm delivery from their order page.', 'కస్టమర్ వారి ఆర్డర్ పేజీ నుండి డెలివరీని ధృవీకరిస్తారు.')}</p>
+          </OrderBox>
         ) : (
-          // Approved courier / farmer-driven home delivery (rider deliveries were
-          // handled above). The date is set and agreed, so the farmer can no
-          // longer decline — they mark it Shipped (trust-based dispatch); the
-          // BUYER then confirms receipt from their order page, which closes it.
-          <button
-            onClick={onMarkShipped}
-            disabled={processing}
-            className="w-full bg-amber-600 text-white font-bold py-2.5 rounded-xl text-sm active:bg-amber-700 disabled:opacity-50"
-          >
-            {processing ? '…' : L('🚚 Mark Shipped', '🚚 షిప్ చేయబడింది')}
-          </button>
-        )}
-        {/* Fallback close when the buyer can't be reached for the code. Not for
-            rider deliveries — the rider closes those (canFarmerResolve). */}
-        {isApproved && onResolved && canFarmerResolve(order) && (
-          <ResolveOrderButton orderId={order.id} isPickup={isPickup} onResolved={onResolved} />
-        )}
-        {isCod && !isPaid && (
-          <button
-            onClick={onMarkPaid}
-            disabled={processingPaid}
-            className="w-full bg-amber-500 text-white font-bold py-3 rounded-xl text-sm active:bg-amber-600 disabled:opacity-50 flex items-center justify-center gap-1.5"
-          >
-            💵 {processingPaid ? tx.markingPaid : tx.markPaid}
-          </button>
-        )}
+          // Shipped COURIER: the farmer types the buyer's 4-digit code at
+          // handover to close the order (received_at) — verified handover, same
+          // as self-pickup. Home delivery is handled above (no farmer code).
+          <CodeBox
+            above={shippedNote}
+            title={L('Enter the customer’s code at delivery', 'డెలివరీ సమయంలో కస్టమర్ కోడ్ నమోదు చేయండి')}
+            code={pickupOtp}
+            onCode={(v) => { setPickupOtp(v); setPickupErr(null) }}
+            onConfirm={() => submitCode(onConfirmDelivery)}
+            busy={processing}
+            error={pickupErr}
+          />
+        )
+      ) : isPickup ? (
+        // Approved SELF-PICKUP: the farmer closes the order by entering the
+        // buyer's 4-digit handover code (shown only on the buyer's own order
+        // page). A match stamps collected_at and resolves the order. There is
+        // no "mark picked up" tap — the code proves the customer was actually
+        // present to collect, so the farmer can't close it alone.
+        <CodeBox
+          title={L('Enter the customer’s pickup code', 'కస్టమర్ పికప్ కోడ్ నమోదు చేయండి')}
+          code={pickupOtp}
+          onCode={(v) => { setPickupOtp(v); setPickupErr(null) }}
+          onConfirm={() => submitCode(onConfirmPickup)}
+          busy={processing}
+          error={pickupErr}
+        />
+      ) : (
+        // Approved courier / farmer-driven home delivery (rider deliveries were
+        // handled above). The date is set and agreed, so the farmer can no
+        // longer decline — they mark it Shipped (trust-based dispatch); the
+        // BUYER then confirms receipt from their order page, which closes it.
+        <button type="button" onClick={onMarkShipped} disabled={processing} className={`${BTN_PRIMARY} w-full`}>
+          <TruckIcon /> {processing ? '…' : L('Mark shipped', 'షిప్ చేశాను')}
+        </button>
+      )}
+
+      {isCod && !isPaid && (
+        <button type="button" onClick={onMarkPaid} disabled={processingPaid} className={`${BTN_SAGE} w-full`}>
+          {processingPaid ? tx.markingPaid : tx.markPaid}
+        </button>
+      )}
+      {/* Fallback close when the buyer can't be reached for the code. Not for
+          rider deliveries — the rider closes those (canFarmerResolve). */}
+      {isApproved && onResolved && canFarmerResolve(order) && (
+        <ResolveOrderButton shop orderId={order.id} isPickup={isPickup} onResolved={onResolved} />
+      )}
+    </article>
+  )
+}
+
+const BTN_RED = `${BTN_OUTLINE.replace('text-gg-primary', 'text-red-700').replace('border-gg-line', 'border-red-300')}`
+
+/** The buyer's 4-digit code, typed by the seller at handover. */
+function CodeBox({ above, title, code, onCode, onConfirm, busy, error }: {
+  above?: ReactNode
+  title: string
+  code: string
+  onCode: (v: string) => void
+  onConfirm: () => void
+  busy: boolean
+  error: string | null
+}) {
+  const { L } = useLang()
+  return (
+    <OrderBox>
+      {above && <div className="mb-3">{above}</div>}
+      <p className="font-semibold">{title}</p>
+      <div className="mt-2 flex gap-2">
+        <input
+          inputMode="numeric"
+          pattern="\d*"
+          maxLength={4}
+          autoComplete="off"
+          aria-label={title}
+          value={code}
+          onChange={(e) => onCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          placeholder="0000"
+          className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-gg-line bg-white text-center text-[20px] font-bold tracking-[0.4em] text-gg-primary placeholder:text-gg-muted/40 focus:border-gg-primary focus:outline-none"
+        />
+        <button type="button" onClick={onConfirm} disabled={busy || code.length !== 4} className={`${BTN_PRIMARY} px-5`}>
+          {busy ? '…' : L('Confirm', 'ధృవీకరించు')}
+        </button>
       </div>
-    </div>
+      {error && <p role="alert" className="mt-2 text-[13px] font-semibold text-red-800">{error}</p>}
+      <p className="mt-2 text-[13px] text-gg-muted">{L('Ask the customer to read the 4-digit code from their order page.', 'కస్టమర్‌ను వారి ఆర్డర్ పేజీలోని 4-అంకెల కోడ్ చదవమని అడగండి.')}</p>
+    </OrderBox>
   )
 }
 
@@ -807,19 +635,13 @@ function DeliveryTagForFarmer({ order }: { order: FarmerOrder }) {
   const atLabel = formatStageAt(stage.at)
 
   return (
-    <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 mt-1 space-y-1.5">
-      <p className="text-[10px] font-bold text-blue-800 uppercase tracking-wide">
-        🛵 {L('Home delivery', 'ఇంటికి డెలివరీ')} · {stage.title}
-        {atLabel ? ` · ${atLabel}` : ''}
-      </p>
-
+    <OrderBox title={`${L('Home delivery', 'ఇంటికి డెలివరీ')} · ${stage.title}${atLabel ? ` · ${atLabel}` : ''}`}>
+      <p>{stage.body}</p>
       {rider && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="mt-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-gray-900 truncate">
-              {rider.name || L('Rider', 'రైడర్')}
-            </p>
-            <p className="text-[11px] text-gray-500">
+            <p className="truncate font-semibold">{rider.name || L('Rider', 'రైడర్')}</p>
+            <p className="text-[13px] text-gg-muted">
               {ds === 'assigned'
                 ? L('Coming to collect', 'తీసుకెళ్లడానికి వస్తున్నారు')
                 : ds === 'delivered'
@@ -827,73 +649,42 @@ function DeliveryTagForFarmer({ order }: { order: FarmerOrder }) {
                   : L('Carrying your order', 'మీ ఆర్డర్ తీసుకెళ్తున్నారు')}
             </p>
           </div>
-          <a
-            href={`tel:${rider.phone}`}
-            className="bg-blue-600 text-white font-bold text-xs px-3 py-2 rounded-xl whitespace-nowrap active:bg-blue-700"
-          >
-            📞 {L('Call', 'కాల్')} · {rider.phone}
+          <a href={`tel:${rider.phone}`} className={`${BTN_OUTLINE} flex-shrink-0 whitespace-nowrap`}>
+            <CallIcon /> {rider.phone}
           </a>
         </div>
       )}
-
-      <p className="text-[11px] text-blue-700">{stage.body}</p>
-    </div>
+    </OrderBox>
   )
 }
 
-/**
- * "PRE-ORDER · for 12 Sep" — the one thing that stops a farmer reading a
- * pre-order as an ordinary order they are already short of stock for.
- *
- * It has to be loud: nothing was reserved for this order, and the produce it
- * names may not exist on the farm today. The date is the one the buyer was
- * shown when they agreed to wait, frozen at order time.
- */
-/**
- * The farmer placed this order for their own produce. It runs like any other
- * order; the badge just keeps it from being mistaken for a buyer's.
- */
-const PAYMENT_BADGE_CLASS: Record<PaymentBadge['tone'], string> = {
-  paid: 'bg-green-100 text-green-800 border-green-200',
-  deposit: 'bg-blue-100 text-blue-800 border-blue-200',
-  verify: 'bg-orange-100 text-orange-800 border-orange-300',
-  failed: 'bg-red-600 text-white border-red-600',
-  pending: 'bg-red-50 text-red-700 border-red-300',
+const PAYMENT_TONE: Record<PaymentBadge['tone'], OrderTone> = {
+  paid: 'ok',
+  deposit: 'info',
+  verify: 'wait',
+  failed: 'bad',
+  pending: 'bad',
 }
 
 /** One payment badge per order card. Unpaid reads in red so it stands out in a
  *  long list; paid stays quiet green. Wording lives in farmerPaymentBadge. */
 function PaymentStatusBadge({ badge }: { badge: PaymentBadge }) {
   const { L } = useLang()
-  return (
-    <span className={`mt-1 inline-flex items-center text-[11px] font-extrabold px-2.5 py-1 rounded-full border whitespace-nowrap ${PAYMENT_BADGE_CLASS[badge.tone]}`}>
-      {L(badge.en, badge.te)}
-    </span>
-  )
+  return <OrderTag tone={PAYMENT_TONE[badge.tone]}>{plainStatus(L(badge.en, badge.te))}</OrderTag>
 }
 
-function SelfOrderBadge() {
-  const { L } = useLang()
-  return (
-    <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide text-sky-900 bg-sky-100 border border-sky-300 rounded-full px-2 py-0.5">
-      <span aria-hidden>🏡</span>
-      {L('Your own order', 'మీ సొంత ఆర్డర్')}
-    </span>
-  )
-}
-
+/**
+ * "Pre-order · for 12 Sep" — the one thing that stops a farmer reading a
+ * pre-order as an ordinary order they are already short of stock for: nothing
+ * was reserved for it, and the produce may not exist on the farm today. The
+ * date is the one the buyer was shown when they agreed to wait.
+ */
 function PreorderBadge({ expectedDate }: { expectedDate?: string | null }) {
   const { L } = useLang()
   const when = formatHarvestDate(expectedDate)
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide text-amber-900 bg-amber-100 border border-amber-300 rounded-full px-2 py-0.5">
-      <span aria-hidden>🌾</span>
-      {L('Pre-order', 'ముందస్తు ఆర్డర్')}
-      {when && (
-        <span className="font-bold normal-case tracking-normal">
-          · {L(`for ${when}`, `${when} కోసం`)}
-        </span>
-      )}
-    </span>
+    <OrderTag tone="wait">
+      {L('Pre-order', 'ముందస్తు ఆర్డర్')}{when && <> · {L(`for ${when}`, `${when} కోసం`)}</>}
+    </OrderTag>
   )
 }

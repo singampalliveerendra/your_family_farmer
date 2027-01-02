@@ -21,6 +21,33 @@ describe('seller dashboard keeps every way in', () => {
   })
 })
 
+describe('seller Orders page (shop look, 2026-12-30) keeps every action', () => {
+  const page = src('src/app/farmer/dashboard/orders/page.tsx')
+  const card = src('src/components/farmer/OrderCard.tsx')
+  it.each([
+    '<OrderSearchBox shop', '<AggregatorOrdersTabs', 'STATUS_CHIPS.map', 'TIME_CHIPS.map', 'setShowReport(true)', '<OrderReportSheet',
+    '<DeclineReasonSheet', '<DeclineSuccessSheet', '<HistoryCard', 'countFor(key)', 'rupees(revenue)', 'order.refund_status', 'farmer_resolved_at',
+  ])('page: %s', (s) => expect(page).toContain(s))
+  it.each([
+    'onApprove(fulfillmentDate)', 'onClick={onDecline}', 'onClick={onAcknowledge}', 'onClick={onMarkPaid}', 'onClick={onMarkShipped}',
+    'submitCode(onConfirmPickup)', 'submitCode(onConfirmDelivery)', "onUpdatePaymentStatus('completed')", "onUpdatePaymentStatus('failed')",
+    "onUpdatePaymentStatus('pending')", 'onSetFulfillmentDate(newDate, rescheduleReason.trim())', '<ResolveOrderButton shop', '<DeliveryTagForFarmer',
+    '<WholesaleOrderBadge', '<PreorderBadge', 'order.is_self_order', 'order.cargo_service', 'order.utr_number', 'href={`tel:${rider.phone}`}',
+  ])('card: %s', (s) => expect(card).toContain(s))
+  it('both phone numbers can be called, and calling does not open the order', () => {
+    const parts = src('src/components/farmer/SellerOrderParts.tsx')
+    expect(parts.match(/href=\{`tel:[^`]+`\} onClick=\{stop\}/g)).toHaveLength(2)
+  })
+  it('a decline reason is saved in the same English words as before', () => {
+    const sheet = src('src/components/farmer/DeclineSheets.tsx')
+    for (const w of ['Stock finished', 'Not available this week', 'Price changed', 'Incorrect order details']) expect(sheet).toContain(`save: '${w}'`)
+    expect(sheet).toContain('setSelected(save)')
+  })
+  it('order details keeps the plain resolve box', () => {
+    expect(src('src/app/farmer/dashboard/orders/[id]/page.tsx')).not.toMatch(/<ResolveOrderButton shop/)
+  })
+})
+
 describe('edit profile', () => {
   it('Save, Cancel and the error stay outside the scrolling part', () => {
     const scroll = profile.indexOf('overflow-y-auto overscroll-contain')

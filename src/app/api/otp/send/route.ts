@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { reqLang, tr } from '@/lib/serverLang'
 import { normalizePhone } from '@/lib/phone'
 import { rateLimit } from '@/lib/rate-limit'
-import { findAccount, USER_TYPES, type UserType } from '@/lib/otp-accounts'
+import { findAccount, hasSignedUpAccount, USER_TYPES, type UserType } from '@/lib/otp-accounts'
+import { isSignupOtpUserType } from '@/lib/signupOtp'
 import { generateOtp, hashOtp, OTP_TTL_MS } from '@/lib/otp'
 import { sendTemplate } from '@/lib/whatsapp'
 import { OTP_TEMPLATE } from '@/lib/notify'
@@ -22,11 +23,15 @@ export async function POST(req: NextRequest) {
 
   const phone = normalizePhone((body as { phone?: unknown }).phone as string)
   const userType = (body as { userType?: unknown }).userType as UserType
+  // 'forgot_password' (default, the original use) or 'signup' — verifying a
+  // number BEFORE its account exists. See src/lib/signupOtp.ts.
+  const purpose = (body as { purpose?: unknown }).purpose === 'signup' ? 'signup' : 'forgot_password'
 
   if (!phone) {
     return err(tr(lang, 'Enter a valid 10-digit phone number.', 'సరైన 10 అంకెల ఫోన్ నంబర్ నమోదు చేయండి.'), 400)
   }
   if (!USER_TYPES.includes(userType)) return err('Invalid request.', 400)
+  if (purpose === 'signup' && !isSignupOtpUserType(userType)) return err('Invalid request.', 400)
 
   // Max 3 OTP requests per phone per hour, plus a coarser per-IP cap.
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
@@ -58,9 +63,22 @@ export async function POST(req: NextRequest) {
   //
   // The caller shows "if that number has an account, the code is on its way"
   // either way, so the UX is unchanged for a real user and blank for a prober.
-  const account = await findAccount(supabase, userType, phone)
-  if (!account) {
-    return NextResponse.json({ ok: true })
+  //
+  // Sign-up is the mirror image: the code goes only to a number WITHOUT an
+  // account. Saying so openly adds no enumeration risk — the register route
+  // already answers 409 for a taken number, and has to.
+  if (purpose === 'signup') {
+    if (await hasSignedUpAccount(supabase, userType, phone)) {
+      return err(
+        tr(lang, 'An account already exists for this number. Please log in.', 'ఈ నంబర్‌తో ఇప్పటికే ఖాతా ఉంది. దయచేసి లాగిన్ చేయండి.'),
+        409,
+      )
+    }
+  } else {
+    const account = await findAccount(supabase, userType, phone)
+    if (!account) {
+      return NextResponse.json({ ok: true })
+    }
   }
 
   // We mint and store the code ourselves — WhatsApp is only the delivery pipe,
@@ -72,7 +90,7 @@ export async function POST(req: NextRequest) {
     .insert({
       phone,
       code_hash: hashOtp(phone, code),
-      purpose: 'forgot_password',
+      purpose,
       user_type: userType,
       expires_at: new Date(Date.now() + OTP_TTL_MS).toISOString(),
     })
@@ -87,7 +105,7 @@ export async function POST(req: NextRequest) {
     if (insertErr?.message?.includes('does not exist') || insertErr?.code === '42P01') {
       return err('otp_sessions table is missing. Run scripts/otp-sessions-migration.sql in Supabase first.', 500)
     }
-    return err('Could not start password reset. Please try again.', 500)
+    return err('Could not send the code. Please try again.', 500)
   }
 
   const result = await sendTemplate({

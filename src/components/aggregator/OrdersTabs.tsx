@@ -13,7 +13,12 @@ import { useLang } from '@/lib/LanguageContext'
  * the seller's own profile says aggregator; the purchases page always shows
  * them (only aggregators reach it). */
 
-export default function AggregatorOrdersTabs({ active, alwaysShow = false }: { active: 'received' | 'bought'; alwaysShow?: boolean }) {
+export default function AggregatorOrdersTabs({ active, alwaysShow = false, shop = false }: {
+  active: 'received' | 'bought'
+  alwaysShow?: boolean
+  /** On the cream page of the shop look, not the old dark-green header. */
+  shop?: boolean
+}) {
   const { L } = useLang()
   const [isAggregator, setIsAggregator] = useState(alwaysShow)
 
@@ -28,10 +33,11 @@ export default function AggregatorOrdersTabs({ active, alwaysShow = false }: { a
   }, [alwaysShow])
 
   if (!isAggregator) return null
-  const tab = (on: boolean) =>
-    `flex-1 min-h-[44px] rounded-xl px-2 text-center text-sm font-bold flex items-center justify-center ${on ? 'bg-white text-gray-900 shadow-sm' : 'text-white/85 active:bg-white/10'}`
+  const tab = (on: boolean) => shop
+    ? `min-h-[44px] rounded-full px-2 text-center text-[14px] font-bold leading-tight flex items-center justify-center ${on ? 'bg-gg-primary text-white' : 'text-gg-muted active:bg-gg-surface-low'}`
+    : `flex-1 min-h-[44px] rounded-xl px-2 text-center text-sm font-bold flex items-center justify-center ${on ? 'bg-white text-gray-900 shadow-sm' : 'text-white/85 active:bg-white/10'}`
   return (
-    <nav aria-label={L('Orders', 'ఆర్డర్లు')} className="mt-4 flex gap-1 rounded-2xl bg-black/20 p-1">
+    <nav aria-label={L('Orders', 'ఆర్డర్లు')} className={shop ? 'grid grid-cols-2 rounded-full bg-gg-surface-mid p-1' : 'mt-4 flex gap-1 rounded-2xl bg-black/20 p-1'}>
       <Link href="/farmer/dashboard/orders" aria-current={active === 'received' ? 'page' : undefined} className={tab(active === 'received')}>
         {L('Orders I received', 'నాకు వచ్చిన ఆర్డర్లు')}
       </Link>

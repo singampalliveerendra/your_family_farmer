@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useLang } from '@/lib/LanguageContext'
 import { farmerFetch, isFarmerSessionExpired } from '@/lib/farmer-auth-client'
 import { RESOLVE_NOTE_MAX } from '@/lib/farmerResolve'
+import { BTN_OUTLINE, BTN_PRIMARY, SELLER_ERROR, SELLER_INPUT, SELLER_NOTE } from './SellerParts'
 
 /** The order fields the server stamped, merged into the caller's copy. */
 export type ResolvedFields = {
@@ -22,10 +23,13 @@ export default function ResolveOrderButton({
   orderId,
   isPickup,
   onResolved,
+  shop = false,
 }: {
   orderId: string
   isPickup: boolean
   onResolved: (fields: ResolvedFields) => void
+  /** The Orders page; order details keeps the plain look for now. */
+  shop?: boolean
 }) {
   const { L } = useLang()
   const [open, setOpen] = useState(false)
@@ -62,19 +66,19 @@ export default function ResolveOrderButton({
       <button
         type="button"
         onClick={() => { setOpen(true); setErr(null) }}
-        className="w-full border border-gray-300 text-gray-700 font-bold py-2.5 rounded-xl text-sm active:bg-gray-50"
+        className={shop ? `${BTN_OUTLINE} w-full` : 'w-full border border-gray-300 text-gray-700 font-bold py-2.5 rounded-xl text-sm active:bg-gray-50'}
       >
-        ✓ {L('Mark as resolved', 'పూర్తయినట్లు గుర్తించండి')}
+        {!shop && '✓ '}{L('Mark as resolved', 'పూర్తయినట్లు గుర్తించండి')}
       </button>
     )
   }
 
   return (
-    <div className="bg-gray-50 border border-gray-300 rounded-xl p-3 space-y-2">
-      <p className="text-sm font-bold text-gray-900">
+    <div className={shop ? 'rounded-xl border border-gg-line bg-gg-surface-low p-3.5 space-y-2.5' : 'bg-gray-50 border border-gray-300 rounded-xl p-3 space-y-2'}>
+      <p className={shop ? 'text-[15px] font-semibold text-gg-primary leading-snug' : 'text-sm font-bold text-gray-900'}>
         {L('Mark this order as resolved?', 'ఈ ఆర్డర్ పూర్తయినట్లు గుర్తించాలా?')}
       </p>
-      <p className="text-xs text-gray-600 leading-snug">
+      <p className={shop ? SELLER_NOTE : 'text-xs text-gray-600 leading-snug'}>
         {isPickup
           ? L('Only do this if the buyer has already collected the produce but could not give you the code.',
               'కొనుగోలుదారు ఇప్పటికే పంటను తీసుకెళ్లి, కోడ్ ఇవ్వలేకపోతే మాత్రమే ఇది చేయండి.')
@@ -89,15 +93,16 @@ export default function ResolveOrderButton({
         onChange={(e) => setNote(e.target.value.slice(0, RESOLVE_NOTE_MAX))}
         rows={2}
         placeholder={L('Note (optional) — e.g. handed to his brother', 'గమనిక (ఐచ్ఛికం) — ఉదా: వారి తమ్ముడికి ఇచ్చాను')}
-        className="w-full border border-gray-200 rounded-xl px-3 py-2 text-base resize-none bg-white focus:border-green-500 focus:outline-none"
+        aria-label={L('Note (optional)', 'గమనిక (ఐచ్ఛికం)')}
+        className={shop ? `${SELLER_INPUT} resize-none` : 'w-full border border-gray-200 rounded-xl px-3 py-2 text-base resize-none bg-white focus:border-green-500 focus:outline-none'}
       />
-      {err && <p className="text-[11px] text-red-600 font-semibold">{err}</p>}
+      {err && <p role="alert" className={shop ? SELLER_ERROR : 'text-[11px] text-red-600 font-semibold'}>{err}</p>}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => setOpen(false)}
           disabled={busy}
-          className="border border-gray-300 text-gray-600 font-bold py-2.5 rounded-xl text-sm active:bg-white disabled:opacity-50"
+          className={shop ? BTN_OUTLINE : 'border border-gray-300 text-gray-600 font-bold py-2.5 rounded-xl text-sm active:bg-white disabled:opacity-50'}
         >
           {L('Cancel', 'రద్దు')}
         </button>
@@ -105,7 +110,7 @@ export default function ResolveOrderButton({
           type="button"
           onClick={submit}
           disabled={busy}
-          className="bg-green-700 text-white font-bold py-2.5 rounded-xl text-sm active:bg-green-800 disabled:opacity-50"
+          className={shop ? BTN_PRIMARY : 'bg-green-700 text-white font-bold py-2.5 rounded-xl text-sm active:bg-green-800 disabled:opacity-50'}
         >
           {busy ? '…' : L('Yes, resolved', 'అవును, పూర్తయింది')}
         </button>
