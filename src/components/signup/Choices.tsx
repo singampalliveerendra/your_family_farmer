@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState, type ReactNode } from 'react'
-import { WEEK_DAYS } from '@/lib/deliveryDays'
+import { isEveryDay, toggleAllDays, toggleDay, WEEK_DAYS } from '@/lib/deliveryDays'
 import { SELLER_INPUT, SELLER_NOTE } from '@/components/farmer/SellerParts'
 
 /* Tap an answer instead of typing it (owner, 2026-12-31). Every button is at
@@ -25,15 +25,19 @@ export function LabelWithNote({ label, note }: { label: string; note: string }) 
 export const chip = (on: boolean) =>
   `min-h-[48px] rounded-xl border px-1 text-[15px] leading-tight transition-colors ${on ? 'border-gg-primary bg-gg-primary font-semibold text-white' : 'border-gg-line bg-white font-medium text-gg-primary active:bg-gg-surface-low'}`
 
-/** Mon … Sun, any number of them. */
-export function DayChips({ days, onToggle, labelledBy, L }: { days: number[]; onToggle: (n: number) => void; labelledBy: string; L: Translate }) {
+/** Mon … Sun, any number of them, and All for every day. */
+export function DayChips({ days, onChange, labelledBy, L }: { days: number[]; onChange: (days: number[]) => void; labelledBy: string; L: Translate }) {
+  const every = isEveryDay(days)
   return (
     <div role="group" aria-labelledby={labelledBy} className="grid grid-cols-4 gap-2">
       {WEEK_DAYS.map((d) => (
-        <button key={d.n} type="button" aria-pressed={days.includes(d.n)} onClick={() => onToggle(d.n)} className={chip(days.includes(d.n))}>
+        <button key={d.n} type="button" aria-pressed={days.includes(d.n)} onClick={() => onChange(toggleDay(days, d.n))} className={chip(days.includes(d.n))}>
           {L(d.en, d.te)}
         </button>
       ))}
+      <button type="button" aria-pressed={every} onClick={() => onChange(toggleAllDays(days))} className={chip(every)}>
+        {L('All', 'అన్నీ')}
+      </button>
     </div>
   )
 }

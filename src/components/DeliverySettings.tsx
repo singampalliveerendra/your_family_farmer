@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useState } from 'react'
 import { KNOWN_CARGO_SERVICES, type CourierType, type PaidBy } from '@/lib/courierOptions'
-import { toggleDay } from '@/lib/deliveryDays'
 import { DayChips } from '@/components/signup/Choices'
 import {
   EMPTY_SETTINGS, bodyFromForm, formFromSettings, missingFor, settingsFromRow, settingsSummary,
@@ -212,7 +211,7 @@ export function DeliverySettingsEditor({ initial, endpoint, fetcher = plainFetch
         {daysReady && (
           <div>
             <span id={`${id}-days`} className={look.label}>{L('Which days do you deliver?', 'ఏ రోజుల్లో డెలివరీ చేస్తారు?')}</span>
-            <DayChips days={f.days ?? []} onToggle={(n) => set({ days: toggleDay(f.days ?? [], n) })} labelledBy={`${id}-days`} L={L} />
+            <DayChips days={f.days ?? []} onChange={(days) => set({ days })} labelledBy={`${id}-days`} L={L} />
           </div>
         )}
         <PaidByChoice

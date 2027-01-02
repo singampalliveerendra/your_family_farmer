@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatDeliveryDays, parseDeliveryDays, toggleDay, WEEK_DAYS } from '@/lib/deliveryDays'
+import { formatDeliveryDays, isEveryDay, parseDeliveryDays, toggleAllDays, toggleDay, WEEK_DAYS } from '@/lib/deliveryDays'
 
 // Owner, 2026-12-31: a farmer delivers on two or three days a week, not daily.
 
@@ -23,6 +23,18 @@ describe('delivery days', () => {
   it('a tap adds a day, a second tap takes it off', () => {
     expect(toggleDay([5], 2)).toEqual([2, 5])
     expect(toggleDay([2, 5], 2)).toEqual([5])
+  })
+  // Owner, 2027-01-02: an "All" button after Sun, for sellers who go every day.
+  it('All picks every day; again clears them; one day off is no longer All', () => {
+    const all = toggleAllDays([2, 5])
+    expect(all).toEqual([1, 2, 3, 4, 5, 6, 0])
+    expect(parseDeliveryDays(all)).toEqual(all)
+    expect(isEveryDay(all)).toBe(true)
+    expect(toggleAllDays(all)).toEqual([])
+    expect(isEveryDay(toggleDay(all, 3))).toBe(false)
+    expect(isEveryDay([])).toBe(false)
+    expect(formatDeliveryDays(all, en)).toBe('Every day')
+    expect(formatDeliveryDays(all, te)).toBe('ప్రతి రోజు')
   })
   it('reads in both languages', () => {
     expect(formatDeliveryDays([5, 2], en)).toBe('Tue, Fri')

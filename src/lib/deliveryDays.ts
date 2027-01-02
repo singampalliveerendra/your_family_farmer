@@ -24,7 +24,14 @@ export function parseDeliveryDays(raw: unknown): number[] {
 export const toggleDay = (days: number[], n: number): number[] =>
   parseDeliveryDays(days.includes(n) ? days.filter((d) => d !== n) : [...days, n])
 
-/** "Tue, Fri" */
+/** All seven: the seller goes out every day. */
+export const isEveryDay = (days: number[]): boolean => parseDeliveryDays(days).length === WEEK_DAYS.length
+
+/** The "All" button: every day, or none again when every day was already picked. */
+export const toggleAllDays = (days: number[]): number[] => (isEveryDay(days) ? [] : WEEK_DAYS.map((d) => d.n))
+
+/** "Tue, Fri", or "Every day" */
 export function formatDeliveryDays(days: number[], L: (en: string, te: string) => string): string {
+  if (isEveryDay(days)) return L('Every day', 'ప్రతి రోజు')
   return WEEK_DAYS.filter((d) => days.includes(d.n)).map((d) => L(d.en, d.te)).join(', ')
 }

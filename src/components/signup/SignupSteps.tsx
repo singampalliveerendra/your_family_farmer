@@ -6,7 +6,7 @@ import LocationSearch from '@/components/LocationSearch'
 import { BoxIcon, BTN_OUTLINE, BTN_TEXT, LeafIcon, SELLER_ERROR, SELLER_INPUT, SELLER_NOTE, SellerField, TargetIcon } from '@/components/farmer/SellerParts'
 import { chip, DayChips, LabelWithNote, PhraseChips, PickNumber, PickOne, STEP_LABEL } from '@/components/signup/Choices'
 import PhotoTile from '@/components/signup/PhotoTile'
-import { formatDeliveryDays, toggleDay } from '@/lib/deliveryDays'
+import { formatDeliveryDays, isEveryDay } from '@/lib/deliveryDays'
 import { locate, WEAK_ACCURACY_M } from '@/lib/gps'
 import {
   aboutPhrases, CHARGE_CHOICES, DISTANCE_CHOICES, FARM_SIZE_LABELS, FARM_SIZES, hasPhrase, makesOnly, MAX_ABOUT, METHOD_CHOICES, NO_FARM,
@@ -211,11 +211,13 @@ export function DeliveryStep({ a, set, self, L }: StepProps) {
     <div className="space-y-5">
       <div>
         <p id={id} className={STEP_LABEL}>{self ? L('Which days can you deliver?', 'ఏ రోజుల్లో డెలివరీ చేయగలరు?') : L('Which days can they deliver?', 'వారు ఏ రోజుల్లో డెలివరీ చేయగలరు?')}</p>
-        <DayChips days={a.days} onToggle={(n) => set({ days: toggleDay(a.days, n) })} labelledBy={id} L={L} />
+        <DayChips days={a.days} onChange={(days) => set({ days })} labelledBy={id} L={L} />
         <p aria-live="polite" className={`${SELLER_NOTE} mt-1.5`}>
-          {a.days.length
+          {isEveryDay(a.days)
+            ? L('Orders go every day.', 'ఆర్డర్లు ప్రతి రోజు వెళ్తాయి.')
+            : a.days.length
             ? L(`The week’s orders go on ${formatDeliveryDays(a.days, L)}.`, `వారం ఆర్డర్లు ఈ రోజుల్లో వెళ్తాయి: ${formatDeliveryDays(a.days, L)}.`)
-            : L('Pick 2 or 3 days a week.', 'వారానికి 2 లేదా 3 రోజులు ఎంచుకోండి.')}
+            : L('Pick 2 or 3 days a week, or All.', 'వారానికి 2 లేదా 3 రోజులు, లేదా అన్నీ ఎంచుకోండి.')}
         </p>
       </div>
       <PickNumber
