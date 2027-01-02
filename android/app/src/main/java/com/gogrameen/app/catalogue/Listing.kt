@@ -1,6 +1,7 @@
 package com.gogrameen.app.catalogue
 
 import com.gogrameen.app.Lang
+import com.gogrameen.app.l
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -27,6 +28,9 @@ data class Listing(
     val description: String? = null,
     val status: String? = null,
     @SerialName("stock_qty") val stockQty: Double? = null,
+    /* The farmer's own harvest timestamp — the freshness badge's only source.
+       See Freshness.kt for why created_at is not an acceptable stand-in. */
+    @SerialName("harvest_date") val harvestDate: String? = null,
     @SerialName("shelf_life_days") val shelfLifeDays: Int? = null,
     /* The price shown on a card is tier 1 — the small-quantity price, and so
        the one a buyer opening the app will actually pay. The rest of the
@@ -64,6 +68,22 @@ data class Listing(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+
+    /* "18 kg left", when the farmer tracks stock at all.
+     *
+     * Null is NOT zero — it means this listing does not track a number, which
+     * is true of most of them (2 of 13 live listings carry one). Printing
+     * "0 kg left" there would mark the whole catalogue sold out. */
+    fun stockLeft(lang: Lang): String? {
+        val qty = stockQty?.takeIf { it > 0 } ?: return null
+        val unit = displayUnit(lang)
+        val amount = formatAmount(qty)
+        return if (unit.isEmpty()) {
+            lang.l("$amount left", "$amount మిగిలాయి")
+        } else {
+            lang.l("$amount $unit left", "$amount $unit మిగిలాయి")
+        }
+    }
 
     fun displayName(lang: Lang): String = localizeName(name, lang)
 

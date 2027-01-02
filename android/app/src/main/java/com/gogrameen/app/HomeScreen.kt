@@ -46,8 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gogrameen.app.ui.AccountButton
 import com.gogrameen.app.ui.Contact
+import com.gogrameen.app.ui.GgBadge
+import com.gogrameen.app.ui.ggCard
 import com.gogrameen.app.ui.ContactRow
 import com.gogrameen.app.ui.LanguageToggle
 import com.gogrameen.app.ui.PrimaryButton
@@ -119,8 +120,7 @@ fun HomeScreen(
     onToggleLang: () -> Unit,
     onBrowse: () -> Unit,
     modifier: Modifier = Modifier,
-    accountName: String? = null,
-    onAccount: () -> Unit = {},
+    greetName: String? = null,
 ) {
     val colors = GgTheme.colors
     val context = LocalContext.current
@@ -141,9 +141,20 @@ fun HomeScreen(
                 .padding(horizontal = 20.dp),
         ) {
             Spacer(Modifier.height(6.dp))
-            Header(lang = lang, onToggleLang = onToggleLang, accountName = accountName, onAccount = onAccount)
+            Header(lang = lang, onToggleLang = onToggleLang)
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
+            /* Their name, once they have one. Small, and only a greeting — the
+               proof that logging in did something, on the screen they land on. */
+            if (greetName != null) {
+                Text(
+                    text = lang.l("Namaskaram, $greetName 🙏", "నమస్కారం, $greetName 🙏"),
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
             Badge(lang.l("Farm direct · Harvested today", "నేరుగా పొలం నుండి · నేడే కోత"))
 
             Spacer(Modifier.height(18.dp))
@@ -255,15 +266,11 @@ private fun Footer(lang: Lang) {
     )
 }
 
-/* Wordmark on the left; language and account on the right — the same two
- * controls, in the same order, as the header on every other screen. */
+/* Wordmark on the left, language on the right. The account used to live here
+ * too; it is a tab in the bottom bar now, and two doors to one screen a
+ * thumb's width apart is clutter, not convenience. */
 @Composable
-private fun Header(
-    lang: Lang,
-    onToggleLang: () -> Unit,
-    accountName: String?,
-    onAccount: () -> Unit,
-) {
+private fun Header(lang: Lang, onToggleLang: () -> Unit) {
     val colors = GgTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         /* Stands in for SproutMark until the real vector is ported. The green
@@ -289,7 +296,6 @@ private fun Header(
             modifier = Modifier.weight(1f),
         )
         LanguageToggle(lang = lang, onToggle = onToggleLang)
-        AccountButton(name = accountName, lang = lang, onClick = onAccount)
     }
 }
 
@@ -353,9 +359,7 @@ private fun RoleCard(role: Door, lang: Lang, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
-            .background(colors.surface)
+            .ggCard()
             .clickable(onClick = onClick, role = Role.Button)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -400,17 +404,7 @@ private fun RoleCard(role: Door, lang: Lang, onClick: () -> Unit) {
         } else {
             /* Said up front, so the card is not a tap-to-find-out. Read by
                TalkBack too: "I'm a Farmer … Soon". */
-            Text(
-                text = lang.l("Soon", "త్వరలో"),
-                color = colors.badgeText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.badgeBg)
-                    .border(1.dp, colors.badgeBorder, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-            )
+            GgBadge(label = lang.l("Soon", "త్వరలో"), warm = true)
         }
     }
 }
@@ -425,6 +419,7 @@ private fun PreviewHome(dark: Boolean) {
             lang = lang,
             onToggleLang = { lang = if (lang == Lang.EN) Lang.TE else Lang.EN },
             onBrowse = {},
+            greetName = "Lakshmi",
         )
     }
 }

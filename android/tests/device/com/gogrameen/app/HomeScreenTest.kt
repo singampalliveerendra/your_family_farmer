@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -42,8 +41,7 @@ class HomeScreenTest {
     private fun showHome(
         dark: Boolean = false,
         onBrowse: () -> Unit = {},
-        accountName: String? = null,
-        onAccount: () -> Unit = {},
+        greetName: String? = null,
     ) {
         compose.setContent {
             var lang by remember { mutableStateOf(DEFAULT_LANG) }
@@ -52,8 +50,7 @@ class HomeScreenTest {
                     lang = lang,
                     onToggleLang = { lang = if (lang == Lang.EN) Lang.TE else Lang.EN },
                     onBrowse = onBrowse,
-                    accountName = accountName,
-                    onAccount = onAccount,
+                    greetName = greetName,
                 )
             }
         }
@@ -171,19 +168,18 @@ class HomeScreenTest {
     }
 
     @Test
-    fun theAccountButtonOpensTheAccount() {
-        var opened = 0
-        showHome(onAccount = { opened++ })
+    fun aLoggedInBuyerIsGreetedByName() {
+        // The only proof on this screen that logging in did anything. The
+        // account itself lives in the bottom bar now, not in this header.
+        showHome(greetName = "Lakshmi")
 
-        compose.onNodeWithContentDescription("Log in or sign up").performClick()
-        assertEquals(1, opened)
+        compose.onNodeWithText("Namaskaram, Lakshmi 🙏").assertIsDisplayed()
     }
 
     @Test
-    fun theAccountButtonSaysWhoIsLoggedIn() {
-        // Every screen's header tells a logged-in person so at a glance -- and
-        // tells TalkBack users the same thing in words.
-        showHome(accountName = "Lakshmi Devi")
-        compose.onNodeWithContentDescription("Your account, Lakshmi Devi").assertIsDisplayed()
+    fun aLoggedOutBuyerIsNotGreetedByNobody() {
+        showHome()
+
+        compose.onNodeWithText("Namaskaram, 🙏").assertDoesNotExist()
     }
 }

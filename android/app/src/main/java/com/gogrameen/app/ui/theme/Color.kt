@@ -22,6 +22,9 @@ val GgLime200 = Color(0xFFD9F99D)
 val GgLime100 = Color(0xFFECFCCB)
 val GgGreen500 = Color(0xFF22C55E)
 val GgGreen700 = Color(0xFF15803D)
+/* The deep forest green the client's design fills its buttons with. Dark
+   enough to carry white text at better than 10:1, which green-700 does not. */
+val GgGreen900 = Color(0xFF14532D)
 
 @Immutable
 data class GgColors(
@@ -38,6 +41,15 @@ data class GgColors(
     val badgeBg: Color,
     val badgeBorder: Color,
     val badgeText: Color,
+    /* The warm half of the palette — cream and clay. The client's design uses
+       it for everything that is a CLAIM about the food rather than a fact of
+       the app: "pesticide-free", "Fresh harvest". Keeping it apart from the
+       greens is what stops a card turning into seven green pills. */
+    val warmBg: Color,
+    val warmBorder: Color,
+    val warmText: Color,
+    /** Cards lift off the page with this rather than a border, in light mode. */
+    val cardShadow: Color,
     val iconTileBg: Color,
     /* Opaque, unlike `surface`, which in dark is a translucent white wash that
        only works painted over the page. A popup floats above an unknown
@@ -59,18 +71,25 @@ data class GgColors(
  * contrast a phone in sunlight can actually resolve, and keeps lime for the
  * soft fills where it sits behind dark text rather than being the text. */
 val GgLightColors = GgColors(
-    background = Color(0xFFF6FAF4),
+    /* A mint page rather than a white one, from the client's design: produce
+       photography sits better on a tint, and a pure-white feed under a pure-
+       white card leaves the cards with no edge at all. */
+    background = Color(0xFFEDF6E9),
     surface = Color(0xFFFFFFFF),
-    border = Color(0xFFE2EAE0),
-    textPrimary = Color(0xFF14261A),
+    border = Color(0xFFDCE8D7),
+    textPrimary = Color(0xFF13261A),
     textSecondary = Color(0xFF5A6B5F),
     accent = GgGreen700,
-    accentStrong = GgGreen700,
+    accentStrong = GgGreen900,
     onAccent = Color.White,
-    badgeBg = GgLime100,
-    badgeBorder = GgLime200,
-    badgeText = Color(0xFF3F6212),
-    iconTileBg = GgLime100,
+    badgeBg = Color(0xFFDCFCE7),
+    badgeBorder = Color(0xFFBBF7D0),
+    badgeText = Color(0xFF166534),
+    warmBg = Color(0xFFFDEAD7),
+    warmBorder = Color(0xFFF8D7B4),
+    warmText = Color(0xFF9A3412),
+    cardShadow = Color(0x14143D1F),
+    iconTileBg = Color(0xFFE3F3DC),
     elevatedSurface = Color(0xFFFFFFFF),
     danger = Color(0xFFB91C1C),          // red-700: 6.5:1 on white
     dangerBg = Color(0xFFFEF2F2),        // red-50
@@ -88,9 +107,15 @@ val GgDarkColors = GgColors(
     accent = GgLime300,
     accentStrong = GgLime300,
     onAccent = GgInk,
-    badgeBg = GgLime300.copy(alpha = 0.10f),
-    badgeBorder = GgLime300.copy(alpha = 0.25f),
-    badgeText = GgLime200,
+    badgeBg = Color(0x2622C55E),
+    badgeBorder = Color(0x4022C55E),
+    badgeText = Color(0xFF86EFAC),
+    warmBg = Color(0x26F97316),
+    warmBorder = Color(0x40FB923C),
+    warmText = Color(0xFFFDBA74),
+    /* No shadow in the dark: a black glow under a dark card shows nothing.
+       The border carries the edge there instead. */
+    cardShadow = Color(0x00000000),
     iconTileBg = GgLime300.copy(alpha = 0.15f),
     elevatedSurface = Color(0xFF0D2315),
     danger = Color(0xFFFCA5A5),          // red-300: red-700 disappears on ink

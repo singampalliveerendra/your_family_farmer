@@ -72,7 +72,7 @@ fun AccountScreen(
     onToggleLang: () -> Unit,
     onSetLang: (Lang) -> Unit,
     onSetDark: (Boolean) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onLogIn: () -> Unit,
     onSignUp: () -> Unit,
     onLogOut: () -> Unit,
@@ -90,6 +90,9 @@ fun AccountScreen(
         GgTopBar(
             lang = lang,
             onToggleLang = onToggleLang,
+            /* No back arrow when this is a tab root: there is nothing behind
+               it, and an arrow that only ever goes "home" is a lie about where
+               you are. */
             onBack = onBack,
             title = lang.l("Account", "ఖాతా"),
         )

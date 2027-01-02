@@ -1,11 +1,13 @@
 package com.gogrameen.app.catalogue
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,10 +45,12 @@ import coil.compose.AsyncImage
 import com.gogrameen.app.Lang
 import com.gogrameen.app.l
 import com.gogrameen.app.ui.AccountButton
+import com.gogrameen.app.ui.GgBadge
 import com.gogrameen.app.ui.GgTopBar
 import com.gogrameen.app.ui.Notice
 import com.gogrameen.app.ui.PrimaryButton
 import com.gogrameen.app.ui.asHeading
+import com.gogrameen.app.ui.ggCard
 import com.gogrameen.app.ui.decorative
 import com.gogrameen.app.ui.dialGoGrameen
 import com.gogrameen.app.ui.theme.GgTheme
@@ -61,6 +66,7 @@ import com.gogrameen.app.ui.theme.GgTheme
  * one that works today — call Go Grameen — and it is pinned to the bottom of
  * the screen as a real button rather than a phone number buried in a sentence
  * at the end of a scroll. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ListingDetailScreen(
     listing: Listing,
@@ -141,12 +147,30 @@ fun ListingDetailScreen(
                        thorough one. */
                     val method = methodLabel(listing.method, lang)
                     val category = categoryLabel(listing.category, lang)
-                    if (method != null || category != null) {
+                    val age = remember(listing.id) { listing.harvestAge(System.currentTimeMillis()) }
+                    if (method != null || category != null || age != null) {
                         Spacer(Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            method?.let { Chip(it) }
-                            category?.let { Chip(it) }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            /* Freshness leads, as on the card — it is the
+                               reason to buy here rather than at the shop. Only
+                               ever from the farmer's own harvest time. */
+                            age?.let { GgBadge(label = "🌱 " + it.label(lang), emphasis = true) }
+                            method?.let { GgBadge(label = it, warm = true) }
+                            category?.let { GgBadge(label = it) }
                         }
+                    }
+
+                    listing.stockLeft(lang)?.takeIf { !listing.isSoldOut }?.let { stock ->
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "• $stock",
+                            color = colors.accent,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
 
                     if (listing.isSoldOut) {
@@ -345,9 +369,7 @@ private fun TierTable(tiers: List<PriceTier>, unit: String, lang: Lang) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-            .background(colors.surface),
+            .ggCard(14.dp),
     ) {
         tiers.forEachIndexed { index, tier ->
             if (index > 0) HorizontalDivider(color = colors.border)
@@ -381,9 +403,7 @@ private fun FarmerCard(farmer: Farmer, lang: Lang) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
-            .background(colors.surface)
+            .ggCard()
             .padding(15.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -440,22 +460,6 @@ private fun methodLabel(method: String?, lang: Lang): String? {
 private fun categoryLabel(category: String?, lang: Lang): String? {
     if (category.isNullOrBlank()) return null
     return CategoryFilter.fromSlug(category)?.label(lang) ?: category
-}
-
-@Composable
-private fun Chip(label: String) {
-    val colors = GgTheme.colors
-    Text(
-        text = label,
-        color = colors.badgeText,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(colors.badgeBg)
-            .border(1.dp, colors.badgeBorder, RoundedCornerShape(999.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
 }
 
 @Composable

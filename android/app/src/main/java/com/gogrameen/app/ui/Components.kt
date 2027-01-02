@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gogrameen.app.Lang
@@ -88,6 +90,59 @@ fun Modifier.asHeading(): Modifier = semantics { heading() }
  * "shopping cart", "person farmer" — before the words it decorates, which is
  * noise read at the start of every card. */
 fun Modifier.decorative(): Modifier = clearAndSetSemantics { }
+
+/* The surface every card in the app sits on.
+ *
+ * A soft shadow in light mode, from the client's design — on a mint page, a
+ * 1px border round a white card is almost invisible, and the lift is what
+ * makes a feed read as a stack of things rather than a wall of panels. In dark
+ * mode a shadow shows nothing at all, so the border does the work instead. */
+@Composable
+fun Modifier.ggCard(radius: Dp = 18.dp): Modifier {
+    val colors = GgTheme.colors
+    val shape = RoundedCornerShape(radius)
+    return this
+        .shadow(
+            elevation = if (colors.isDark) 0.dp else 3.dp,
+            shape = shape,
+            ambientColor = colors.cardShadow,
+            spotColor = colors.cardShadow,
+        )
+        .clip(shape)
+        .background(colors.surface)
+        .then(if (colors.isDark) Modifier.border(1.dp, colors.border, shape) else Modifier)
+}
+
+/* A small pill on a photo or beside a title: "Harvested today", "Organic".
+ * `warm` picks the cream half of the palette, which the design reserves for
+ * claims about the food rather than facts about the app. */
+@Composable
+fun GgBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+    warm: Boolean = false,
+    emphasis: Boolean = false,
+) {
+    val colors = GgTheme.colors
+    Text(
+        text = label,
+        color = if (warm) colors.warmText else colors.badgeText,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = if (emphasis) FontWeight.ExtraBold else FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (warm) colors.warmBg else colors.badgeBg)
+            .border(
+                1.dp,
+                if (warm) colors.warmBorder else colors.badgeBorder,
+                RoundedCornerShape(999.dp),
+            )
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+    )
+}
 
 /* A round icon button: 40dp to look at, 48dp to hit. */
 @Composable

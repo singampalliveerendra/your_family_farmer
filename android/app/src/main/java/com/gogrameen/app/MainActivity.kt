@@ -34,9 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -56,6 +58,8 @@ import com.gogrameen.app.net.Http
 import com.gogrameen.app.net.KeystoreSecretStore
 import com.gogrameen.app.net.SecretStore
 import com.gogrameen.app.ui.Contact
+import com.gogrameen.app.ui.GgBottomBar
+import com.gogrameen.app.ui.Tab
 import com.gogrameen.app.ui.StagingBanner
 import com.gogrameen.app.ui.theme.GgTheme
 import com.gogrameen.app.ui.theme.GoGrameenTheme
@@ -105,47 +109,18 @@ class MainActivity : ComponentActivity() {
             }
 
             GoGrameenTheme(dark = dark) {
-                val snackbar = remember { SnackbarHostState() }
-
                 /* Painted behind the Scaffold as well as inside it: edge-to-edge
                    draws under the status and navigation bars, and a default
                    surface there would show a band in the wrong theme. */
                 Surface(modifier = Modifier.fillMaxSize(), color = GgTheme.colors.background) {
-                    Scaffold(
-                        modifier = Modifier.fillMaxSize(),
-                        containerColor = GgTheme.colors.background,
-                        snackbarHost = { SnackbarHost(snackbar) },
-                    ) { innerPadding ->
-                        /* A Column, not two children of the Scaffold slot: that
-                           slot lays its content out on top of itself, so the
-                           banner would sit over the screen rather than above it. */
-                        /* consumeWindowInsets: the bars' space is already
-                           applied here as padding. Without saying so, the login
-                           screen's imePadding() would add the navigation bar a
-                           second time on top of the keyboard. */
-                        Column(
-                            modifier = Modifier
-                                .padding(innerPadding)
-                                .consumeWindowInsets(innerPadding),
-                        ) {
-                            /* Same job as StagingBanner.tsx on the website: this
-                               build writes to a different database with fake
-                               data and test payment keys, and must never be
-                               mistaken for the real app in front of the client.
-                               Outside the NavHost, so it shows on every screen. */
-                            StagingBanner(lang = lang)
-
-                            GoGrameenApp(
-                                secrets = secrets,
-                                lang = lang,
-                                onToggleLang = { setLang(if (lang == Lang.EN) Lang.TE else Lang.EN) },
-                                onSetLang = setLang,
-                                dark = dark,
-                                onSetDark = setDark,
-                                snackbar = snackbar,
-                            )
-                        }
-                    }
+                    GoGrameenApp(
+                        secrets = secrets,
+                        lang = lang,
+                        onToggleLang = { setLang(if (lang == Lang.EN) Lang.TE else Lang.EN) },
+                        onSetLang = setLang,
+                        dark = dark,
+                        onSetDark = setDark,
+                    )
                 }
             }
         }
@@ -174,6 +149,20 @@ private object Routes {
     const val LOGIN = "login?mode={mode}"
     fun listing(id: String) = "listing/$id"
     fun login(mode: AuthMode) = "login?mode=${mode.name}"
+
+    fun routeFor(tab: Tab): String = when (tab) {
+        Tab.Home -> HOME
+        Tab.Harvest -> CATALOGUE
+        Tab.Account -> ACCOUNT
+    }
+
+    /** Which tab to light up, or null on a screen that has no bar. */
+    fun tabFor(route: String?): Tab? = when (route) {
+        HOME -> Tab.Home
+        CATALOGUE -> Tab.Harvest
+        ACCOUNT -> Tab.Account
+        else -> null
+    }
 }
 
 /* Screens slide in from the side they are "ahead" on and back out the way they
@@ -205,13 +194,13 @@ private fun GoGrameenApp(
     onSetLang: (Lang) -> Unit,
     dark: Boolean,
     onSetDark: (Boolean) -> Unit,
-    snackbar: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
+    val snackbar = remember { SnackbarHostState() }
 
     /* Hoisted ABOVE the NavHost on purpose. Called inside a composable() block
-       each would scope to that back-stack entry, so the catalogue would be
+       each would scope to that back-stack entry, so the harvest list would be
        thrown away and refetched every time someone opened a product and pressed
        back, and the account would be forgotten between screens. Here both belong
        to the activity. */
@@ -222,9 +211,12 @@ private fun GoGrameenApp(
         },
     )
     val accountState by account.state.collectAsState()
-    val accountName = accountState.signedInName
 
     LaunchedEffect(Unit) { account.start() }
+
+    val backStack by navController.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    val tab = Routes.tabFor(route)
 
     /* One-shot account outcomes: leave the login screen, and say so. The
        language is read through rememberUpdatedState so a welcome shown after
@@ -248,6 +240,149 @@ private fun GoGrameenApp(
                 }
                 AccountEvent.LoggedOut ->
                     snackbar.showSnackbar(currentLang.l("You've been logged out.", "మీరు లాగ్ అవుట్ అయ్యారు."))
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = GgTheme.colors.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            /* Hidden on a product and on the login form. Both are places you
+               go INTO and come back from, and a tab bar there invites someone
+               to leave a half-typed password behind by accident. */
+            if (tab != null) {
+                GgBottomBar(
+                    current = tab,
+                    lang = lang,
+                    onSelect = { navController.switchTab(it) },
+                )
+            }
+        },
+    ) { innerPadding ->
+        /* A Column, not two children of the Scaffold slot: that slot lays its
+           content out on top of itself, so the banner would sit over the
+           screen rather than above it.
+
+           consumeWindowInsets: the bars' space is already applied here as
+           padding. Without saying so, the login screen's imePadding() would add
+           the navigation bar a second time on top of the keyboard. */
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
+        ) {
+            /* Same job as StagingBanner.tsx on the website: this build writes
+               to a different database with test data and test payment keys, and
+               must never be mistaken for the real app in front of the client.
+               Outside the NavHost, so it shows on every screen. */
+            StagingBanner(lang = lang)
+
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOME,
+                enterTransition = { enter() },
+                exitTransition = { exit() },
+                popEnterTransition = { popEnter() },
+                popExitTransition = { popExit() },
+            ) {
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        lang = lang,
+                        onToggleLang = onToggleLang,
+                        onBrowse = { navController.switchTab(Tab.Harvest) },
+                        greetName = accountState.signedInName,
+                    )
+                }
+
+                composable(Routes.CATALOGUE) {
+                    val state by catalogue.state.collectAsState()
+                    LaunchedEffect(Unit) { catalogue.ensureLoaded() }
+
+                    CatalogueScreen(
+                        state = state,
+                        lang = lang,
+                        onToggleLang = onToggleLang,
+                        onOpen = { navController.navigate(Routes.listing(it.id)) },
+                        onRetry = catalogue::retry,
+                        onQueryChange = catalogue::onQueryChange,
+                        onMethodChange = catalogue::onMethodChange,
+                        onCategoryChange = catalogue::onCategoryChange,
+                        onClearFilters = catalogue::clearFilters,
+                        onRefresh = catalogue::refresh,
+                    )
+                }
+
+                composable(
+                    Routes.LISTING,
+                    arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                ) { entry ->
+                    /* The row is read back out of the list already in memory
+                       rather than fetched again: /api/produce has no by-id
+                       variant, and the listing is the one the grid is holding —
+                       a second request would put a spinner on a screen the
+                       person reached by tapping something already in front of
+                       them. Read through the state, so a reload while this
+                       screen is open shows the fresh row.
+
+                       Null after process death, when Android restores the back
+                       stack without the list behind it. Rare, but a crash
+                       otherwise. */
+                    val state by catalogue.state.collectAsState()
+                    val id = entry.arguments?.getString("id")
+                    val listing = remember(state.content, id) {
+                        (state.content as? CatalogueState.Ready)?.listings?.firstOrNull { it.id == id }
+                    }
+
+                    if (listing == null) {
+                        ListingMissingScreen(lang = lang, onBack = { navController.popBackStack() })
+                    } else {
+                        ListingDetailScreen(
+                            listing = listing,
+                            lang = lang,
+                            onToggleLang = onToggleLang,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(Routes.ACCOUNT) {
+                    AccountScreen(
+                        session = accountState.session,
+                        lang = lang,
+                        dark = dark,
+                        onToggleLang = onToggleLang,
+                        onSetLang = onSetLang,
+                        onSetDark = onSetDark,
+                        onLogIn = { navController.openLogin(account, AuthMode.LogIn) },
+                        onSignUp = { navController.openLogin(account, AuthMode.SignUp) },
+                        onLogOut = account::logout,
+                    )
+                }
+
+                composable(
+                    Routes.LOGIN,
+                    arguments = listOf(
+                        navArgument("mode") {
+                            type = NavType.StringType
+                            defaultValue = AuthMode.LogIn.name
+                        },
+                    ),
+                ) {
+                    LoginScreen(
+                        form = accountState.form,
+                        lang = lang,
+                        onToggleLang = onToggleLang,
+                        onBack = { navController.popBackStack() },
+                        onModeChange = account::setMode,
+                        onName = account::onName,
+                        onPhone = account::onPhone,
+                        onPassword = account::onPassword,
+                        onTogglePassword = account::togglePasswordVisible,
+                        onSubmit = account::submit,
+                    )
+                }
             }
         }
     }
@@ -283,119 +418,21 @@ private fun GoGrameenApp(
             textContentColor = GgTheme.colors.textSecondary,
         )
     }
+}
 
-    val openAccount = { navController.navigate(Routes.ACCOUNT) { launchSingleTop = true } }
-
-    NavHost(
-        navController = navController,
-        startDestination = Routes.HOME,
-        modifier = modifier,
-        enterTransition = { enter() },
-        exitTransition = { exit() },
-        popEnterTransition = { popEnter() },
-        popExitTransition = { popExit() },
-    ) {
-        composable(Routes.HOME) {
-            HomeScreen(
-                lang = lang,
-                onToggleLang = onToggleLang,
-                onBrowse = { navController.navigate(Routes.CATALOGUE) { launchSingleTop = true } },
-                accountName = accountName,
-                onAccount = openAccount,
-            )
-        }
-
-        composable(Routes.CATALOGUE) {
-            val state by catalogue.state.collectAsState()
-            LaunchedEffect(Unit) { catalogue.ensureLoaded() }
-
-            CatalogueScreen(
-                state = state,
-                lang = lang,
-                onToggleLang = onToggleLang,
-                onBack = { navController.popBackStack() },
-                onOpen = { navController.navigate(Routes.listing(it.id)) },
-                onRetry = catalogue::retry,
-                onQueryChange = catalogue::onQueryChange,
-                onMethodChange = catalogue::onMethodChange,
-                onCategoryChange = catalogue::onCategoryChange,
-                onClearFilters = catalogue::clearFilters,
-                onRefresh = catalogue::refresh,
-                accountName = accountName,
-                onAccount = openAccount,
-            )
-        }
-
-        composable(
-            Routes.LISTING,
-            arguments = listOf(navArgument("id") { type = NavType.StringType }),
-        ) { entry ->
-            /* The row is read back out of the list already in memory rather
-               than fetched again: /api/produce has no by-id variant, and the
-               listing is the one the grid is holding — a second request would
-               put a spinner on a screen the person reached by tapping something
-               already in front of them. Read through the state, so a reload
-               while this screen is open shows the fresh row.
-
-               Null after process death, when Android restores the back stack
-               without the catalogue behind it. Rare, but a crash otherwise. */
-            val state by catalogue.state.collectAsState()
-            val id = entry.arguments?.getString("id")
-            val listing = remember(state.content, id) {
-                (state.content as? CatalogueState.Ready)?.listings?.firstOrNull { it.id == id }
-            }
-
-            if (listing == null) {
-                ListingMissingScreen(lang = lang, onBack = { navController.popBackStack() })
-            } else {
-                ListingDetailScreen(
-                    listing = listing,
-                    lang = lang,
-                    onToggleLang = onToggleLang,
-                    onBack = { navController.popBackStack() },
-                    accountName = accountName,
-                    onAccount = openAccount,
-                )
-            }
-        }
-
-        composable(Routes.ACCOUNT) {
-            AccountScreen(
-                session = accountState.session,
-                lang = lang,
-                dark = dark,
-                onToggleLang = onToggleLang,
-                onSetLang = onSetLang,
-                onSetDark = onSetDark,
-                onBack = { navController.popBackStack() },
-                onLogIn = { navController.openLogin(account, AuthMode.LogIn) },
-                onSignUp = { navController.openLogin(account, AuthMode.SignUp) },
-                onLogOut = account::logout,
-            )
-        }
-
-        composable(
-            Routes.LOGIN,
-            arguments = listOf(
-                navArgument("mode") {
-                    type = NavType.StringType
-                    defaultValue = AuthMode.LogIn.name
-                },
-            ),
-        ) {
-            LoginScreen(
-                form = accountState.form,
-                lang = lang,
-                onToggleLang = onToggleLang,
-                onBack = { navController.popBackStack() },
-                onModeChange = account::setMode,
-                onName = account::onName,
-                onPhone = account::onPhone,
-                onPassword = account::onPassword,
-                onTogglePassword = account::togglePasswordVisible,
-                onSubmit = account::submit,
-            )
-        }
+/* Moving between tabs is not the same as going deeper.
+ *
+ * Each tab keeps its own scroll position and its own back stack entry, and
+ * tapping a tab you are already on does nothing rather than stacking a second
+ * copy — so Back from any tab leaves the app instead of walking backwards
+ * through everywhere you have been. */
+private fun NavHostController.switchTab(tab: Tab) {
+    val route = Routes.routeFor(tab)
+    if (currentDestination?.route == route) return
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 

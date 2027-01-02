@@ -74,7 +74,7 @@ class CatalogueScreenTest {
         category: CategoryFilter = CategoryFilter.All,
         refreshing: Boolean = false,
         onOpen: (Listing) -> Unit = {},
-        onBack: () -> Unit = {},
+        onBack: (() -> Unit)? = null,
         onRetry: () -> Unit = {},
         onQueryChange: (String) -> Unit = {},
         onMethodChange: (MethodFilter) -> Unit = {},
@@ -215,12 +215,21 @@ class CatalogueScreenTest {
     }
 
     @Test
-    fun backGoesBack() {
-        var backs = 0
-        show(CatalogueState.Ready(listOf(chillies)), onBack = { backs++ })
+    fun thereIsNoBackArrowWhenThisIsATab() {
+        // Reached from the bottom bar, this screen is a root: an arrow that
+        // only ever goes "home" tells people they are somewhere they are not.
+        show(CatalogueState.Ready(listOf(chillies)))
 
-        compose.onNodeWithContentDescription("Back").performClick()
-        assertEquals(1, backs)
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+    }
+
+    @Test
+    fun voiceSearchIsOffered() {
+        // For the buyer who reads Telugu but cannot type it -- most people
+        // over forty on a phone keyboard.
+        show(CatalogueState.Ready(listOf(chillies)))
+
+        compose.onNodeWithContentDescription("Search by voice").assertIsDisplayed()
     }
 
     // ── search and filters (Feature 2) ─────────────────────────────────────

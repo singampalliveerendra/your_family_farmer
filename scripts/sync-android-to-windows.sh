@@ -16,7 +16,7 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../android" && pwd)/"
-DEST="/mnt/c/Users/HP/GoGrameen/android/"
+DEST="/mnt/c/Users/singa/GoGrameen/android/"
 
 mkdir -p "$DEST"
 rsync -a --delete \
@@ -26,4 +26,4 @@ rsync -a --delete \
   --exclude 'local.properties' \
   "$SRC" "$DEST"
 
-echo "Synced → C:\\Users\\HP\\GoGrameen\\android"
+echo "Synced → C:\\Users\\singa\\GoGrameen\\android"
